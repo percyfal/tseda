@@ -1,34 +1,14 @@
 [project]
+authors = [{ name = "Per Unneberg", email = "per.unneberg@scilifelab.se" }]
+dependencies = ["tsbrowse>=0.0.2,<0.0.3"]
+#dependencies = ["tsbrowse @ git+https://github.com/tskit-dev/tsbrowse@2faab76ad3a1f4bb51e6a39ce1c244dc1ac8209b"]
 name = "tseda"
-description = "Tree sequence exploratory data analysis"
-authors = [
-    { name = "Per Unneberg", email = "per.unneberg@scilifelab.se" }
-]
-dependencies = [
-    "panel~=1.5.3",
-    "tskit~=0.6.0",
-    "tszip~=0.2.5",
-    "click~=8.1.7",
-    "daiquiri~=3.2.5.1",
-    "holoviews~=1.19.1",
-    "numba~=0.60.0",
-    "diskcache~=5.6.3",
-    "appdirs~=1.4.4",
-    "geoviews~=1.13.0",
-    "cartopy~=0.23.0",
-    "geopandas~=1.0.1",
-    "dask[dataframe]~=2024.8.1",
-    "hvplot~=0.11.1",
-    "xyzservices~=2024.6.0",
-    "tsbrowse @ git+https://github.com/tskit-dev/tsbrowse@2faab76ad3a1f4bb51e6a39ce1c244dc1ac8209b",
-]
-readme = "README.md"
 requires-python = ">= 3.12"
 dynamic = ["version"]
 
 [build-system]
-requires = ["hatchling", "hatch-vcs"]
 build-backend = "hatchling.build"
+requires = ["hatchling", "hatch-vcs"]
 
 [tool.hatch.version]
 source = "vcs"
@@ -42,60 +22,105 @@ version-file = "src/tseda/_version.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/tseda"]
 
-[tool.rye]
-managed = true
-dev-dependencies = [
-    "jupyter~=1.0.0",
-    "pyright~=1.1.388",
-    "pytest~=8.3.2",
-    "stdpopsim~=0.2.0",
-    "geodatasets~=2024.7.0",
-    "pip~=24.2",
-    "hatch-vcs~=0.4.0",
-    "watchfiles~=0.24.0",
-    "pytest-playwright~=0.5.2",
+[tool.pixi.workspace]
+channels = ["conda-forge", "bioconda"]
+platforms = ["linux-64"]
+
+[tool.pixi.pypi-dependencies]
+tseda = { path = ".", editable = true }
+
+[tool.pixi.tasks.preprocess]
+args = [{ "arg" = "trees" }]
+cmd = "python -m tseda preprocess {{trees}}"
+description = "Preprocess trees file."
+
+[tool.pixi.tasks.serve]
+args = [
+  { "arg" = "trees", default = "tests/data/test.trees.tseda" },
+  { "arg" = "port", "default" = "5006" },
 ]
+cmd = "python -m tseda serve --port {{port}} {{trees}}"
+description = """\
+  Serve app on localhost, by default loading small test data set that is \
+  reloaded upon code changes.\
+"""
 
-[project.scripts]
-"tseda" = "tseda:main"
+[tool.pixi.tasks.admin]
+args = [{ "arg" = "port", "default" = "5006" }]
+cmd = "python -m tseda serve --admin --port {{port}} tests/data/test.trees.tseda"
+description = """\
+  Activate the /admin panel at localhost.\
+"""
 
-[tool.ruff]
-target-version = "py312"
-line-length = 79
+[tool.pixi.tasks.dev]
+args = [{ "arg" = "port", "default" = "5006" }]
+cmd = "python -m panel serve src/tseda --port {{port}} --dev --show --args tests/data/test.trees.tseda"
+description = """\
+  Serve application in development mode.\
+"""
 
-[tool.ruff.lint]
-select = [
-  "A",    # warn about shadowing built-ins
-  "E",    # style stuff, whitespaces
-  "F",    # important pyflakes lints
-  "I",    # import sorting
-  "N",    # naming
-  "T100", # breakpoints
-]
-ignore = ["N806"]
+[tool.pixi.dependencies]
+panel = ">=1.7.5,<2"
+tskit = ">=0.6.4,<0.7"
+tszip = ">=0.2.5,<0.3"
+click = ">=8.2.1,<9"
+daiquiri = ">=3.0.0,<4"
+holoviews = ">=1.21.0,<2"
+numba = ">=0.61.2,<0.62"
+diskcache = ">=5.6.3,<6"
+appdirs = ">=1.4.4,<2"
+geoviews = ">=1.14.1,<2"
+cartopy = ">=0.25.0,<0.26"
+geopandas = ">=1.1.1,<2"
+hvplot = ">=0.12.1,<0.13"
+xyzservices = ">=2025.4.0,<2026"
 
-[tool.ruff.lint.isort]
-# so it knows to group first-party stuff last
-known-first-party = ["tseda"]
+[tool.pixi.feature.lint.dependencies]
+pre-commit = "*"
+pre-commit-hooks = "*"
+shellcheck = "*"
+ruff = "*"
+typos = "*"
+actionlint = "*"
+go-shfmt = "*"
+prettier = "*"
+taplo = "*"
 
-[tool.pyright]
-venvPath = "."
-venv = ".venv"
-include = ["src"]
-pythonVersion = "3.12"  # _lowest_ supported version
-reportMissingTypeStubs = false
-reportAttributeAccessIssue = false
-reportCallIssue = false
-reportOptionalMemberAccess = false
-reportAssignmentType = false
-reportArgumentType = false
+[tool.pixi.feature.lint.tasks]
+actionlint = { cmd = "actionlint", env = { SHELLCHECK_OPTS = "-e SC2086" } }
+lintall = { cmd = "pre-commit run --all-files --hook-stage=manual", description = "Run all linters and formatters on all code." }
+lint = { cmd = "pre-commit run --hook-stage=manual", description = "Run all linters and formatters on staged code." }
+pre-commit-install = "pre-commit install --install-hooks -t=pre-commit -t=pre-push"
+pre-commit-install-minimal = "pre-commit install -t=pre-commit"
+pre-commit-run = "pre-commit run --all-files"
+prettier-fmt = { cmd = "prettier --write" }
+ruff-format = "ruff format --force-exclude"
+ruff-lint = "ruff check --fix --exit-non-zero-on-fix --force-exclude"
+shell-format = "shfmt --write --indent=4 --simplify --binary-next-line"
+toml-format = { cmd = "taplo fmt", env = { RUST_LOG = "warn" } }
+toml-lint = "taplo lint --verbose **/pixi.toml"
+typecheck-python = "mypy"
+typos = "typos --write-changes --force-exclude"
 
-[tool.rye.scripts]
-fmt = "rye fmt"
-lint = "rye lint src --fix"
-check = "pyright"
-test = "rye test"
-all = { chain = ["fmt", "lint", "check", "test"] }
+[tool.pixi.feature.dev.dependencies]
+jupyter = "*"
+pyright = "*"
+pytest = "*"
+stdpopsim = "*"
+geodatasets = "*"
+pip = "*"
+hatch-vcs = "*"
+watchfiles = "*"
+pytest-playwright = "*"
 
-[tool.pytest.ini_options]
-addopts = "--doctest-modules --ignore src/tseda/main.py"
+[tool.pixi.feature.dev.tasks]
+playwright-install = { cmd = "playwright install", env = {} }
+
+[tool.pixi.feature.dev.tasks.test]
+cmd = "pytest -v -s"
+depends-on = [{ task = "playwright-install" }]
+description = "Run pytest -v -s in root directory."
+
+[tool.pixi.environments]
+lint = ["lint"]
+dev = { features = ["dev", "default"], solve-group = "prod" }

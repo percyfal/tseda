@@ -15,55 +15,72 @@ Here is a list of important resources for contributors:
 
 ## Development environment
 
-Project and package management is done using [rye]. For a good
-introduction to rye, see the [postmodern python] blog post.
+Project and package management is done using [pixi]. For a quick
+introduction to pixi projects, see [Making a pixi project] at the
+documentation pages.
 
-Use rye to add and remove dependencies from `pyproject.toml`.
-Development packages are added by applying the `--dev` flag:
+Use pixi to add and remove dependencies from the project manifest file
+`pyproject.toml`. Development packages are added to the `dev` feature
+by applying the `--feature` flag:
 
-    rye add package
-    rye add dev-package --dev
-    rye remove package
-    rye remove dev-package --dev
+    pixi add package
+    pixi add --feature dev dev-package
+    pixi remove package
+    pixi remove dev-package --dev
 
-After modifying dependencies, make sure to run `rye sync` to update
-the virtual environment.
+After modifying dependencies, make sure to run `pixi update` to update
+the virtual environments.
 
-[rye]: https://rye.astral.sh/
-[postmodern python]: https://rdrn.me/postmodern-python/
+[pixi]: https://pixi.sh
+[Making a pixi project]: https://pixi.sh/latest/first_project/#making-a-pixi-project
 
-## Virtual environment
+## Virtual environments
 
-rye sets up a virtual environment in `.venv`. You should be able to
-activate the environment with `source .venv/bin/activate`. However, if
-you have `pyenv` installed you may run into the issue that nothing
-seems to load. This is a known issue (see [pyenv issue]). You can
-always run programs in the virtual environment with `rye run`, e.g.,
+pixi sets up virtual [environments] in `.pixi`. You can activate an
+environment by running `pixi shell`, which by default is the `default`
+environment. To activate the development environment, run `pixi shell
+-e dev`.
 
-    rye run pytest -v -s
+[environments]: https://pixi.sh/latest/workspace/environment/
 
-[pyenv issue]: https://github.com/astral-sh/rye/issues/317
+## Linting and testing workflow with pixi tasks
 
-## Linting and testing workflow
+The project manifest file defines [tasks] for Python code formatting,
+linting, and more. A tast is invoked with `pixi run`. To list
+available tasks run `pixi task list`.
 
-rye provides support for Python code formatting, linting, and more.
-The steps can be run separately
+[tasks]: https://pixi.sh/latest/workspace/advanced_tasks/
 
-    rye fmt
-    rye lint --fix
-    rye run check
-    rye test
+### Linting
 
-Alternatively, you can run the entire toolchain with
+The linting steps can be run separately
 
-    rye run all
+    pixi run ruff-format
+    pixi run toml-format
+
+or you the entire lint toolchain with
+
+    pixi run lint
+
+for staged files and
+
+    pixi run lintall
+
+to lint *all* files in the repo.
+
+### Tests
+
+The `test` task will run `pytest -v -s`
+
+    pixi run test
 
 ## Development with small test data set
 
 Development is facilitated by loading the small data set that is
 provided and reloading upon code changes:
 
-    rye run python -m tseda tests/data/test.trees
+    # Runs python -m tseda serve tests/data/test.trees.tseda
+    pixi run serve
 
 The test data is a modified simulation of the [out of Africa]
 demographic model (stdpopsim model `OutOfAfrica_3G09`), amended with
@@ -74,12 +91,14 @@ reflect typical metadata.
 
 ## Monitoring resource usage and user behaviour
 
-The `--admin` option will activate the `/admin` panel:
+The `--admin` option will activate the `/admin` panel and can be
+accessed with the `admin` task:
 
-    rye run python -m tseda tests/data/test.trees --admin
+    # Runs python -m tseda serve tests/data/test.trees.tseda --admin
+    pixi run admin
 
 If the project is served locally on port 5006, the `/admin` endpoint
-would be available at `http://localhost:5006/admin. See [admin] for
+would be available at <http://localhost:5006/admin>. See [admin] for
 more information.
 
 [admin]: https://panel.holoviz.org/how_to/profiling/admin.html
@@ -87,9 +106,10 @@ more information.
 ## Serving the application in development mode
 
 For interactive development, you can serve the app in development mode
-with `panel serve`:
+with `panel serve`, which is accessible by the `dev` task:
 
-    rye run panel serve src/tseda --dev --show --args tests/data/test.trees
+    # Runs panel serve src/tseda --dev --show --args tests/data/test.trees
+    pixi run dev
 
 ## Adding a new application page
 
@@ -100,6 +120,8 @@ Assuming your new page is called `MyAnalysis`, start by adding a file
 named file `myanalysis.py` to `vpages`. At the very minimum, the file
 should contain a class called `MyAnalysisPage` with the following
 template:
+
+<!-- markdownlint-disable MD046 -->
 
 ```python
 import panel as pn
@@ -114,6 +136,8 @@ class MyAnalysisPage(View):
     def __panel__(self):
         return pn.Column()
 ```
+
+<!-- markdownlint-enable MD046 -->
 
 In `vpages.__init__.py` add `myanalysis` to the first `import`
 statement, and append `myanalysis.MyAnalysisPage` to the `PAGES` list.
@@ -130,6 +154,8 @@ conversion of data requires some additional imports. The class defines
 a `param` object for window size, which will show up as an input box
 widget in the `sidebar()` function. The `__panel__()` function sets up
 the actual plot.
+
+<!-- markdownlint-disable MD046 -->
 
 ```python
 import numpy as np
@@ -163,9 +189,13 @@ class NucDivPlot(View):
         )
 ```
 
+<!-- markdownlint-enable MD046 -->
+
 Then we modify the `MyAnalysisPage` class as follows:
 
-```python
+<!-- markdownlint-disable MD046 -->
+
+```{python}
 class MyAnalysisPage(View):
     key = "myanalysis"
     title = "My Analysis"
@@ -181,6 +211,8 @@ class MyAnalysisPage(View):
     def sidebar(self):
         return pn.Column(self.nucdiv.sidebar)
 ```
+
+<!-- markdownlint-enable MD046 -->
 
 Reload the app and hopefully you will see an added plot and sidebar.
 
