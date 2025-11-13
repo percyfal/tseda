@@ -67,7 +67,8 @@ class StatsPage(View):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.line = MultiwayStats(
-            datastore=self.datastore, sizing_mode="stretch_width"
+            datastore=self.datastore,
+            sizing_mode="stretch_width",
         )
         self.box = MultiwayStats(
             datastore=self.datastore,
@@ -94,8 +95,7 @@ class StatsPage(View):
         gspec[1:3, 0] = self.box
         gspec[1:3, 1] = self.kde
         return pn.Column(
-            gspec,
-            name="Multiway Statistics Plot",
+            gspec, name="Multiway Statistics Plot", sizing_mode="stretch_width"
         )
 
     def sidebar(self):

@@ -166,8 +166,8 @@ class BaseHoloviewsStats(BaseStats):
             return self.holomap.overlay(self.dim_key).opts(
                 legend_position="top",
                 legend_muted=True,
-                width=self.width,
                 height=self.height,
+                width=self.width,
             )
         elif self.plotfun in self._ndoverlay:
             return self.ndoverlay.opts(

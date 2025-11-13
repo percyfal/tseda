@@ -66,7 +66,8 @@ class StatsPage(View):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.line = OnewayStats(
-            datastore=self.datastore, sizing_mode="stretch_width"
+            datastore=self.datastore,
+            sizing_mode="stretch_width",
         )
         self.box = OnewayStats(
             datastore=self.datastore,
@@ -96,6 +97,7 @@ class StatsPage(View):
         return pn.Column(
             gspec,
             name="Oneway Statistics Plot",
+            sizing_mode="stretch_width",
         )
 
     def sidebar(self):

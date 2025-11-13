@@ -209,28 +209,28 @@ hap.individual_id = 0
 hap
 ```
 
-### OnewayStats
+### Oneway statistics
 
-The `OnewayStats` widget plots statistics that apply to single sample
+The `OnewayHoloviewsStats` widget plots statistics that apply to single sample
 sets, such as diversity or Tajima's D.
 
 ```{python}
-p = widgets.OnewayStats(datastore=ds, caption=False)
+p = widgets.OnewayHoloviewsStats(datastore=ds, caption=False, width=1500)
 p
 ```
 
-### MultiwayStats
+### Multiway statistics
 
-**NB**: the MultiwayStats API is unwieldy and currently undergoing
+**NB**: the MultiwayHoloviewsStats API is unwieldy and currently undergoing
 changes.
 
-Similarly, `MultiwayStats` lets us plot statistics that *compare*
+Similarly, `MultiwayHoloviewsStats` lets us plot statistics that *compare*
 sample sets, such as `Fst` or `divergence`. Since the number of
 comparisons grows quickly with the number of sample sets, the
 requested comparisons have to be set manually.
 
 ```{python}
-p = widgets.MultiwayStats(datastore=ds, statistic="divergence", sizing_mode="stretch_width")
+p = widgets.MultiwayHoloviewsStats(datastore=ds, statistic="divergence", width=1500)
 p.comparisons.value = ["0 & 1", "0 & 2", "0 & 3"]
 p.mode = "branch"
 p

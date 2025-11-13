@@ -102,7 +102,8 @@ class StatsPage(View):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.oneway = OnewayStats(
-            datastore=self.datastore, sizing_mode="stretch_width"
+            datastore=self.datastore,
+            sizing_mode="stretch_width",
         )
         self.multiway = MultiwayStats(
             datastore=self.datastore, sizing_mode="stretch_width"
@@ -129,6 +130,7 @@ class StatsPage(View):
                 ),
                 active=[0, 1],
             ),
+            sizing_mode="stretch_width",
         )
 
     def sidebar(self):
