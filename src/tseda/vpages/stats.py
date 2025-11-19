@@ -44,10 +44,6 @@ class OnewayStatsView(widgets.OnewayHoloviewsStats, TooltipMixin):
             styles=config.VCARD_STYLE,
         )
 
-    @pn.depends("statistic", "mode")
-    def __panel__(self, **kwargs):
-        return super().__panel__(**kwargs)
-
 
 class MultiwayStatsView(widgets.MultiwayHoloviewsStats, TooltipMixin):
     _tooltip = (
@@ -73,10 +69,6 @@ class MultiwayStatsView(widgets.MultiwayHoloviewsStats, TooltipMixin):
             active_header_background=config.SIDEBAR_BACKGROUND,
             styles=config.VCARD_STYLE,
         )
-
-    @pn.depends("comparisons")
-    def __panel__(self):
-        return super().__panel__()
 
 
 class StatsPage(View):
@@ -121,9 +113,12 @@ class StatsPage(View):
     @pn.depends(
         "oneway.statistic",
         "oneway.mode",
+        "oneway.window_size",
         "multiway.statistic",
         "multiway.mode",
         "multiway.comparisons.value",
+        "multiway.window_size",
+        "multiway.colormap",
     )
     def __panel__(self):
         """Returns the main content of the page.

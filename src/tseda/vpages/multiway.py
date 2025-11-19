@@ -82,8 +82,20 @@ class StatsPage(View):
             plotfun="kde",
             height=int(self.line.height * 1.5),
         )
+        self.multiway = MultiwayStats(
+            datastore=self.datastore, sizing_mode="stretch_width"
+        )
         self.sample_sets = self.datastore.sample_sets_table
 
+    @pn.depends(
+        "line.statistic",
+        "line.window_size",
+        "line.comparisons.value",
+        "line.mode",
+        "line.colormap",
+        "kde.colormap",
+        "box.colormap",
+    )
     def __panel__(self):
         """Returns the main content of the page.
 
@@ -120,5 +132,7 @@ class StatsPage(View):
                 sizing_mode="stretch_width",
             ),
             self.line.sidebar,
+            self.kde.param.colormap,
+            self.box.param.colormap,
             self.sample_sets.sidebar_table,
         )

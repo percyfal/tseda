@@ -137,11 +137,7 @@ class BaseHoloviewsStats(BaseStats):
 
     @property
     def boxwhisker(self) -> hv.BoxWhisker:
-        return hv.BoxWhisker(
-            self.data.melt(var_name=self.dim_label, value_name=self.statistic),
-            kdims=[self.dim_label],
-            vdims=[self.statistic],
-        )
+        return hv.Overlay(self.data_dict)
 
     @property
     def data_dict(self) -> dict:
@@ -159,6 +155,18 @@ class BaseHoloviewsStats(BaseStats):
             data_dict = {
                 x: plotfun(self.data[x]).opts(color=self.colormap[x])
                 for x in self.columns
+            }
+        elif self.plotfun in self._boxwhisker:
+            data = self.data.melt(
+                var_name=self.dim_key, value_name=self.statistic
+            )
+            data_dict = {
+                x: plotfun(
+                    data[data[self.dim_key] == x],
+                    self.kdims,
+                    self.statistic,
+                ).opts(box_fill_color=self.colormap[x], box_fill_alpha=0.5)
+                for x in data[self.dim_key].unique()
             }
         return data_dict
 
@@ -340,6 +348,18 @@ class MultiwayHoloviewsStats(MultiwayStats, BaseHoloviewsStats):
             data_dict = {
                 sspair: plotfun(self.data[sspair]).opts(color=colormap_list[i])
                 for i, sspair in enumerate(self.data.columns)
+            }
+        elif self.plotfun in self._boxwhisker:
+            data = self.data.melt(
+                var_name=self.dim_key, value_name=self.statistic
+            )
+            data_dict = {
+                sspair: plotfun(
+                    data[data[self.dim_key] == sspair],
+                    self.kdims,
+                    self.statistic,
+                ).opts(box_fill_color=colormap_list[i], box_fill_alpha=0.5)
+                for i, sspair in enumerate(self.columns)
             }
         return data_dict
 
