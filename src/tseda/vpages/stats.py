@@ -21,7 +21,7 @@ hv.extension("bokeh")
 pn.extension(sizing_mode="stretch_width")
 
 
-class OnewayStats(widgets.OnewayHoloviewsStats, TooltipMixin):
+class OnewayStatsView(widgets.OnewayHoloviewsStats, TooltipMixin):
     _tooltip = (
         "Oneway statistical plot. The colors can be modified "
         "in the sample set editor page."
@@ -44,8 +44,12 @@ class OnewayStats(widgets.OnewayHoloviewsStats, TooltipMixin):
             styles=config.VCARD_STYLE,
         )
 
+    @pn.depends("statistic", "mode")
+    def __panel__(self, **kwargs):
+        return super().__panel__(**kwargs)
 
-class MultiwayStats(widgets.MultiwayHoloviewsStats, TooltipMixin):
+
+class MultiwayStatsView(widgets.MultiwayHoloviewsStats, TooltipMixin):
     _tooltip = (
         "Multiway statistical plot. The colors can be modified "
         "in the colormap dropdown list."
@@ -69,6 +73,10 @@ class MultiwayStats(widgets.MultiwayHoloviewsStats, TooltipMixin):
             active_header_background=config.SIDEBAR_BACKGROUND,
             styles=config.VCARD_STYLE,
         )
+
+    @pn.depends("comparisons")
+    def __panel__(self):
+        return super().__panel__()
 
 
 class StatsPage(View):
@@ -96,20 +104,27 @@ class StatsPage(View):
 
     key = "stats"
     title = "Statistics"
-    oneway = param.ClassSelector(class_=OnewayStats)
-    multiway = param.ClassSelector(class_=MultiwayStats)
+    oneway = param.ClassSelector(class_=OnewayStatsView)
+    multiway = param.ClassSelector(class_=MultiwayStatsView)
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.oneway = OnewayStats(
+        self.oneway = OnewayStatsView(
             datastore=self.datastore,
             sizing_mode="stretch_width",
         )
-        self.multiway = MultiwayStats(
+        self.multiway = MultiwayStatsView(
             datastore=self.datastore, sizing_mode="stretch_width"
         )
         self.sample_sets = self.datastore.sample_sets_table
 
+    @pn.depends(
+        "oneway.statistic",
+        "oneway.mode",
+        "multiway.statistic",
+        "multiway.mode",
+        "multiway.comparisons.value",
+    )
     def __panel__(self):
         """Returns the main content of the page.
 
@@ -120,12 +135,12 @@ class StatsPage(View):
             pn.Accordion(
                 pn.Column(
                     self.oneway.tooltip,
-                    self.oneway,
+                    self.oneway.plot,
                     name="Oneway Statistics Plot",
                 ),
                 pn.Column(
                     self.multiway.tooltip,
-                    self.multiway,
+                    self.multiway.plot,
                     name="Multiway Statistics Plot",
                 ),
                 active=[0, 1],

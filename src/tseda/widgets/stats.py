@@ -74,6 +74,8 @@ class BaseStats(WindowedFigure, SampleSelectWarningMixin):
         kw = {}
         if hasattr(self, "indexes"):
             kw = {"indexes": self.indexes}
+            if len(self.indexes) == 0:
+                return
         fun = getattr(self.datastore.tsm.ts, self.statistic)
         data = fun(
             self.datastore.sample_sets_individuals,
@@ -162,6 +164,8 @@ class BaseHoloviewsStats(BaseStats):
 
     @property
     def plot(self):
+        if self.data is None:
+            return
         if self.plotfun in self._holomap:
             return self.holomap.overlay(self.dim_key).opts(
                 legend_position="top",
@@ -250,7 +254,8 @@ class MultiwayHoloviewsStats(MultiwayStats, BaseHoloviewsStats):
     """Multiway Holoviews statistics"""
 
     comparisons = pn.widgets.MultiChoice(
-        name="Comparisons", description="Choose indexes to compare.", value=[]
+        name="Comparisons",
+        description="Choose indexes to compare.",
     )
     cmaps = {
         cm.name: cm
@@ -264,6 +269,10 @@ class MultiwayHoloviewsStats(MultiwayStats, BaseHoloviewsStats):
         default="glasbey_dark",
         doc="Holoviews colormap for sample set pairs",
     )
+
+    def __init__(self, **params: Any):
+        super().__init__(**params)
+        self.set_multichoice_options()
 
     def set_multichoice_options(self):
         """This method dynamically populates the `comparisons` widget with a
@@ -313,6 +322,8 @@ class MultiwayHoloviewsStats(MultiwayStats, BaseHoloviewsStats):
 
     @property
     def data_dict(self) -> dict:
+        if self.data is None:
+            return
         cmap = self.cmaps[self.colormap]
         colormap_list = process_cmap(cmap.name, provider=cmap.provider)
         plotfun = self._plot_mapping[self.plotfun]
@@ -332,14 +343,13 @@ class MultiwayHoloviewsStats(MultiwayStats, BaseHoloviewsStats):
             }
         return data_dict
 
-    @param.depends("mode", "statistic", "window_size", "comparisons")
+    @pn.depends("mode", "statistic", "window_size", "comparisons")
     def __panel__(self):
-        self.set_multichoice_options()
-        if self.comparisons.value == []:
+        if self.indexes == []:
             return pn.pane.Markdown(
                 "**Select which sample sets to compare to see this plot.**"
             )
-        if self.indexes == []:
+        if self.comparisons.value == []:
             return pn.pane.Markdown(
                 "**Select which sample sets to compare to see this plot.**"
             )
