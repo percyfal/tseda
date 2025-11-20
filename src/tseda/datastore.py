@@ -201,8 +201,7 @@ class SampleSetsTable(Viewer):
         else:
             raise TypeError("self.table is not a valid pandas DataFrame.")
 
-    @property
-    def color_by_name(self) -> Dict[str, str]:
+    def get_color_dict(self) -> Dict[str, str]:
         """Return the color of all sample sets as a dictionary with sample set
         names as keys.
 

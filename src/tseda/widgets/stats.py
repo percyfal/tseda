@@ -58,6 +58,7 @@ class BaseStats(WindowedFigure, SampleSelectWarningMixin):
         if self.datastore.tsm.is_calibrated:
             self.param.mode.objects = ["site", "branch"]
         self._caption = caption
+        self._colormap = self.datastore.sample_sets_table.get_color_dict()
 
     @property
     def columns(self) -> List[str]:
@@ -65,7 +66,7 @@ class BaseStats(WindowedFigure, SampleSelectWarningMixin):
 
     @property
     def colormap(self) -> Dict:
-        return self.datastore.sample_sets_table.color_by_name
+        return self._colormap
 
     @property
     def data(self):

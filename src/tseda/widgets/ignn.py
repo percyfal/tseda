@@ -81,10 +81,8 @@ class IGNNHaplotype(WindowedFigure):
         else:
             self.warning_pane.visible = False
         populations = [str(x) for x in df.columns]
-        colormap = [
-            self.datastore.sample_sets_table.color_by_name[x]
-            for x in df.columns
-        ]
+        colordict = self.datastore.sample_sets_table.get_color_dict()
+        colormap = [colordict[x] for x in df.columns]
         df.reset_index(inplace=True)
         # TODO: hvplot ignores tools/default_tools parameter
         p = df.hvplot.area(
