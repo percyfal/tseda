@@ -15,10 +15,7 @@ TODO:
 - cache computations!
 """
 
-import dataclasses
-import json
 import pathlib
-import re
 from enum import Enum
 
 import numpy as np
@@ -29,6 +26,7 @@ import zarr
 from bokeh.palettes import Set3
 
 from tseda import config
+from tseda import metadata as metadata_module
 
 from . import TSEDA_DATA_VERSION
 
@@ -39,30 +37,6 @@ class DataTypes(Enum):
     LIST = "list"
     DATAFRAME = "df"
     GEO_DATAFRAME = "gdf"
-
-
-def decode_metadata(obj):
-    """Decode metadata from bytes to dict."""
-    if not hasattr(obj, "metadata"):
-        return None
-    if isinstance(obj.metadata, bytes):
-        try:
-            ret = json.loads(obj.metadata.decode())
-        except json.JSONDecodeError:
-            ret = None
-        return ret
-    return obj.metadata
-
-
-def parse_metadata(obj, regex):
-    """Retrieve metadata value pairs based on key regex."""
-    md = decode_metadata(obj)
-    if md is None:
-        return
-    key = list(filter(lambda x: regex.match(x), md.keys()))
-    if len(key) >= 1:
-        return md.get(key[0])
-    return None
 
 
 def palette(cmap=Set3[12], n=12, start=0, end=1):
@@ -78,61 +52,48 @@ def palette(cmap=Set3[12], n=12, start=0, end=1):
     return hex_palette
 
 
-@dataclasses.dataclass
-class SampleSet:
+@metadata_module.parse_population()
+class SampleSet(tskit.Population):
     """A class to contain sample sets."""
 
-    name_re = re.compile(r"^(name|Name|population|Population)$")
-
-    sample_set_id: np.int32
-    name: str = None
-    color: str = None
-    population: dataclasses.InitVar[tskit.Population | None] = None
-    predefined: bool = False
+    __slots__ = ["color", "predefined", "_name"]
 
     colormap = config.COLORS
 
-    def __post_init__(self, population):
-        if self.color is None:
-            self.color = self.colormap[self.sample_set_id % len(self.colormap)]
-        if population is not None:
-            self.name = parse_metadata(population, self.name_re)
-        if self.name is None:
-            self.name = f"SampleSet-{self.sample_set_id}"
+    def __init__(self, population: tskit.Population):
+        super().__init__(**population.asdict())
+        self.predefined = False
+        self.color = self.colormap[self.id % len(self.colormap)]
 
 
-@dataclasses.dataclass
+@metadata_module.parse_individual()
 class Individual(tskit.Individual):
     """A class to handle individuals."""
 
-    name_re = re.compile(r"^(name|Name|SM)$")
-    longitude_re = re.compile(r"^(longitude|Longitude|lng|long)$")
-    latitude_re = re.compile(r"^(latitude|Latitude|lat)$")
-
-    population: np.int32 = None
-    longitude: np.float64 = None
-    latitude: np.float64 = None
-    name: str = None
-    sample_set_id: np.int32 = None
-    selected: bool = True
+    __slots__ = [
+        "sample_set_id",
+        "selected",
+        "_name",
+        "_longitude",
+        "_latitude",
+    ]
 
     def __init__(self, individual: tskit.Individual):
-        super().__init__(
-            id=individual.id,
-            flags=individual.flags,
-            location=individual.location,
-            metadata=individual.metadata,
-            nodes=individual.nodes,
-            parents=individual.parents,
-        )
-        self.population = individual.population
+        super().__init__(**individual.asdict())
+        self.selected = False
+        self._population = individual.population
+        self._time = individual.time
         self.sample_set_id = self.population
-        self.__post_init__()
 
-    def __post_init__(self) -> None:
-        self.longitude = parse_metadata(self, self.longitude_re)
-        self.latitude = parse_metadata(self, self.latitude_re)
-        self.name = parse_metadata(self, self.name_re)
+    # Override tskit.Individual population and time properties to be
+    # immutable here
+    @property
+    def population(self) -> int:
+        return self._population
+
+    @property
+    def time(self) -> float:
+        return self._time
 
     @property
     def samples(self):
