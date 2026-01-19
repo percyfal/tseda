@@ -163,6 +163,7 @@ quarto = "*"
 jupyter = ">=1.1.1,<2"
 jupytext = ">=1.17.3,<2"
 quartodoc = ">=0.11.1,<0.12"
+pympler = ">=1.1,<2"
 
 [tool.pixi.feature.quarto.tasks.pv]
 args = [{ "arg" = "port", default = "8880" }]
