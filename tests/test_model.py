@@ -4,57 +4,77 @@ import numpy as np
 import pytest
 import tskit
 
-from tseda import config, model
+from tseda import model
+
+
+@pytest.fixture(params=["json", "dict"])
+def population(request):
+    md = {"population": "test"}
+    if request.param == "json":
+        md = json.dumps(md)
+    return tskit.Population(0, md)
+
+
+def verify_sample_set(pop):
+    """
+    Verifies the SampleSet model object created from a tskit Population.
+    """
+    ss = model.SampleSet(pop)
+    assert ss.id == pop.id
+    if isinstance(pop.metadata, bytes):
+        assert ss.name == json.loads(pop.metadata.decode())["population"]
+    elif isinstance(pop.metadata, dict):
+        assert ss.name == pop.metadata["population"]
+    assert ss.predefined is False
+    assert ss.color == ss.colormap[pop.id]
+    assert ss.color == model.config.COLORS[pop.id % len(model.config.COLORS)]
+    ss.name = "new_name"
+    assert ss.name == "new_name"
+    ss.predefined = True
+    assert ss.predefined is True
+
+
+def verify_individual(individual):
+    """
+    Verifies the Individual model object created from a tskit Individual.
+    """
+    ind = model.Individual(individual=individual)
+    assert ind is not None
+    assert ind.id == individual.id
+    assert ind.population == individual.population
+    assert ind.metadata is not None
+    np.testing.assert_equal(ind.samples, individual.nodes)
+    if isinstance(individual.metadata, bytes):
+        md = json.loads(individual.metadata.decode())
+    elif isinstance(individual.metadata, dict):
+        md = individual.metadata
+    assert ind.name == md["name"]
+    if not np.isnan(md["longitude"]):
+        assert ind.longitude == md["longitude"]
+    else:
+        assert np.isnan(ind.longitude)
+    if not np.isnan(md["latitude"]):
+        assert ind.latitude == md["latitude"]
+    else:
+        assert np.isnan(ind.latitude)
 
 
 def test_sample_set(ts):
-    pop = ts.population(0)
-    ss = model.SampleSet(ts.population(0))
-    assert ss.name == json.loads(pop.metadata.decode())["population"]
-    ss.name = "test"
-    assert ss.name == "test"
-    assert ss.predefined is False
-    assert ss.color == config.COLORS[pop.id % len(config.COLORS)]
-
-
-def test_sample_set_init(ts):
     for pop in ts.populations():
-        ss = model.SampleSet(pop)
-        assert ss is not None
-        assert ss.name == json.loads(pop.metadata.decode())["population"]
-        assert ss.color == ss.colormap[pop.id]
-    ss = model.SampleSet(tskit.Population(0, json.dumps({"name": "test"})))
-    assert ss is not None
-    assert ss.id == 0
-    assert ss.name == "test"
-    ss = model.SampleSet(tskit.Population(0, {"name": "test"}))
-    assert ss.name == "test"
+        verify_sample_set(pop)
+    with pytest.raises(TypeError):
+        model.SampleSet()
+
+
+def test_sample_set_metadata(population):
+    verify_sample_set(population)
 
 
 def test_individual(ts):
-    ind = model.Individual(individual=ts.individual(0))
-    assert ind is not None
-    assert ind.id == 0
-    assert ind.population == 1
-    assert ind.metadata is not None
-    np.testing.assert_equal(ind.samples, [0, 1])
-    assert ind.longitude == json.loads(ind.metadata.decode()).get("longitude")
-    assert ind.latitude == json.loads(ind.metadata.decode()).get("latitude")
-    assert ind.name == json.loads(ind.metadata.decode()).get("name")
+    for individual in ts.individuals():
+        verify_individual(individual)
     with pytest.raises(TypeError):
-        ind = model.Individual()
-
-
-def test_two_ind(ts):
-    i1 = model.Individual(individual=ts.individual(0))
-    i2 = model.Individual(individual=ts.individual(1))
-    assert i1.id != i2.id
-    with pytest.raises(AssertionError):
-        np.testing.assert_equal(i1.samples, i2.samples)
-    assert i1.population == i2.population
-    assert i1.name != i2.name
-    assert i1.longitude != i2.longitude
-    assert i1.latitude != i2.latitude
+        model.Individual()
 
 
 def test_update_individual_sample_set(ds):
