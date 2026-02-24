@@ -29,34 +29,34 @@ def server_cleanup():
         pn.state.reset()
 
 
-@pytest.fixture
-def treesfile():
-    return os.path.join(dirname, "data/test.trees")
+def _treesfile(param):
+    typedict = {
+        "trees": "test.trees",
+        "tszip": "test.trees.tsz",
+        "tseda": "test.trees.tseda",
+        "tsdate.tseda": "test.trees.tsdate.tseda",
+    }
+    return os.path.join(dirname, "data", typedict[param])
 
 
-@pytest.fixture
-def tszipfile():
-    return os.path.join(dirname, "data/test.trees.tsz")
+@pytest.fixture(params=["trees", "tszip"], scope="session")
+def treesfile(request):
+    return _treesfile(request.param)
 
 
-@pytest.fixture
-def tsbrowsefile():
-    return os.path.join(dirname, "data/test.trees.tsbrowse")
+@pytest.fixture(params=["tseda", "tsdate.tseda"], scope="session")
+def tsedafile(request):
+    return _treesfile(request.param)
 
 
-@pytest.fixture
-def tsedafile():
-    return os.path.join(dirname, "data/test.trees.tseda")
+@pytest.fixture(scope="session")
+def ts():
+    return tskit.load(_treesfile("trees"))
 
 
-@pytest.fixture
-def ts(treesfile):
-    return tskit.load(treesfile)
-
-
-@pytest.fixture
-def tsm(tsedafile):
-    return model.TSModel(tsedafile)
+@pytest.fixture(params=["tseda", "tsdate.tseda"], scope="session")
+def tsm(request):
+    return model.TSModel(_treesfile(request.param))
 
 
 @pytest.fixture

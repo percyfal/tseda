@@ -4,6 +4,38 @@ import pytest
 from tseda import datastore
 
 
+def test_update_individual_sample_set(ds):
+    pass
+
+
+def test_toggle_individual(ds):
+    pass
+
+
+def test_gnn(ds):
+    pass
+
+
+def test_get_samples(ds):
+    pass
+
+
+def test_get_individuals(ds):
+    pass
+
+
+def test_sample_sets_view(ds):
+    pass
+
+
+def test_make_sample_sets(ds):
+    pass
+
+
+def test_get_sample_sets(ds):
+    pass
+
+
 @pytest.fixture
 def individuals_table(tsm):
     data, _ = datastore.make_tables(tsm)

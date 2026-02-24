@@ -1,55 +1,30 @@
 """Tseda data model module.
 
 Class definitions for data models underlying all data views in tseda.
-The main data model is the tsbrowse.TSModel class which wraps a
-tskit.TreeSequence loaded from a .tszip file. This model is treated as
-immutable by the main application. Tseda adds two helper dataclasses to
+The main data model is the tseda.TSModel class which wraps a
+tskit.TreeSequence loaded from a preprocessed .tszip file. This model
+is treated as immutable by the main application and stores a
+processed tree sequence object. Tseda adds two helper dataclasses to
 deal with individuals and sample sets, Indivudals and SampleSets.
 Instances of these classes are editable and can be used to filter the
 data for visualization, e.g. by selecting individuals or sample sets,
 or customization of sample set colors.
-
-TODO:
-
-- simplify haplotype_gnn function
-- cache computations!
 """
 
+import functools
 import pathlib
-from enum import Enum
+from collections.abc import Iterable
 
 import numpy as np
 import pandas as pd
 import tskit
 import tszip
 import zarr
-from bokeh.palettes import Set3
 
 from tseda import config
 from tseda import metadata as metadata_module
 
 from . import TSEDA_DATA_VERSION
-
-
-class DataTypes(Enum):
-    """Enum for getter method data types."""
-
-    LIST = "list"
-    DATAFRAME = "df"
-    GEO_DATAFRAME = "gdf"
-
-
-def palette(cmap=Set3[12], n=12, start=0, end=1):
-    """Make a small colorblind-friendly palette."""
-    import matplotlib
-
-    linspace = np.linspace(start, end, n)
-    cmap = matplotlib.colors.LinearSegmentedColormap.from_list(
-        "customcmap", cmap
-    )
-    palette = cmap(linspace)
-    hex_palette = [matplotlib.colors.rgb2hex(c) for c in palette]
-    return hex_palette
 
 
 @metadata_module.parse_population()
@@ -115,16 +90,14 @@ class Individual(tskit.Individual):
 
 class TSModel:
     """
-    A class to handle a tskit TreeSequence and associated data.
+    A class to handle a tskit TreeSequence and associated data. This
+    model is based on the tsbrowse data model.
     """
 
     def __init__(self, tseda_path):
         tseda_path = pathlib.Path(tseda_path)
         root = zarr.open(zarr.ZipStore(tseda_path, mode="r"))
-        if (
-            "tseda" not in root.attrs
-            or "data_version" not in root.attrs["tseda"]
-        ):
+        if "tseda" not in root.attrs or "data_version" not in root.attrs["tseda"]:
             raise ValueError("File is not a tseda file, run tseda preprocess")
         if root.attrs["tseda"]["data_version"] != TSEDA_DATA_VERSION:
             raise ValueError(
@@ -134,7 +107,7 @@ class TSModel:
                 f"{TSEDA_DATA_VERSION} rerun tseda preprocess"
             )
         self.ts = tszip.load(tseda_path)
-        self.name = tseda_path.stem
+        self.name = tseda_path.name
         self.full_path = tseda_path
         ts_tables = self.ts.tables
         for table_name in [
@@ -171,14 +144,10 @@ class TSModel:
                             )
                             for start, end in zip(offset[:-1], offset[1:])
                         ]
-                    # It would be nice to just let tskit do this
-                    # decoding, but that takes a long time especially
-                    # for sites which objectify their mutations as you
-                    # iterate.
-                    elif (
-                        name in ragged_array_names
-                        and table_name != "provenances"
-                    ):
+                    # It would be nice to just let tskit do this decoding, but that
+                    # takes a long time especially for sites which objectify their
+                    # mutations as you iterate.
+                    elif name in ragged_array_names and table_name != "provenances":
                         packed_data = getattr(ts_table, name)
                         if name not in ["location", "parents"]:
                             packed_data = packed_data.tobytes()
@@ -188,13 +157,10 @@ class TSModel:
                             for start, end in zip(offset[:-1], offset[1:])
                         ]
                         if name not in ["location", "parents"]:
-                            arrays[name] = [
-                                row.decode() for row in arrays[name]
-                            ]
+                            arrays[name] = [row.decode() for row in arrays[name]]
                     elif name in ragged_array_names:
                         arrays[name] = [
-                            getattr(row, name)
-                            for row in getattr(self.ts, table_name)()
+                            getattr(row, name) for row in getattr(self.ts, table_name)()
                         ]
                     else:
                         arrays[name] = getattr(ts_table, name)
@@ -206,8 +172,7 @@ class TSModel:
 
         for table_name in ["trees"]:
             arrays = {
-                name: root[table_name][name][:]
-                for name in root[table_name].keys()
+                name: root[table_name][name][:] for name in root[table_name].keys()
             }
             df = pd.DataFrame(arrays)
             df["id"] = df.index
@@ -219,4 +184,13 @@ class TSModel:
 
     @property
     def is_calibrated(self):
-        return self.ts.time_units != "uncalibrated"
+        return self.ts.time_units != tskit.TIME_UNITS_UNCALIBRATED
+
+    @functools.lru_cache(maxsize=32)
+    def make_windows(self, window_size) -> Iterable:
+        """Make a set of contiguous windows of the specified size
+        across the sequence."""
+        num_windows = int(self.ts.sequence_length / window_size)
+        windows = np.linspace(0, self.ts.sequence_length, num_windows + 1).astype(int)
+        windows[-1] = self.ts.sequence_length
+        return windows

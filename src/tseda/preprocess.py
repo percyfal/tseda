@@ -1,3 +1,10 @@
+"""
+Preprocess a tskit tree sequence in tszip format.
+
+Pre-calculate quantities that otherwise are calculated on-the-fly from
+TreeSequence
+"""
+
 import dataclasses
 import pathlib
 import warnings
@@ -211,8 +218,7 @@ def mutations(ts):
         [
             derived_state[s].tobytes().decode("utf-8")
             for s in (
-                slice(start, end)
-                for start, end in zip(offsets[:-1], offsets[1:])
+                slice(start, end) for start, end in zip(offsets[:-1], offsets[1:])
             )
         ]
     )
@@ -222,8 +228,7 @@ def mutations(ts):
         [
             ancestral_state[s].tobytes().decode("utf-8")
             for s in (
-                slice(start, end)
-                for start, end in zip(offsets[:-1], offsets[1:])
+                slice(start, end) for start, end in zip(offsets[:-1], offsets[1:])
             )
         ]
     )
@@ -282,9 +287,7 @@ def nodes(ts):
     child_left, child_right = child_bounds(
         ts.num_nodes, ts.edges_left, ts.edges_right, ts.edges_child
     )
-    nodes_num_mutations = np.bincount(
-        ts.mutations_node, minlength=ts.num_nodes
-    )
+    nodes_num_mutations = np.bincount(ts.mutations_node, minlength=ts.num_nodes)
     logger.info("Preprocessed nodes")
     return {
         "num_mutations": nodes_num_mutations,
@@ -293,9 +296,7 @@ def nodes(ts):
 
 
 def sites(ts):
-    sites_num_mutations = np.bincount(
-        ts.mutations_site, minlength=ts.num_sites
-    )
+    sites_num_mutations = np.bincount(ts.mutations_site, minlength=ts.num_sites)
     logger.info("Preprocessed sites")
     return {
         "num_mutations": sites_num_mutations,
@@ -376,17 +377,13 @@ def compute_per_tree_stats(ts):
 
 def trees(ts):
     num_trees = ts.num_trees
-    total_branch_length, num_internal_nodes, max_arity = (
-        compute_per_tree_stats(ts)
-    )
+    total_branch_length, num_internal_nodes, max_arity = compute_per_tree_stats(ts)
 
     # FIXME - need to add this to the computation above
     mean_internal_arity = np.zeros(num_trees)
 
     site_tree_index = (
-        np.searchsorted(
-            ts.breakpoints(as_array=True), ts.sites_position, side="right"
-        )
+        np.searchsorted(ts.breakpoints(as_array=True), ts.sites_position, side="right")
         - 1
     )
     unique_values, counts = np.unique(site_tree_index, return_counts=True)

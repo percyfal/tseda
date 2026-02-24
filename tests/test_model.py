@@ -1,4 +1,5 @@
 import json
+from zipfile import BadZipFile
 
 import numpy as np
 import pytest
@@ -77,33 +78,39 @@ def test_individual(ts):
         model.Individual()
 
 
-def test_update_individual_sample_set(ds):
-    pass
+@pytest.mark.parametrize("treesfile", ["trees", "tszip"], indirect=True)
+def test_model_init_fail(treesfile, request):
+    param = request.node.callspec.params["treesfile"]
+    if param == "tszip":
+        with pytest.raises(ValueError):
+            model.TSModel(treesfile)
+    else:
+        with pytest.raises(BadZipFile):
+            model.TSModel(treesfile)
 
 
-def test_toggle_individual(ds):
-    pass
+# FIXME: superfluous test since we generate a model in other fixtures
+def test_model_init(tsedafile):
+    tsm = model.TSModel(tsedafile)
+    assert str(tsm.full_path).endswith(str(tsm.name))
 
 
-def test_gnn(ds):
-    pass
+@pytest.mark.parametrize("treesfile", ["tseda", "tsdate.tseda"], indirect=True)
+@pytest.mark.parametrize("window_size", [1000, 5000, 10000])
+def test_sliding_windows(treesfile, window_size):
+    tsm = model.TSModel(treesfile)
+    windows = tsm.make_windows(window_size)
+    assert len(windows) == int(tsm.ts.sequence_length / window_size) + 1
+    assert windows[0] == 0
+    assert windows[-1] == tsm.ts.sequence_length
 
 
-def test_get_samples(ds):
-    pass
+def test_is_calibrated(tsm, request):
+    if request.node.callspec.params["tsm"] == "tseda":
+        assert tsm.is_calibrated is False
+    else:
+        assert tsm.is_calibrated
 
 
-def test_get_individuals(ds):
-    pass
-
-
-def test_sample_sets_view(ds):
-    pass
-
-
-def test_make_sample_sets(ds):
-    pass
-
-
-def test_get_sample_sets(ds):
-    pass
+def test_model(tsm):
+    print(dir(tsm))

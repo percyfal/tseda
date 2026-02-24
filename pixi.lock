@@ -6290,8 +6290,8 @@ packages:
   sha256: a8206978ede95937b9959c3aff3eb258bbf7b07dff391ddd4ea7e61f316635ab
 - pypi: ./
   name: tseda
-  version: 0.1.dev469+g8803f3204.d20251222
-  sha256: 577f432d401cb8dbc67315aefd356100a65c8aeaa314430f42e557b9229e0028
+  version: 0.1.dev473+ga5fda1b36.d20260224
+  sha256: 4d575736b2262b86aa368a1413440d06c3b5f73db15899b3d5a1c152d3267239
   requires_dist:
   - appdirs>=1.4.4
   - cartopy>=0.23.0
@@ -6312,7 +6312,6 @@ packages:
   - xyzservices>=2024.6.0
   - zarr<3
   requires_python: '>=3.12'
-  editable: true
 - pypi: https://files.pythonhosted.org/packages/51/f9/7ebf5f13aa812b52cb8676c126feac26053e9095da1b37ce191899e19537/tskit-1.0.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
   name: tskit
   version: 1.0.0
