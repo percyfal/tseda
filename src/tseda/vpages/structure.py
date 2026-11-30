@@ -128,7 +128,7 @@ class Fst(View):
             groups = [sstable.loc[i]["name"] for i in sample_sets]
             fst = ts.Fst(list(sample_sets.values()), indexes=i)
             df = pd.DataFrame(
-                np.reshape(fst, newshape=(k, k)), columns=groups, index=groups
+                np.reshape(fst, (k, k)), columns=groups, index=groups
             )
             return pn.Column(
                 df.hvplot.heatmap(cmap=cc.bgy, height=300, responsive=True),
