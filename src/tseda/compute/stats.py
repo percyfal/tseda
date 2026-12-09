@@ -45,13 +45,14 @@ def window_breakpoints(ts: tskit.TreeSequence, windows: Windows) -> np.ndarray:
     breakpoints = ts.parse_windows(windows)
     if (
         len(breakpoints) < 2
+        or not np.all(np.isfinite(breakpoints))
         or breakpoints[0] != 0
         or breakpoints[-1] != ts.sequence_length
         or np.any(np.diff(breakpoints) <= 0)
     ):
         raise ValueError(
-            "Windows must be increasing, start at 0 and end at the "
-            f"sequence length ({ts.sequence_length})"
+            "Windows must be finite, increasing, start at 0 and end at "
+            f"the sequence length ({ts.sequence_length})"
         )
     return breakpoints
 

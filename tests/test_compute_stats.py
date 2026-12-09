@@ -41,6 +41,18 @@ def test_window_breakpoints_invalid(ts):
         window_breakpoints(ts, [0, 1])
 
 
+@pytest.mark.parametrize("bad", [np.nan, np.inf])
+def test_window_breakpoints_non_finite(bad):
+    short_ts = tskit.Tree.generate_balanced(4).tree_sequence
+    with pytest.raises(ValueError, match="finite"):
+        window_breakpoints(short_ts, [0.0, bad, 1.0])
+    assert window_breakpoints(short_ts, [0.0, 0.5, 1.0]).tolist() == [
+        0.0,
+        0.5,
+        1.0,
+    ]
+
+
 @pytest.mark.parametrize("stat", ["diversity", "Tajimas_D"])
 def test_windowed_stat_matches_tskit(ts, sample_sets, stat):
     df = windowed_stat(ts, sample_sets, stat=stat, windows=5)
@@ -55,8 +67,12 @@ def test_windowed_stat_matches_tskit(ts, sample_sets, stat):
 
 def test_windowed_stat_single_set_and_single_window(ts, sample_sets):
     df = windowed_stat(ts, {"x": sample_sets["x"]}, windows=None)
+    expected = ts.diversity(
+        [sample_sets["x"]], windows=[0, ts.sequence_length], mode="site"
+    )
     assert df.shape == (1, 1)
     assert df.index.tolist() == [0.0]
+    np.testing.assert_allclose(df.to_numpy(), expected.reshape(1, 1))
 
 
 def test_windowed_stat_branch_mode():
@@ -64,7 +80,14 @@ def test_windowed_stat_branch_mode():
     df = windowed_stat(
         ts, {"a": [0, 1], "b": [2, 3]}, windows=2, mode="branch"
     )
+    expected = ts.diversity(
+        [[0, 1], [2, 3]], windows=[0, 0.5, 1], mode="branch"
+    )
     assert df.shape == (2, 2)
+    # Branch mode is non-zero here; site mode gives zeros (no mutations),
+    # so this fails if `mode` is not forwarded.
+    assert np.all(expected > 0)
+    np.testing.assert_allclose(df.to_numpy(), expected)
 
 
 @pytest.mark.parametrize(
@@ -98,7 +121,15 @@ def test_windowed_pairwise_stat_matches_tskit(ts, sample_sets, stat):
 
 def test_windowed_pairwise_stat_single_pair(ts, sample_sets):
     df = windowed_pairwise_stat(ts, sample_sets, [("x", "y")], windows=3)
+    expected = ts.Fst(
+        [sample_sets["x"], sample_sets["y"]],
+        indexes=[(0, 1)],
+        windows=np.linspace(0, ts.sequence_length, 4),
+        mode="site",
+    )
     assert df.shape == (3, 1)
+    assert df.columns.tolist() == [("x", "y")]
+    np.testing.assert_allclose(df.to_numpy(), expected)
 
 
 @pytest.mark.parametrize(
