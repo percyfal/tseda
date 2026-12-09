@@ -11,13 +11,13 @@ TODO:
 import itertools
 from typing import Union
 
-import colorcet as cc
 import holoviews as hv
-import hvplot.pandas  # noqa
 import numpy as np
 import pandas as pd
 import panel as pn
 import param
+
+from tseda.widgets import Heatmap
 
 from .core import View
 
@@ -78,9 +78,7 @@ class GNN(View):
             mean_gnn = df.groupby("focal_population").mean()
             # Z-score normalization here!
             return pn.Column(
-                mean_gnn.hvplot.heatmap(
-                    cmap=cc.bgy, height=300, responsive=True
-                ),
+                Heatmap(data=mean_gnn),
                 pn.pane.Markdown(
                     "**GNN cluster plot** - This heatmap visualizes the "
                     "genealogical relationships between individuals based on "
@@ -131,7 +129,7 @@ class Fst(View):
                 np.reshape(fst, (k, k)), columns=groups, index=groups
             )
             return pn.Column(
-                df.hvplot.heatmap(cmap=cc.bgy, height=300, responsive=True),
+                Heatmap(data=df),
                 pn.pane.Markdown(
                     "**Fst Plot** - Shows the fixation index (Fst) between "
                     "different sample sets, allowing comparison of genetic "
