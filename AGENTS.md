@@ -69,15 +69,15 @@ Only prepare or open a pull request when asked. Target branch is
 
 <!-- markdownlint-disable MD013 -->
 
-| Path                 | Role                                                       |
-|----------------------|------------------------------------------------------------|
-| `src/tseda/`         | Python package                                             |
-| `src/tseda/compute/` | pure computation on `tskit` objects (new; roadmap Step 3)  |
+| Path                 | Role                                                        |
+|----------------------|-------------------------------------------------------------|
+| `src/tseda/`         | Python package                                              |
+| `src/tseda/compute/` | pure computation on `tskit` objects (new; roadmap Step 3)   |
 | `src/tseda/widgets/` | plotting widgets (`param.Parameterized` + `__panel__`; new) |
-| `src/tseda/vpages/`  | application pages (legacy, being replaced)                 |
-| `docs/`              | project documentation                                      |
-| `tests/`             | pytest tests (doctests also run via `--doctest-modules`)   |
-| `.claude/notes/`     | local planning notes (not committed), e.g. the roadmap     |
+| `src/tseda/vpages/`  | application pages (legacy, being replaced)                  |
+| `docs/`              | project documentation                                       |
+| `tests/`             | pytest tests (doctests also run via `--doctest-modules`)    |
+| `.claude/notes/`     | local planning notes (not committed), e.g. the roadmap      |
 
 <!-- markdownlint-enable MD013 -->
 
@@ -87,7 +87,7 @@ The project uses [uv](https://docs.astral.sh/uv/); do not use pixi, pip
 or conda. Dependencies are in `pyproject.toml` and locked in `uv.lock`.
 
 - `uv sync`: create `.venv` with the project and the `dev` group
-  (pytest, pyright, ruff, prek, jupyter).
+  (pytest, basedpyright, ruff, prek, jupyter).
 - `uv sync --group docs`: add what is needed to build the documentation
   (Quarto itself must be installed separately).
 
@@ -112,6 +112,13 @@ environment or the lock file.
 
 - Format with ruff (line length 79, see `pyproject.toml`); do not
   hand-format.
+- Ruff checks docstrings (Google style) and extra rule families. Legacy
+  modules are exempt via `per-file-ignores` in `pyproject.toml`; new code
+  (`compute/`, `widgets/`, tests) must pass without exemptions. Do not
+  add new entries to that list, and do not silence a rule with `noqa`
+  unless the reason is stated next to it.
+- Type checking: `uv run basedpyright` (slow; run by hand or as the
+  manual hook `uv run prek run --hook-stage manual`).
 - CLI commands are defined in `src/tseda/__main__.py` with `click`.
   Shared options are small decorator helpers (e.g. `log_filter_option`,
   `log_level`); reuse them instead of redeclaring options.
