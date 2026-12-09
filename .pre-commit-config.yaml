@@ -17,4 +17,4 @@ repos:
       - id: markdownlint-cli2
         files: \.(md|qmd)$
         types: [file]
-        exclude: LICENSE.md
+        exclude: (LICENSE|CLAUDE)\.md
