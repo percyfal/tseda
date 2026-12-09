@@ -75,7 +75,6 @@ Only prepare or open a pull request when asked. Target branch is
 | `src/tseda/compute/` | pure computation on `tskit` objects (new; roadmap Step 3)  |
 | `src/tseda/widgets/` | plotting widgets (`param.Parameterized` + `__panel__`; new) |
 | `src/tseda/vpages/`  | application pages (legacy, being replaced)                 |
-| `src/tseda/tests`    | small tree sequence file distributed with package (under review) |
 | `docs/`              | project documentation                                      |
 | `tests/`             | pytest tests (doctests also run via `--doctest-modules`)   |
 | `.claude/notes/`     | local planning notes (not committed), e.g. the roadmap     |
