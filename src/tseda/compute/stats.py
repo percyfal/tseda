@@ -1,0 +1,196 @@
+"""Windowed population genetic statistics."""
+
+from collections.abc import Hashable, Mapping, Sequence
+from numbers import Integral
+from typing import Literal
+
+import numpy as np
+import pandas as pd
+import tskit
+
+ONEWAY_STATS = ("diversity", "Tajimas_D")
+PAIRWISE_STATS = ("Fst", "divergence")
+
+Windows = int | Sequence[float] | np.ndarray | None
+Mode = Literal["site", "branch"]
+
+
+def window_breakpoints(ts: tskit.TreeSequence, windows: Windows) -> np.ndarray:
+    """Convert a window specification to window breakpoints.
+
+    Args:
+        ts: Tree sequence the windows refer to.
+        windows: Number of equal-width windows, explicit breakpoints (start
+            at 0 and end at the sequence length), or `None` for one window
+            spanning the whole sequence.
+
+    Returns:
+        Increasing array of `n + 1` breakpoints for `n` windows.
+
+    Raises:
+        ValueError: If the number of windows is less than one, or the
+            breakpoints are not valid for `ts`.
+
+    Examples:
+        >>> ts = tskit.Tree.generate_balanced(4).tree_sequence
+        >>> window_breakpoints(ts, 2).tolist()
+        [0.0, 0.5, 1.0]
+        >>> window_breakpoints(ts, None).tolist()
+        [0.0, 1.0]
+    """
+    if isinstance(windows, Integral):
+        if windows < 1:
+            raise ValueError("Number of windows must be at least 1")
+        return np.linspace(0, ts.sequence_length, int(windows) + 1)
+    breakpoints = ts.parse_windows(windows)
+    if (
+        len(breakpoints) < 2
+        or breakpoints[0] != 0
+        or breakpoints[-1] != ts.sequence_length
+        or np.any(np.diff(breakpoints) <= 0)
+    ):
+        raise ValueError(
+            "Windows must be increasing, start at 0 and end at the "
+            f"sequence length ({ts.sequence_length})"
+        )
+    return breakpoints
+
+
+def _check_sample_sets(sample_sets: Mapping[Hashable, Sequence[int]]) -> None:
+    if len(sample_sets) == 0:
+        raise ValueError("At least one sample set is required")
+    for key, samples in sample_sets.items():
+        if len(samples) == 0:
+            raise ValueError(f"Sample set {key!r} is empty")
+
+
+def _as_table(values, breakpoints: np.ndarray) -> np.ndarray:
+    """Make tskit output two-dimensional: one row per window."""
+    return np.asarray(values).reshape(len(breakpoints) - 1, -1)
+
+
+def windowed_stat(
+    ts: tskit.TreeSequence,
+    sample_sets: Mapping[Hashable, Sequence[int]],
+    stat: Literal["diversity", "Tajimas_D"] = "diversity",
+    windows: Windows = None,
+    mode: Mode = "site",
+) -> pd.DataFrame:
+    """Compute a one-way statistic per sample set in genomic windows.
+
+    Thin wrapper around the `tskit.TreeSequence` method named by `stat`.
+
+    Args:
+        ts: Tree sequence to analyse.
+        sample_sets: Mapping from a label (e.g. a sample set id or name) to
+            the sample node ids in that set. Sets must be non-empty.
+        stat: Name of the statistic; one of `ONEWAY_STATS`.
+        windows: Number of equal-width windows, explicit breakpoints, or
+            `None` for one window spanning the sequence.
+        mode: Whether to compute the statistic on `"site"` or `"branch"`
+            data. Branch mode requires calibrated trees.
+
+    Returns:
+        Data frame with one row per window, indexed by window start, and
+        one column per sample set labelled by the keys of `sample_sets`.
+
+    Raises:
+        ValueError: If `stat` is not supported, there are no sample sets,
+            or a sample set is empty.
+
+    Examples:
+        >>> ts = tskit.Tree.generate_balanced(4).tree_sequence
+        >>> df = windowed_stat(
+        ...     ts, {"a": [0, 1], "b": [2, 3]}, windows=2, mode="branch"
+        ... )
+        >>> df.shape
+        (2, 2)
+        >>> df.index.tolist()
+        [0.0, 0.5]
+    """
+    if stat not in ONEWAY_STATS:
+        raise ValueError(f"Unsupported statistic {stat!r}; use {ONEWAY_STATS}")
+    _check_sample_sets(sample_sets)
+    breakpoints = window_breakpoints(ts, windows)
+    values = getattr(ts, stat)(
+        [list(samples) for samples in sample_sets.values()],
+        windows=breakpoints,
+        mode=mode,
+    )
+    return pd.DataFrame(
+        _as_table(values, breakpoints),
+        index=breakpoints[:-1],
+        columns=list(sample_sets),
+    )
+
+
+def windowed_pairwise_stat(
+    ts: tskit.TreeSequence,
+    sample_sets: Mapping[Hashable, Sequence[int]],
+    pairs: Sequence[tuple[Hashable, Hashable]],
+    stat: Literal["Fst", "divergence"] = "Fst",
+    windows: Windows = None,
+    mode: Mode = "site",
+) -> pd.DataFrame:
+    """Compute a two-way statistic for pairs of sample sets in windows.
+
+    Thin wrapper around the `tskit.TreeSequence` method named by `stat`.
+
+    Args:
+        ts: Tree sequence to analyse.
+        sample_sets: Mapping from a label to the sample node ids in that
+            set. Sets must be non-empty.
+        pairs: Pairs of keys of `sample_sets` to compare.
+        stat: Name of the statistic; one of `PAIRWISE_STATS`.
+        windows: Number of equal-width windows, explicit breakpoints, or
+            `None` for one window spanning the sequence.
+        mode: Whether to compute the statistic on `"site"` or `"branch"`
+            data. Branch mode requires calibrated trees.
+
+    Returns:
+        Data frame with one row per window, indexed by window start, and
+        one column per pair, labelled by the `(a, b)` tuple from `pairs`.
+
+    Raises:
+        ValueError: If `stat` is not supported, a sample set is empty,
+            `pairs` is empty, or a pair refers to an unknown sample set.
+
+    Examples:
+        >>> ts = tskit.Tree.generate_balanced(4).tree_sequence
+        >>> df = windowed_pairwise_stat(
+        ...     ts,
+        ...     {"a": [0, 1], "b": [2, 3]},
+        ...     [("a", "b")],
+        ...     stat="divergence",
+        ...     windows=2,
+        ...     mode="branch",
+        ... )
+        >>> df.shape
+        (2, 1)
+        >>> df.columns.tolist()
+        [('a', 'b')]
+    """
+    if stat not in PAIRWISE_STATS:
+        raise ValueError(
+            f"Unsupported statistic {stat!r}; use {PAIRWISE_STATS}"
+        )
+    _check_sample_sets(sample_sets)
+    if len(pairs) == 0:
+        raise ValueError("At least one pair is required")
+    position = {key: i for i, key in enumerate(sample_sets)}
+    try:
+        indexes = [(position[a], position[b]) for a, b in pairs]
+    except KeyError as error:
+        raise ValueError(f"Unknown sample set {error.args[0]!r}") from error
+    breakpoints = window_breakpoints(ts, windows)
+    values = getattr(ts, stat)(
+        [list(samples) for samples in sample_sets.values()],
+        indexes=indexes,
+        windows=breakpoints,
+        mode=mode,
+    )
+    return pd.DataFrame(
+        _as_table(values, breakpoints),
+        index=breakpoints[:-1],
+        columns=pd.Index(list(pairs), tupleize_cols=False),
+    )
