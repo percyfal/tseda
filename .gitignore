@@ -1,5 +1,3 @@
 *.pyc
 data
-src/tseda/_version.py# pixi environments
-.pixi/*
-!.pixi/config.toml
+src/tseda/_version.py

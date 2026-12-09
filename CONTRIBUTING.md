@@ -48,14 +48,27 @@ always run programs in the virtual environment with `uv run`, e.g.,
 
 ## Linting
 
-Currently uv lacks support for tool chains. The easiest way to run
-linting on the codebase is to use [pixi] and run pre-defined tasks.
+Linting and formatting is run with [pre-commit], which is part of the
+`dev` dependency group. To lint all files:
 
-The basic task to run the linting toolchain is
+    uv run pre-commit run --all-files
 
-    pixi run lint
+To run the checks automatically before every commit, install the git
+hook once:
 
-[pixi]: https://pixi.sh/latest/
+    uv run pre-commit install
+
+[pre-commit]: https://pre-commit.com/
+
+## Building the documentation
+
+The documentation is built with [Quarto], which must be installed
+separately. Install the documentation dependencies and render:
+
+    uv sync --group docs
+    quarto render docs
+
+[quarto]: https://quarto.org/
 
 ## Development with small test data set
 
@@ -63,8 +76,6 @@ Development is facilitated by loading the small data set that is
 provided and reloading upon code changes:
 
     uv run python -m tseda serve tests/data/test.trees.tsdate.tseda
-
-Alternatively, you can run the command as `pixi run serve`.
 
 The test data is a modified simulation of the [out of Africa]
 demographic model (stdpopsim model `OutOfAfrica_3G09`), amended with
@@ -79,10 +90,6 @@ The `--admin` option will activate the `/admin` panel:
 
     uv run python -m tseda serve tests/data/test.trees.tsdate.tseda --admin
 
-or
-
-    pixi run admin
-
 If the project is served locally on port 5006, the `/admin` endpoint
 would be available at <http://localhost:5006/admin>. See [admin] for
 more information.
@@ -95,10 +102,6 @@ For interactive development, you can serve the app in development mode
 with `panel serve`:
 
     uv run panel serve src/tseda --dev --show --args tests/data/test.trees
-
-or
-
-    pixi run dev
 
 ## Adding a new application page
 

@@ -56,11 +56,18 @@ dev = [
   "hatch-vcs>=0.5.0",
   "jupyter>=1.0.0",
   "pip>=25.2",
+  "pre-commit>=4.2.0,<5",
   "pyright>=1.1.405",
   "pytest>=8.4.2",
   "pytest-playwright>=0.7.1",
+  "ruff>=0.11.11,<0.12",
   "stdpopsim>=0.3.0",
   "watchfiles>=1.1.0",
+]
+docs = [
+  "jupyter>=1.0.0",
+  "jupytext>=1.17.3,<2",
+  "quartodoc>=0.11.1,<0.12",
 ]
 
 [build-system]
@@ -115,81 +122,3 @@ reportArgumentType = false
 
 [tool.pytest.ini_options]
 addopts = "--doctest-modules --ignore src/tseda/main.py"
-
-[tool.pixi.workspace]
-channels = ["conda-forge", "bioconda"]
-platforms = ["linux-64", "osx-64"]
-
-[tool.pixi.pypi-dependencies]
-tseda = { path = ".", editable = true }
-
-[tool.pixi.environments]
-default = { solve-group = "default" }
-dev = { features = ["dev"], solve-group = "default" }
-lint = { features = ["lint"], solve-group = "default" }
-quarto = { features = ["quarto"], solve-group = "default" }
-
-[tool.pixi.feature.lint.dependencies]
-pre-commit = ">=4.2.0,<5"
-pre-commit-hooks = ">=5.0.0,<6"
-shellcheck = ">=0.10.0,<0.11"
-ruff = ">=0.11.11,<0.12"
-typos = ">=1.32.0,<2"
-actionlint = ">=1.7.7,<2"
-go-shfmt = ">=3.11.0,<4"
-prettier = ">=3.5.3,<4"
-taplo = ">=0.9.3,<0.10"
-mypy = ">=1.18.2,<2"
-
-[tool.pixi.feature.lint.tasks]
-actionlint = { cmd = "actionlint", env = { SHELLCHECK_OPTS = "-e SC2086" }, description = "Lint github actions file." }
-lintall = { cmd = "pre-commit run --all-files --hook-stage=manual", description = "Run all linters and formatters on all code." }
-lint = { cmd = "pre-commit run --hook-stage=manual", description = "Run all linters and formatters on staged code." }
-pre-commit-install = { cmd = "pre-commit install --install-hooks -t=pre-commit -t=pre-push", description = "Install pre-commit dependencies." }
-pre-commit-install-minimal = { cmd = "pre-commit install -t=pre-commit", description = "Install minimal list of pre-commit dependencies." }
-pre-commit-run = { cmd = "pre-commit run --all-files", description = "Run pre-commit on all files." }
-prettier-fmt = { cmd = "prettier --write", description = "Run prettier code formatter." }
-ruff-format = { cmd = "ruff format --force-exclude", description = "Run ruff Python formatter." }
-ruff-lint = { cmd = "ruff check --fix --exit-non-zero-on-fix --force-exclude", description = "Run ruff Python linter." }
-shell-format = { cmd = "shfmt --write --indent=4 --simplify --binary-next-line", description = "Run a shell formatter." }
-toml-format = { cmd = "taplo fmt **/*.toml", env = { RUST_LOG = "warn" }, description = "Run taplo toml formatter." }
-toml-lint = { cmd = "taplo lint --verbose **/*.toml", description = "Run taplo toml linter." }
-typecheck-python = { cmd = "mypy", description = "Run mypy Python type checker." }
-typos = { cmd = "typos --write-changes --force-exclude", description = "Run typos checker." }
-
-[tool.pixi.feature.quarto.dependencies]
-quarto = "*"
-jupyter = ">=1.1.1,<2"
-jupytext = ">=1.17.3,<2"
-quartodoc = ">=0.11.1,<0.12"
-
-[tool.pixi.feature.quarto.tasks.pv]
-args = [{ "arg" = "port", default = "8880" }]
-cmd = "quarto preview docs --port {{port}}"
-
-[tool.pixi.feature.quarto.tasks.rd]
-cmd = "quarto render docs"
-
-[tool.pixi.feature.dev.tasks.dev]
-args = [
-  { "arg" = "port", default = "8881" },
-  { "arg" = "input", default = "tests/data/test.trees.tsdate.tseda" },
-]
-cmd = "uv run panel serve src/tseda --dev --show --port {{port}} --args {{input}}"
-
-[tool.pixi.feature.dev.tasks.admin]
-args = [
-  { "arg" = "port", default = "8882" },
-  { "arg" = "input", default = "tests/data/test.trees.tsdate.tseda" },
-]
-cmd = "uv run python -m tseda serve {{input}} --admin --port {{port}}"
-
-[tool.pixi.feature.dev.tasks.serve]
-args = [
-  { "arg" = "port", default = "8883" },
-  { "arg" = "input", default = "tests/data/test.trees.tsdate.tseda" },
-]
-cmd = "uv run python -m tseda serve {{input}} --port {{port}}"
-
-[tool.pixi.tasks]
-test = "uv run pytest -v -s"

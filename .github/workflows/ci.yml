@@ -9,15 +9,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up pixi
-        uses: prefix-dev/setup-pixi@v0.9.0
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
         with:
-          pixi-version: v0.55.0
-          cache: true
-          environments: lint
+          enable-cache: true
+          version: "0.8.19"
 
       - name: pre-commit
-        run: pixi run pre-commit-run --color=always --show-diff-on-failure
+        run: uvx pre-commit run --all-files --color=always --show-diff-on-failure
 
   test:
     name: Test code base

@@ -40,25 +40,31 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up pixi
-        uses: prefix-dev/setup-pixi@v0.9.0
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
         with:
-          pixi-version: v0.55.0
-          cache: true
-          environments: quarto
+          enable-cache: true
+          version: "0.8.19"
+          python-version: "3.12"
+
+      - name: Set up Quarto
+        uses: quarto-dev/quarto-actions/setup@v2
+
+      - name: Install project and documentation dependencies
+        run: uv sync --locked --group docs
 
       - name: Add kernel
         run: |
-          pixi run -e quarto python -m ipykernel install --user --name tseda --display-name "Python (tseda)"
+          uv run python -m ipykernel install --user --name tseda --display-name "Python (tseda)"
 
-      - run: echo "QUARTO_PYTHON=${GITHUB_WORKSPACE}/.pixi/envs/quarto/bin/python" >> $GITHUB_ENV
+      - run: echo "QUARTO_PYTHON=${GITHUB_WORKSPACE}/.venv/bin/python" >> $GITHUB_ENV
 
       - name: Render project without publishing
         env:
           QUARTO_PRINT_STACK: true
         if: ${{ github.event_name == 'pull_request' }}
         run: |
-          pixi run rd
+          quarto render docs
           echo "QUARTO_OUTPUT=docs/_site" >> $GITHUB_ENV
 
       - name: Publish to GitHub Pages
@@ -71,4 +77,4 @@ jobs:
         run: |
           git config --global user.email "${{ env.GITHUB_EMAIL }}"
           git config --global user.name "${{ env.GITHUB_USERNAME }}"
-          pixi run -e quarto quarto publish gh-pages docs --no-browser
+          quarto publish gh-pages docs --no-browser
