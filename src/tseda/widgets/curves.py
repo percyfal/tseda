@@ -1,6 +1,7 @@
 """Windowed statistic curves widget."""
 
 import holoviews as hv
+import holoviews.plotting.bokeh  # noqa: F401  registers backend
 import pandas as pd
 import panel as pn
 import param
