@@ -19,6 +19,7 @@ import param
 from holoviews.plotting.util import process_cmap
 
 from tseda import config
+from tseda.widgets import WindowedCurves
 
 from .core import View, make_windows
 
@@ -146,29 +147,14 @@ class OnewayStats(View):
                 self.datastore.sample_sets_table.names[i]
                 for i in sample_sets_ids
             ],
+            index=windows[:-1],
         )
-        position = hv.Dimension(
-            "position",
-            label="Genome position (bp)",
-            range=(0, self.datastore.tsm.ts.sequence_length),
+        curves = WindowedCurves(
+            data=data,
+            colors=self.datastore.sample_sets_table.color_by_name,
+            ylabel=self.statistic,
         )
-        statistic = hv.Dimension("statistic", label=self.statistic)
-
-        data_dict = {
-            ss: hv.Curve((windows, data[ss]), position, statistic).opts(
-                color=self.datastore.sample_sets_table.color_by_name[ss]
-            )
-            for ss in data.columns
-        }
-        kdims = [hv.Dimension("ss", label="Sample set")]
-        holomap = hv.HoloMap(data_dict, kdims=kdims)
-        return pn.Column(
-            pn.panel(
-                holomap.overlay("ss").opts(legend_position="right"),
-                sizing_mode="stretch_width",
-            ),
-            pn.pane.Markdown(fig_text),
-        )
+        return pn.Column(curves, pn.pane.Markdown(fig_text))
 
     def sidebar(self) -> pn.Card:
         """Returns the content of the sidebar.
@@ -370,30 +356,17 @@ class MultiwayStats(View):
                 )
                 for i, j in comparisons_indexes
             ],
+            index=windows[:-1],
         )
-        position = hv.Dimension(
-            "position",
-            label="Genome position (bp)",
-            range=(0, tsm.ts.sequence_length),
-        )
-        statistic = hv.Dimension("statistic", label=self.statistic)
         cmap = self.cmaps[self.colormap]
         colormap_list = process_cmap(cmap.name, provider=cmap.provider)
-        data_dict = {
-            sspair: hv.Curve(
-                (windows, data[sspair]), position, statistic
-            ).opts(color=colormap_list[i])
-            for i, sspair in enumerate(data.columns)
+        colors = {
+            sspair: colormap_list[i] for i, sspair in enumerate(data.columns)
         }
-        kdims = [hv.Dimension("sspair", label="Sample set combination")]
-        holomap = hv.HoloMap(data_dict, kdims=kdims)
-        return pn.Column(
-            pn.panel(
-                holomap.overlay("sspair").opts(legend_position="right"),
-                sizing_mode="stretch_width",
-            ),
-            pn.pane.Markdown(fig_text),
+        curves = WindowedCurves(
+            data=data, colors=colors, ylabel=self.statistic
         )
+        return pn.Column(curves, pn.pane.Markdown(fig_text))
 
     def sidebar(self) -> pn.Card:
         """Returns the content of the sidebar.
