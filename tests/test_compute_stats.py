@@ -65,6 +65,14 @@ def test_window_breakpoints_non_finite(small_ts, bad):
     ]
 
 
+def test_window_breakpoints_unsigned_dtype(small_ts):
+    descending = np.array([0, 80, 20, 100], dtype=np.uint64)
+    with pytest.raises(ValueError, match="increasing"):
+        window_breakpoints(small_ts, descending)
+    ascending = np.array([0, 20, 80, 100], dtype=np.uint64)
+    assert window_breakpoints(small_ts, ascending).tolist() == [0, 20, 80, 100]
+
+
 @pytest.mark.parametrize("stat", ["diversity", "Tajimas_D"])
 def test_windowed_stat_matches_tskit(small_ts, sample_sets, stat):
     df = windowed_stat(small_ts, sample_sets, stat=stat, windows=5)

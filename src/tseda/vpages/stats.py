@@ -138,7 +138,9 @@ class OnewayStats(View):
             stat=self.statistic,
             windows=make_windows(self.window_size, ts.sequence_length),
             mode=self.mode,
-        ).rename(columns=self.datastore.sample_sets_table.names)
+        )
+        names = self.datastore.sample_sets_table.names
+        data.columns = [names[key] for key in data.columns]
         curves = WindowedCurves(
             data=data,
             colors=self.datastore.sample_sets_table.color_by_name,
