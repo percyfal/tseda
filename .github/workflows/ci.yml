@@ -15,8 +15,8 @@ jobs:
           enable-cache: true
           version: "0.8.19"
 
-      - name: pre-commit
-        run: uvx pre-commit run --all-files --color=always --show-diff-on-failure
+      - name: prek
+        run: uvx prek run --all-files --color=always --show-diff-on-failure
 
   test:
     name: Test code base

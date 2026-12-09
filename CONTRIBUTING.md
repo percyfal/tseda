@@ -48,17 +48,18 @@ always run programs in the virtual environment with `uv run`, e.g.,
 
 ## Linting
 
-Linting and formatting is run with [pre-commit], which is part of the
+Linting and formatting is run with [prek], a fast drop-in replacement
+for pre-commit that reads `.pre-commit-config.yaml`. It is part of the
 `dev` dependency group. To lint all files:
 
-    uv run pre-commit run --all-files
+    uv run prek run --all-files
 
 To run the checks automatically before every commit, install the git
 hook once:
 
-    uv run pre-commit install
+    uv run prek install
 
-[pre-commit]: https://pre-commit.com/
+[prek]: https://github.com/j178/prek
 
 ## Building the documentation
 

@@ -88,7 +88,7 @@ The project uses [uv](https://docs.astral.sh/uv/); do not use pixi, pip
 or conda. Dependencies are in `pyproject.toml` and locked in `uv.lock`.
 
 - `uv sync`: create `.venv` with the project and the `dev` group
-  (pytest, pyright, ruff, pre-commit, jupyter).
+  (pytest, pyright, ruff, prek, jupyter).
 - `uv sync --group docs`: add what is needed to build the documentation
   (Quarto itself must be installed separately).
 
@@ -98,8 +98,9 @@ environment or the lock file.
 
 ## Common commands
 
-- Lint staged code: `uv run pre-commit run`; all code:
-  `uv run pre-commit run --all-files`
+- Lint staged code: `uv run prek run`; all code:
+  `uv run prek run --all-files` (prek is a drop-in replacement for
+  pre-commit and reads `.pre-commit-config.yaml`)
 - Unit tests: `uv run pytest` (incomplete, and some tests are
   currently non-functional; a failure here is not necessarily a regression)
 - Preprocess trees:
