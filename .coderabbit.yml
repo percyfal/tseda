@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# CodeRabbit reads AGENTS.md / CLAUDE.md automatically as code guidelines
+# (layer rules, docstring style, conventions), so they are not repeated here.
+language: en-US
+reviews:
+  profile: "chill"
+  path_filters:
+    - "!**/*.trees"
+    - "!**/*.tsz"
+    - "!**/*.tseda"
+  path_instructions:
+    - path: "src/tseda/compute/**"
+      instructions: >-
+        Compute layer: pure functions on tskit objects and DataFrames. Flag
+        any plotting, Panel/param widgets, DataStore imports or hidden global
+        state. Check windowing, sample-set handling and empty inputs. Public
+        functions need Google-style docstrings with runnable examples.
+    - path: "src/tseda/widgets/**"
+      instructions: >-
+        Widget layer: plain inputs as param parameters, no DataStore import,
+        no computation beyond what is needed to draw. Flag side effects in
+        __panel__ and logic that belongs in the compute layer.
+    - path: "tests/**"
+      instructions: >-
+        Prefer tiny synthetic inputs (e.g. tskit.Tree.generate_balanced) over
+        large data files. Flag tests that cannot fail or only assert shape.
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - "^refactor$"
