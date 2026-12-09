@@ -151,3 +151,7 @@ addopts = "--doctest-modules --ignore src/tseda/main.py"
 
 [tool.typos.files]
 extend-exclude = ["uv.lock", "tests/data/**", "docs/_site/**"]
+
+[tool.typos.default.extend-words]
+pn = "pn"  # conventional alias for `import panel as pn`
+Nd = "Nd"  # part of the HoloViews class name `NdOverlay`

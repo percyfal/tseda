@@ -50,7 +50,7 @@ class Tree(View):
         y_ticks (pn.widgets.Checkbox): Toggle to include y-axis ticks in the
         plot.
         x_axis (pn.widgets.Checkbox): Toggle to include x-axis in the plot.
-        sites_mutations (pn.widgets.Checkbox): Toggle to clude sites and
+        sites_mutations (pn.widgets.Checkbox): Toggle to include sites and
         mutations
         in the plot.
         pack_unselected (pn.widgets.Checkbox): Toggle to pack unselected
@@ -165,7 +165,7 @@ class Tree(View):
         doc=(
             """Show custom labels for the nodes (specified by ID).
             Any nodes not present will not have a label.
-            Examle: {1: 'label1', 2: 'label2',...}"""
+            Example: {1: 'label1', 2: 'label2',...}"""
         ),
     )
     additional_options = param.String(
@@ -173,7 +173,7 @@ class Tree(View):
         doc=(
             """Add more options as specified by the documentation.
             Must be a valid dictionary.
-            Examle: {'title': 'My Tree',...}"""
+            Example: {'title': 'My Tree',...}"""
         ),
     )
 
@@ -317,7 +317,7 @@ class Tree(View):
             plot.
             y_ticks (Union[None, dict]): If y_ticks should be included in the
             plot.
-            nodel_labels (dict): Any customised node labels.
+            node_labels (dict): Any customised node labels.
             additional_options (dict): Any additional plotting options.
 
         Returns:

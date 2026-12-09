@@ -216,7 +216,7 @@ class SampleSetsTable(Viewer):
 
     @property
     def names(self) -> Dict[int, str]:
-        # TODO: see why this is called 6 times in a row - unecessary
+        # TODO: see why this is called 6 times in a row - unnecessary
         """Return the names of all sample sets as a dictionary.
 
         Returns:
