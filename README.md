@@ -20,8 +20,8 @@ to produce the output `data.trees.tseda`. To launch the web app run
 <!-- markdownlint-disable MD033 -->
 
 | <img src="./static/gnnpage.png" width="50%" alt="Screenshot of the GNN tab"> |
-|:--:|
-| Screenshot of the prototype GNN viewer |
+|:----------------------------------------------------------------------------:|
+|                    Screenshot of the prototype GNN viewer                    |
 
 <!-- markdownlint-enable MD033 -->
 
