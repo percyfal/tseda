@@ -13,12 +13,12 @@ import itertools
 from typing import Union
 
 import holoviews as hv
-import pandas as pd
 import panel as pn
 import param
 from holoviews.plotting.util import process_cmap
 
 from tseda import config
+from tseda.compute import windowed_pairwise_stat, windowed_stat
 from tseda.widgets import WindowedCurves
 
 from .core import View, make_windows
@@ -32,6 +32,16 @@ def eval_comparisons(comparisons):
     """Evaluate comparisons parameter."""
     evaluated = ast.literal_eval(str(comparisons).replace(" & ", ","))
     return [tuple(map(int, item.split(","))) for item in evaluated]
+
+
+ONEWAY_FIG_TEXT = {
+    "Tajimas_D": "**Oneway Tajimas_D plot** - Lorem Ipsum",
+    "diversity": "**Oneway Diversity plot** - Lorem Ipsum",
+}
+MULTIWAY_FIG_TEXT = {
+    "Fst": "**Multiway Fst plot** - Lorem Ipsum",
+    "divergence": "**Multiway divergence plot** - Lorem Ipsum",
+}
 
 
 def eval_indexes(indexes):
@@ -118,43 +128,27 @@ class OnewayStats(View):
         Returns:
             pn.Column: The layout for the plot.
         """
-        data = None
-        windows = make_windows(
-            self.window_size, self.datastore.tsm.ts.sequence_length
-        )
-        sample_sets_dictionary = self.datastore.individuals_table.sample_sets()
-        sample_sets_ids = list(sample_sets_dictionary.keys())
-        if len(sample_sets_ids) < 1:
+        sample_sets = self.datastore.individuals_table.sample_sets()
+        if len(sample_sets) < 1:
             return self.sample_select_warning
-        sample_sets_individuals = list(sample_sets_dictionary.values())
-
-        if self.statistic == "Tajimas_D":
-            data = self.datastore.tsm.ts.Tajimas_D(
-                sample_sets_individuals, windows=windows, mode=self.mode
-            )
-            fig_text = "**Oneway Tajimas_D plot** - Lorem Ipsum"
-        elif self.statistic == "diversity":
-            data = self.datastore.tsm.ts.diversity(
-                sample_sets_individuals, windows=windows, mode=self.mode
-            )
-            fig_text = "**Oneway Diversity plot** - Lorem Ipsum"
-        else:
-            raise ValueError("Invalid statistic")
-
-        data = pd.DataFrame(
-            data,
-            columns=[
-                self.datastore.sample_sets_table.names[i]
-                for i in sample_sets_ids
-            ],
-            index=windows[:-1],
+        ts = self.datastore.tsm.ts
+        data = windowed_stat(
+            ts,
+            sample_sets,
+            stat=self.statistic,
+            windows=make_windows(self.window_size, ts.sequence_length),
+            mode=self.mode,
         )
+        names = self.datastore.sample_sets_table.names
+        data.columns = [names[key] for key in data.columns]
         curves = WindowedCurves(
             data=data,
             colors=self.datastore.sample_sets_table.color_by_name,
             ylabel=self.statistic,
         )
-        return pn.Column(curves, pn.pane.Markdown(fig_text))
+        return pn.Column(
+            curves, pn.pane.Markdown(ONEWAY_FIG_TEXT[self.statistic])
+        )
 
     def sidebar(self) -> pn.Card:
         """Returns the content of the sidebar.
@@ -292,10 +286,7 @@ class MultiwayStats(View):
         """
         self.set_multichoice_options()
 
-        data = None
         tsm = self.datastore.tsm
-        windows = []
-        colormap_list = []
         windows = make_windows(self.window_size, tsm.ts.sequence_length)
         comparisons = eval_comparisons(self.comparisons.value)
 
@@ -310,54 +301,25 @@ class MultiwayStats(View):
         all_sample_sets = self.datastore.individuals_table.sample_sets(
             only_selected=False
         )
-        all_sample_sets_sorted = {
-            key: all_sample_sets[key] for key in sorted(all_sample_sets)
-        }
-        sample_sets_individuals = list(all_sample_sets_sorted.values())
-        comparisons_indexes = [
-            (
-                list(all_sample_sets_sorted.keys()).index(x),
-                list(all_sample_sets_sorted.keys()).index(y),
-            )
+        pairs = [
+            (x, y)
             for x, y in comparisons
-            if x in all_sample_sets_sorted and y in all_sample_sets_sorted
+            if x in all_sample_sets and y in all_sample_sets
         ]
-        if comparisons_indexes == []:
+        if pairs == []:
             return pn.pane.Markdown(
                 "**Select which sample sets to compare to see this plot.**"
             )
-        if self.statistic == "Fst":
-            data = tsm.ts.Fst(
-                sample_sets_individuals,
-                windows=windows,
-                indexes=comparisons_indexes,
-                mode=self.mode,
-            )
-            fig_text = "**Multiway Fst plot** - Lorem Ipsum"
-        elif self.statistic == "divergence":
-            data = tsm.ts.divergence(
-                sample_sets_individuals,
-                windows=windows,
-                indexes=comparisons_indexes,
-                mode=self.mode,
-            )
-            fig_text = "**Multiway divergence plot** - Lorem Ipsum"
-        else:
-            raise ValueError("Invalid statistic")
-        sample_sets_table = self.datastore.sample_sets_table
-        data = pd.DataFrame(
-            data,
-            columns=[
-                "-".join(
-                    [
-                        sample_sets_table.loc(i)["name"],
-                        sample_sets_table.loc(j)["name"],
-                    ]
-                )
-                for i, j in comparisons_indexes
-            ],
-            index=windows[:-1],
+        data = windowed_pairwise_stat(
+            tsm.ts,
+            all_sample_sets,
+            pairs,
+            stat=self.statistic,
+            windows=windows,
+            mode=self.mode,
         )
+        names = self.datastore.sample_sets_table.names
+        data.columns = [f"{names[x]}-{names[y]}" for x, y in data.columns]
         cmap = self.cmaps[self.colormap]
         colormap_list = process_cmap(cmap.name, provider=cmap.provider)
         colors = {
@@ -366,7 +328,9 @@ class MultiwayStats(View):
         curves = WindowedCurves(
             data=data, colors=colors, ylabel=self.statistic
         )
-        return pn.Column(curves, pn.pane.Markdown(fig_text))
+        return pn.Column(
+            curves, pn.pane.Markdown(MULTIWAY_FIG_TEXT[self.statistic])
+        )
 
     def sidebar(self) -> pn.Card:
         """Returns the content of the sidebar.
