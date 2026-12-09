@@ -1,7 +1,7 @@
 """Windowed statistic curves widget."""
 
 import holoviews as hv
-import holoviews.plotting.bokeh  # noqa: F401  registers backend
+import holoviews.plotting.bokeh  # registers the backend
 import pandas as pd
 import panel as pn
 import param
@@ -54,6 +54,7 @@ class WindowedCurves(Viewer):
     height = param.Integer(default=400, bounds=(50, None), doc="Plot height")
 
     def __init__(self, **params):
+        """Create the widget and draw the initial plot."""
         super().__init__(**params)
         self._pane = pn.pane.HoloViews(
             self.curves(), sizing_mode="stretch_width"
@@ -111,4 +112,5 @@ class WindowedCurves(Viewer):
         return curve
 
     def __panel__(self) -> pn.pane.HoloViews:
+        """Return the pane that Panel displays for this widget."""
         return self._pane

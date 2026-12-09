@@ -52,15 +52,15 @@ keywords = [
 
 [dependency-groups]
 dev = [
+  "basedpyright>=1.31",
   "geodatasets>=2024.8.0",
   "hatch-vcs>=0.5.0",
   "jupyter>=1.0.0",
   "pip>=25.2",
   "prek>=0.2.0",
-  "pyright>=1.1.405",
   "pytest>=8.4.2",
   "pytest-playwright>=0.7.1",
-  "ruff>=0.11.11,<0.12",
+  "ruff>=0.17.6",
   "stdpopsim>=0.3.0",
   "watchfiles>=1.1.0",
 ]
@@ -92,23 +92,49 @@ packages = ["src/tseda"]
 [tool.ruff]
 target-version = "py312"
 line-length = 79
+extend-exclude = ["src/tseda/_version.py"]
 
 [tool.ruff.lint]
 select = [
   "A",    # warn about shadowing built-ins
+  "B",    # likely bugs (flake8-bugbear)
+  "C4",   # unnecessary comprehensions and calls
+  "D",    # docstrings (Google style, see below)
   "E",    # style stuff, whitespaces
   "F",    # important pyflakes lints
   "I",    # import sorting
   "N",    # naming
+  "PT",   # pytest style
+  "RUF",  # ruff-specific rules
+  "SIM",  # simplifications
   "T100", # breakpoints
+  "UP",   # modern syntax for the target Python version
 ]
 ignore = ["N806"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+# Tests do not need docstrings.
+"tests/**" = ["D"]
+# Legacy code that is being rewritten (see the refactor roadmap): the rule
+# families added for the rewrite are not enforced here. Remove entries as
+# modules are replaced; new modules and packages (compute/, widgets/) are
+# fully checked.
+"src/tseda/{__init__,__main__,app,cache,datastore,gnn,jit,logging,main,model,preprocess}.py" = [
+  "B", "C4", "D", "PT", "RUF", "SIM", "UP",
+]
+"src/tseda/vpages/**" = ["B", "C4", "D", "PT", "RUF", "SIM", "UP"]
+"tests/conftest.py" = ["PT"]
+"tests/test_trees.py" = ["SIM"]
 
 [tool.ruff.lint.isort]
 # so it knows to group first-party stuff last
 known-first-party = ["tseda"]
 
-[tool.pyright]
+[tool.basedpyright]
+typeCheckingMode = "standard"    # basedpyright defaults to "recommended"
 venvPath = "."
 venv = ".venv"
 include = ["src"]
@@ -122,3 +148,10 @@ reportArgumentType = false
 
 [tool.pytest.ini_options]
 addopts = "--doctest-modules --ignore src/tseda/main.py"
+
+[tool.typos.files]
+extend-exclude = ["uv.lock", "tests/data/**", "docs/_site/**"]
+
+[tool.typos.default.extend-words]
+pn = "pn"  # conventional alias for `import panel as pn`
+Nd = "Nd"  # part of the HoloViews class name `NdOverlay`

@@ -4,7 +4,7 @@ Class definitions for data models underlying all data views in tseda.
 The main data model is the tsbrowse.TSModel class which wraps a
 tskit.TreeSequence loaded from a .tszip file. This model is treated as
 immutable by the main application. Tseda adds two helper dataclasses to
-deal with individuals and sample sets, Indivudals and SampleSets.
+deal with individuals and sample sets, Individuals and SampleSets.
 Instances of these classes are editable and can be used to filter the
 data for visualization, e.g. by selecting individuals or sample sets,
 or customization of sample set colors.

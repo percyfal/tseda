@@ -201,9 +201,9 @@ class GNNHaplotype(View):
             individuals table.
 
         Returns:
-            pn.pane.Column: If the input argument is valid this coloumn will
-            return the nodes of the index and an empty Coloumn. Otherwise it
-            will return a None value and a Coloumn telling the user to enter a
+            pn.pane.Column: If the input argument is valid this column will
+            return the nodes of the index and an empty Column. Otherwise it
+            will return a None value and a Column telling the user to enter a
             valid sample ID.
         """
         max_id = inds.index.max()

@@ -39,7 +39,7 @@ class GeoMap(View):
 
     Attributes:
         tiles_selector (pn.Selector): the selected tiles for the map
-        vizualisation.
+        visualisation.
         tiles (str): the selected tile for the map.
         individuals_table (IndividualsTable): An instance of the
         IndividualsTable class, containing the information from the individuals
