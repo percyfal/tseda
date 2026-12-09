@@ -21,6 +21,10 @@ def df():
     )
 
 
+def rendered_figure(widget):
+    return hv.renderer("bokeh").get_plot(widget.heatmap()).state
+
+
 def test_axes_and_values_follow_the_data_frame(df):
     element = Heatmap(data=df).heatmap()
     assert list(element.data["column"]) == ["a", "b", "c"]
@@ -29,12 +33,41 @@ def test_axes_and_values_follow_the_data_frame(df):
 
 
 def test_order_of_labels_is_kept():
+    # Descending order: HoloViews sorts the axes unless `values` is fixed.
     df = pd.DataFrame(
         np.arange(4.0).reshape(2, 2), index=["z", "a"], columns=["y", "b"]
     )
-    element = Heatmap(data=df).heatmap()
+    widget = Heatmap(data=df)
+    element = widget.heatmap()
     assert list(element.data["column"]) == ["y", "b"]
     assert list(element.data["row"]) == ["z", "a"]
+    figure = rendered_figure(widget)
+    assert list(figure.x_range.factors) == ["y", "b"]
+    assert list(figure.y_range.factors) == ["z", "a"]
+
+
+@pytest.mark.parametrize("axis", ["columns", "index"])
+def test_duplicate_labels_raise(axis):
+    df = pd.DataFrame([[1.0, 2.0], [3.0, 4.0]], index=["r1", "r2"])
+    df.columns = ["a", "b"]
+    labels = ["x", "x"]
+    setattr(df, axis, labels)
+    with pytest.raises(ValueError, match="must be unique"):
+        Heatmap(data=df)
+
+
+def test_labels_that_collide_as_text_raise():
+    df = pd.DataFrame([[1.0, 2.0]], index=["r"], columns=[1, "1"])
+    with pytest.raises(ValueError, match="must be unique"):
+        Heatmap(data=df)
+
+
+def test_pandas_na_is_treated_as_missing():
+    df = pd.DataFrame([[pd.NA, 1.0]], index=["r"], columns=["a", "b"])
+    element = Heatmap(data=df).heatmap()
+    assert np.isnan(element.data["value"][0, 0])
+    assert element.data["value"][0, 1] == 1.0
+    assert df.iloc[0, 0] is pd.NA  # input is not modified
 
 
 def test_non_string_labels_are_shown_as_text():
@@ -72,8 +105,11 @@ def test_cmap_is_used(df):
 
 
 def test_no_data_gives_empty_axes():
-    element = Heatmap().heatmap()
-    assert len(element) == 0
+    widget = Heatmap()
+    assert len(widget.heatmap()) == 0
+    figure = rendered_figure(widget)
+    assert all(axis.visible for axis in figure.xaxis)
+    assert all(axis.visible for axis in figure.yaxis)
 
 
 def test_update_on_new_data(df):

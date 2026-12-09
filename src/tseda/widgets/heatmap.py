@@ -3,6 +3,8 @@
 import colorcet as cc
 import holoviews as hv
 import holoviews.plotting.bokeh  # registers the backend
+import numpy as np
+import pandas as pd
 import panel as pn
 import param
 from panel.viewable import Viewer
@@ -67,20 +69,31 @@ class Heatmap(Viewer):
         Returns:
             `hv.HeatMap` with one cell per entry of `data`, or an empty
             heatmap (axes only) if there is no data.
+
+        Raises:
+            ValueError: If two column labels, or two index labels, are
+                the same once converted to text.
         """
-        column = hv.Dimension("column")
-        row = hv.Dimension("row")
         value = hv.Dimension("value", label=self.clabel)
         if self.data is None or self.data.size == 0:
-            element = hv.HeatMap([], kdims=[column, row], vdims=[value])
+            kdims = [hv.Dimension("column"), hv.Dimension("row")]
+            element = hv.HeatMap([], kdims=kdims, vdims=[value])
         else:
+            columns = _labels(self.data.columns, "column")
+            rows = _labels(self.data.index, "index")
+            # Fixing `values` keeps the axes in the order given;
+            # otherwise HoloViews may sort them.
+            kdims = [
+                hv.Dimension("column", values=columns),
+                hv.Dimension("row", values=rows),
+            ]
             element = hv.HeatMap(
                 {
-                    "column": [str(label) for label in self.data.columns],
-                    "row": [str(label) for label in self.data.index],
-                    "value": self.data.to_numpy(dtype=float),
+                    "column": columns,
+                    "row": rows,
+                    "value": _as_float_array(self.data),
                 },
-                kdims=[column, row],
+                kdims=kdims,
                 vdims=[value],
             )
         return element.opts(
@@ -96,3 +109,20 @@ class Heatmap(Viewer):
     def __panel__(self) -> pn.pane.HoloViews:
         """Return the pane that Panel displays for this widget."""
         return self._pane
+
+
+def _labels(labels: pd.Index, axis: str) -> list[str]:
+    """Return axis labels as text, which must be unique."""
+    text = [str(label) for label in labels]
+    duplicates = sorted({label for label in text if text.count(label) > 1})
+    if duplicates:
+        raise ValueError(
+            f"Heatmap {axis} labels must be unique once converted to "
+            f"text; duplicated: {duplicates}"
+        )
+    return text
+
+
+def _as_float_array(data: pd.DataFrame) -> np.ndarray:
+    """Convert to floats, treating `pd.NA` like NaN; `data` is unchanged."""
+    return data.where(data.notna(), float("nan")).to_numpy(dtype=float)
