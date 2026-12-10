@@ -7,9 +7,11 @@ import numpy as np
 import pandas as pd
 import tskit
 
+from tseda.gnn import windowed_genealogical_nearest_neighbours
+
 from ._checks import check_disjoint, check_sample_sets
 from ._labels import key_index
-from .stats import Mode
+from .stats import Mode, window_breakpoints
 
 
 def gnn_mean(
@@ -105,6 +107,69 @@ def gnn_samples(
         index=pd.Index(focal, name="sample"),
         columns=key_index(sample_sets),
     )
+
+
+def gnn_haplotypes(
+    ts: tskit.TreeSequence,
+    nodes: Sequence[int],
+    sample_sets: Mapping[Hashable, Sequence[int]],
+    windows: int | Sequence[float] | None = None,
+) -> pd.DataFrame:
+    """Compute GNN proportions of sample nodes in genomic windows.
+
+    Like `gnn_samples`, but along the genome: for each focal node and
+    window, the proportion of its nearest neighbours in each sample set,
+    averaged over the trees in the window (weighted by span). Focal nodes
+    need not belong to a sample set. The sample sets must not overlap.
+
+    Args:
+        ts: Tree sequence to analyse.
+        nodes: Focal node ids, e.g. the two nodes of a diploid individual.
+        sample_sets: Mapping from a label (e.g. a sample set id or name)
+            to the sample node ids in that set. Sets must be non-empty.
+        windows: Number of equal-width windows, explicit window
+            breakpoints, or `None` for one window spanning the genome.
+
+    Returns:
+        Data frame with one row per focal node and window, and one column
+        per sample set, labelled by the keys of `sample_sets`. The index
+        has levels `node`, `start` and `end`; rows are ordered by node (as
+        given) and then by window. A row is NaN where the node has no
+        neighbour in the window, e.g. when it is isolated there.
+
+    Raises:
+        ValueError: If there are no focal nodes, no sample sets, a sample
+            set is empty, a sample occurs more than once, or the windows
+            are not valid for `ts`.
+
+    Examples:
+        >>> ts = tskit.Tree.generate_balanced(4).tree_sequence
+        >>> df = gnn_haplotypes(ts, [0, 2], {"a": [0, 1], "b": [2, 3]}, 2)
+        >>> df.index.names
+        FrozenList(['node', 'start', 'end'])
+        >>> df["a"].tolist()
+        [1.0, 1.0, 0.0, 0.0]
+    """
+    check_sample_sets(sample_sets)
+    check_disjoint(sample_sets)
+    if len(nodes) == 0:
+        raise ValueError("At least one focal node is required")
+    breakpoints = window_breakpoints(ts, windows)
+    focal = list(nodes)
+    gnn = windowed_genealogical_nearest_neighbours(
+        ts, focal, sample_sets, windows=breakpoints
+    )
+    # (window, node, set) -> one row per node, then per window.
+    values = gnn.transpose(1, 0, 2).reshape(-1, gnn.shape[2])
+    index = pd.MultiIndex.from_arrays(
+        [
+            np.repeat(focal, len(breakpoints) - 1),
+            np.tile(breakpoints[:-1], len(focal)),
+            np.tile(breakpoints[1:], len(focal)),
+        ],
+        names=["node", "start", "end"],
+    )
+    return pd.DataFrame(values, index=index, columns=key_index(sample_sets))
 
 
 def fst_matrix(
