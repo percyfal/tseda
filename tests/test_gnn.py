@@ -9,11 +9,6 @@ def vbar(ds):
     return ignn.VBar(datastore=ds)
 
 
-@pytest.fixture
-def hapgnn(ds):
-    return ignn.GNNHaplotype(datastore=ds)
-
-
 def test_gnn(vbar):
     sample_sets = vbar.populated_sample_sets()
     df = vbar.gnn(sample_sets)
@@ -26,8 +21,3 @@ def test_gnn(vbar):
     np.testing.assert_allclose(df.to_numpy(), expected)
     assert df.index.get_level_values(1).tolist() == focal
     assert df.columns.tolist() == [names[key] for key in sample_sets]
-
-
-def test_haplotype_gnn(hapgnn):
-    df = hapgnn.datastore.haplotype_gnn(0)
-    print(df)

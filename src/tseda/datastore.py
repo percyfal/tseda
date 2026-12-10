@@ -40,8 +40,6 @@ from tseda import config, model
 from tseda.logging import app_logger as logger
 from tseda.model import Individual, SampleSet
 
-from .gnn import windowed_genealogical_nearest_neighbours
-
 
 class SampleSetsTable(Viewer):
     """SampleSetsTable class represents a table for managing sample sets.
@@ -845,11 +843,6 @@ class DataStore(param.Parameterized):
             Returns a pandas DataFrame containing the colors of selected
             individuals
             merged with their corresponding sample set names.
-
-        haplotype_gnn(self, focal_ind, windows=None):
-            Calculates and returns the haplotype Genealogical Nearest
-            Neighbors (GNN)
-            for a specified focal individual and optional window sizes.
     """
 
     views = param.List(constant=True)
@@ -877,55 +870,6 @@ class DataStore(param.Parameterized):
             right_index=True,
         )
         return color.loc[color.selected].color
-
-    def haplotype_gnn(
-        self, focal_ind: int, windows: Optional[List[int]] = None
-    ) -> pd.DataFrame:
-        """Calculates and returns the haplotype Genealogical Nearest Neighbors
-        (GNN) for a specified focal individual and optional window sizes.
-
-        Arguments:
-            focal_ind (int): The index (ID) of the focal individual within the
-                individuals table.
-            windows (List[int], optional): A list of window sizes for
-            calculating
-                GNNs within those specific windows. If None, GNNs are
-                calculated
-                across the entire sequence length.
-
-        Returns:
-            pandas.DataFrame: A DataFrame containing GNN information for each
-            haplotype.
-        """
-        sample_sets = self.individuals_table.sample_sets()
-        ind = self.individuals_table.loc(focal_ind)
-        hap = windowed_genealogical_nearest_neighbours(
-            self.tsm.ts, ind.nodes, sample_sets, windows=windows
-        )
-        dflist = []
-        sample_set_names = [
-            self.sample_sets_table.loc(i)["name"] for i in sample_sets
-        ]
-        if windows is None:
-            for i in range(hap.shape[0]):
-                x = pd.DataFrame(hap[i, :])
-                x = x.T
-                x.columns = sample_set_names
-                x["haplotype"] = i
-                x["start"] = 0
-                x["end"] = self.tsm.ts.sequence_length
-                dflist.append(x)
-        else:
-            for i in range(hap.shape[1]):
-                x = pd.DataFrame(hap[:, i, :])
-                x.columns = sample_set_names
-                x["haplotype"] = i
-                x["start"] = windows[0:-1]
-                x["end"] = windows[1:]
-                dflist.append(x)
-        df = pd.concat(dflist)
-        df.set_index(["haplotype", "start", "end"], inplace=True)
-        return df
 
 
 def make_individuals_table(tsm: model.TSModel) -> IndividualsTable:
