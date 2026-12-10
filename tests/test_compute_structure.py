@@ -40,6 +40,14 @@ def test_gnn_mean_matches_tskit_for_mixed_sets(small_ts):
     np.testing.assert_allclose(df.sum(axis=1), 1.0)
 
 
+def test_gnn_mean_single_sample_has_no_neighbour():
+    # With one sample in total, tskit cannot assign a nearest neighbour,
+    # so the row sums to 0 instead of 1.
+    ts = tskit.Tree.generate_balanced(4).tree_sequence
+    df = gnn_mean(ts, {"a": [0]})
+    assert df.to_numpy().tolist() == [[0.0]]
+
+
 def test_gnn_mean_keeps_the_order_and_type_of_the_keys(small_ts):
     sets = {2: [0, 1], (1, "b"): [2, 3], "last": [4, 5, 6, 7]}
     df = gnn_mean(small_ts, sets)

@@ -31,7 +31,10 @@ def gnn_mean(
     Returns:
         Data frame with one row per focal set and one column per
         reference set, both labelled by the keys of `sample_sets` in its
-        order. Each row sums to 1.
+        order. Each row sums to 1, except when a sample has no other
+        reference sample to be a neighbour of (for example when there is
+        only one sample in total); such samples contribute zero, so a row
+        can sum to less than 1.
 
     Raises:
         ValueError: If there are no sample sets, a sample set is empty, or
