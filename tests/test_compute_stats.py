@@ -7,6 +7,7 @@ from tseda.compute import (
     window_breakpoints,
     windowed_pairwise_stat,
     windowed_stat,
+    windows_from_size,
 )
 
 
@@ -20,6 +21,41 @@ def test_window_breakpoints_int(small_ts):
     assert len(bp) == 5
     assert bp[0] == 0
     assert bp[-1] == small_ts.sequence_length
+
+
+def test_windows_from_size_divides_the_sequence_equally(small_ts):
+    assert windows_from_size(small_ts, 25).tolist() == [0, 25, 50, 75, 100]
+    # 100 / 30 gives three windows of equal width, not of width 30.
+    bp = windows_from_size(small_ts, 30)
+    assert len(bp) == 4
+    assert bp[0] == 0
+    assert bp[-1] == 100
+    np.testing.assert_allclose(np.diff(bp), 100 / 3)
+
+
+@pytest.mark.parametrize("size", [100, 100.0, 1000, 1e9])
+def test_windows_from_size_at_least_the_sequence_gives_one_window(
+    small_ts, size
+):
+    assert windows_from_size(small_ts, size).tolist() == [0, 100]
+
+
+@pytest.mark.parametrize("size", [0, -5, float("nan"), float("inf")])
+def test_windows_from_size_rejects_bad_sizes(small_ts, size):
+    with pytest.raises(ValueError, match="finite and positive"):
+        windows_from_size(small_ts, size)
+
+
+@pytest.mark.parametrize("size", [10**20, 1e20])
+def test_windows_from_size_accepts_huge_sizes(small_ts, size):
+    assert windows_from_size(small_ts, size).tolist() == [0, 100]
+
+
+def test_windows_from_size_can_be_used_for_a_statistic(small_ts, sample_sets):
+    df = windowed_stat(
+        small_ts, sample_sets, windows=windows_from_size(small_ts, 50)
+    )
+    assert df.index.tolist() == [0, 50]
 
 
 def test_window_breakpoints_array_and_none(small_ts):

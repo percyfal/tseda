@@ -156,8 +156,8 @@ import pandas as pd
 import hvplot.pandas
 import param
 
-from .core import make_windows
 from tseda import config
+from tseda.compute import windows_from_size
 
 class NucDivPlot(View):
     window_size = param.Integer(
@@ -166,7 +166,7 @@ class NucDivPlot(View):
 
     @param.depends("window_size")
     def __panel__(self):
-        windows = make_windows(self.window_size, self.datastore.tsm.ts.sequence_length)
+        windows = windows_from_size(self.datastore.tsm.ts, self.window_size)
         data = pd.DataFrame(self.datastore.tsm.ts.diversity(windows=windows))
         data.columns = ["pi"]
         return on.panel(data.hvplot.line(y="pi"))

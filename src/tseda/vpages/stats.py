@@ -18,10 +18,14 @@ import param
 from holoviews.plotting.util import process_cmap
 
 from tseda import config
-from tseda.compute import windowed_pairwise_stat, windowed_stat
+from tseda.compute import (
+    windowed_pairwise_stat,
+    windowed_stat,
+    windows_from_size,
+)
 from tseda.widgets import WindowedCurves
 
-from .core import View, make_windows
+from .core import View
 
 hv.extension("bokeh")
 pn.extension(sizing_mode="stretch_width")
@@ -136,7 +140,7 @@ class OnewayStats(View):
             ts,
             sample_sets,
             stat=self.statistic,
-            windows=make_windows(self.window_size, ts.sequence_length),
+            windows=windows_from_size(ts, self.window_size),
             mode=self.mode,
         )
         names = self.datastore.sample_sets_table.names
@@ -287,7 +291,7 @@ class MultiwayStats(View):
         self.set_multichoice_options()
 
         tsm = self.datastore.tsm
-        windows = make_windows(self.window_size, tsm.ts.sequence_length)
+        windows = windows_from_size(tsm.ts, self.window_size)
         comparisons = eval_comparisons(self.comparisons.value)
 
         selected_sample_sets = self.datastore.individuals_table.sample_sets()
