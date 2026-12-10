@@ -259,7 +259,7 @@ class GNNHaplotype(View):
                 pn.pane.Markdown(f"### Haplotype 0 (sample id {nodes[0][0]})"),
                 self.plot_haplotype0,
                 pn.pane.Markdown(f"### Haplotype 1 (sample id {nodes[0][1]})"),
-                self.plot_haplotype0,
+                self.plot_haplotype1,
             )
         else:
             return nodes[1]

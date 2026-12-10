@@ -4,7 +4,7 @@ import json
 
 import panel as pn
 
-from tseda.vpages.ignn import VBar
+from tseda.vpages.ignn import GNNHaplotype, VBar
 from tseda.widgets import StackedBar
 
 
@@ -130,3 +130,14 @@ def test_vbar_page_sort_direction_is_disabled_without_a_sort_column(
     assert select.disabled
     page.sorting = next(iter(ds.sample_sets_table.names.values()))
     assert not select.disabled
+
+
+def test_haplotype_page_plots_each_haplotype_with_its_own_method(ds):
+    page = GNNHaplotype(datastore=ds, individual_id=0)
+    column = page.__panel__()
+    plots = [
+        pane.object.__name__
+        for pane in column
+        if isinstance(pane, pn.param.ParamMethod)
+    ]
+    assert plots == ["plot_haplotype0", "plot_haplotype1"]
