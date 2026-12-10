@@ -5,5 +5,6 @@ parameters and draw them. They do not import the datastore.
 """
 
 from .curves import WindowedCurves
+from .heatmap import Heatmap
 
-__all__ = ["WindowedCurves"]
+__all__ = ["Heatmap", "WindowedCurves"]
