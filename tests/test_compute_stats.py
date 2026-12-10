@@ -46,6 +46,11 @@ def test_windows_from_size_rejects_bad_sizes(small_ts, size):
         windows_from_size(small_ts, size)
 
 
+@pytest.mark.parametrize("size", [10**20, 1e20])
+def test_windows_from_size_accepts_huge_sizes(small_ts, size):
+    assert windows_from_size(small_ts, size).tolist() == [0, 100]
+
+
 def test_windows_from_size_can_be_used_for_a_statistic(small_ts, sample_sets):
     df = windowed_stat(
         small_ts, sample_sets, windows=windows_from_size(small_ts, 50)

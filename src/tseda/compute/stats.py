@@ -1,5 +1,6 @@
 """Windowed population genetic statistics."""
 
+import math
 from collections.abc import Hashable, Mapping, Sequence
 from numbers import Integral
 from typing import Literal
@@ -88,7 +89,7 @@ def windows_from_size(
         >>> windows_from_size(ts, 1000).tolist()
         [0.0, 100.0]
     """
-    if not np.isfinite(window_size) or window_size <= 0:
+    if not math.isfinite(window_size) or window_size <= 0:
         raise ValueError(
             f"Window size must be finite and positive, got {window_size}"
         )
