@@ -60,6 +60,53 @@ def gnn_mean(
     return pd.DataFrame(np.vstack(rows), index=keys, columns=keys)
 
 
+def gnn_samples(
+    ts: tskit.TreeSequence,
+    sample_sets: Mapping[Hashable, Sequence[int]],
+) -> pd.DataFrame:
+    """Compute the GNN proportions of every sample in the sample sets.
+
+    For each sample, `tskit` gives the proportion of its nearest
+    neighbours in the tree that belong to each sample set. Unlike
+    `gnn_mean`, nothing is averaged. The sample sets must not overlap.
+
+    Args:
+        ts: Tree sequence to analyse.
+        sample_sets: Mapping from a label (e.g. a sample set id or name)
+            to the sample node ids in that set. Sets must be non-empty.
+
+    Returns:
+        Data frame with one row per sample, indexed by sample node id
+        (named `"sample"`), and one column per sample set, labelled by the
+        keys of `sample_sets`. Rows are ordered by set, in the order of
+        `sample_sets`, and within a set in the order given. A row sums to
+        1, except when the sample has no other reference sample to be a
+        neighbour of; such a row is all zeros.
+
+    Raises:
+        ValueError: If there are no sample sets, a sample set is empty, or
+            a sample occurs more than once (in one set or in two).
+
+    Examples:
+        >>> ts = tskit.Tree.generate_balanced(4).tree_sequence
+        >>> df = gnn_samples(ts, {"a": [0, 1], "b": [2, 3]})
+        >>> df.index.tolist()
+        [0, 1, 2, 3]
+        >>> df["a"].tolist()
+        [1.0, 1.0, 0.0, 0.0]
+    """
+    check_sample_sets(sample_sets)
+    check_disjoint(sample_sets)
+    reference_sets = [list(samples) for samples in sample_sets.values()]
+    focal = [node for samples in reference_sets for node in samples]
+    gnn = ts.genealogical_nearest_neighbours(focal, reference_sets)
+    return pd.DataFrame(
+        gnn,
+        index=pd.Index(focal, name="sample"),
+        columns=key_index(sample_sets),
+    )
+
+
 def fst_matrix(
     ts: tskit.TreeSequence,
     sample_sets: Mapping[Hashable, Sequence[int]],
