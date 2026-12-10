@@ -2,28 +2,12 @@
 
 import numpy as np
 import pytest
-import tskit
 
 from tseda.compute import (
     window_breakpoints,
     windowed_pairwise_stat,
     windowed_stat,
 )
-
-
-@pytest.fixture
-def small_ts():
-    """Balanced tree, 8 samples, length 100, with five mutations.
-
-    Sites at 10, 30, 50, 70 and 90 give every window used below at
-    least one segregating site, so site-mode statistics are not zero.
-    """
-    base = tskit.Tree.generate_balanced(8, span=100).tree_sequence
-    tables = base.dump_tables()
-    for position, node in [(10, 0), (30, 8), (50, 12), (70, 10), (90, 3)]:
-        site = tables.sites.add_row(position=position, ancestral_state="0")
-        tables.mutations.add_row(site=site, node=node, derived_state="1")
-    return tables.tree_sequence()
 
 
 @pytest.fixture
@@ -162,3 +146,14 @@ def test_windowed_pairwise_stat_single_pair(small_ts, sample_sets):
 def test_windowed_pairwise_stat_errors(small_ts, sample_sets, kwargs, message):
     with pytest.raises(ValueError, match=message):
         windowed_pairwise_stat(small_ts, sample_sets, **kwargs)
+
+
+@pytest.mark.parametrize(
+    "keys",
+    [[None, 1], [9007199254740993, 0.5], [(1, 2), (3, 4)]],
+)
+def test_windowed_stat_keeps_keys_as_given(small_ts, keys):
+    sets = dict(zip(keys, ([0, 1, 2, 3], [4, 5, 6, 7]), strict=True))
+    df = windowed_stat(small_ts, sets, windows=2)
+    assert df.columns.tolist() == keys
+    assert df.columns.get_loc(keys[1]) == 1
