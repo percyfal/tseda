@@ -66,3 +66,18 @@ def ds(tsm):
         individuals_table=individuals_table,
         sample_sets_table=sample_sets_table,
     )
+
+
+@fixture
+def small_ts():
+    """Balanced tree, 8 samples, length 100, with five mutations.
+
+    Sites at 10, 30, 50, 70 and 90 give every window used below at
+    least one segregating site, so site-mode statistics are not zero.
+    """
+    base = tskit.Tree.generate_balanced(8, span=100).tree_sequence
+    tables = base.dump_tables()
+    for position, node in [(10, 0), (30, 8), (50, 12), (70, 10), (90, 3)]:
+        site = tables.sites.add_row(position=position, ancestral_state="0")
+        tables.mutations.add_row(site=site, node=node, derived_state="1")
+    return tables.tree_sequence()

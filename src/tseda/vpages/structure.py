@@ -8,15 +8,13 @@ TODO:
 - add parameter to subset sample sets of interest
 """
 
-import itertools
 from typing import Union
 
 import holoviews as hv
-import numpy as np
-import pandas as pd
 import panel as pn
 import param
 
+from tseda.compute import fst_matrix, gnn_mean
 from tseda.widgets import Heatmap
 
 from .core import View
@@ -51,31 +49,16 @@ class GNN(View):
             plot with a descriptive markdown element or a warning message.
         """
         sample_sets = self.datastore.individuals_table.sample_sets()
-        samples = [
-            sample for sublist in sample_sets.values() for sample in sublist
-        ]
         if len(sample_sets) <= 1:
             return self.warning_pane
         else:
-            sstable = self.datastore.sample_sets_table.data.rx.value
-            inds = self.datastore.individuals_table.data.rx.value
-            samples2ind = [
-                self.datastore.individuals_table.sample2ind[i] for i in samples
-            ]
-
             ts = self.datastore.tsm.ts
-            data = ts.genealogical_nearest_neighbours(
-                samples, sample_sets=list(sample_sets.values())
-            )
-            df = pd.DataFrame(
-                data,
-                columns=[sstable.loc[i]["name"] for i in sample_sets],
-            )
-            df["focal_population"] = [
-                sstable.loc[inds.loc[i].sample_set_id]["name"]
-                for i in samples2ind
-            ]
-            mean_gnn = df.groupby("focal_population").mean()
+            names = self.datastore.sample_sets_table.names
+            mean_gnn = gnn_mean(ts, sample_sets)
+            mean_gnn.index = [names[key] for key in mean_gnn.index]
+            mean_gnn.columns = [names[key] for key in mean_gnn.columns]
+            # Rows ordered by name, as before.
+            mean_gnn = mean_gnn.sort_index()
             # Z-score normalization here!
             return pn.Column(
                 Heatmap(data=mean_gnn),
@@ -119,15 +102,11 @@ class Fst(View):
         if len(sample_sets) <= 1:
             return self.warning_pane
         else:
-            sstable = self.datastore.sample_sets_table.data.rx.value
             ts = self.datastore.tsm.ts
-            k = len(sample_sets)
-            i = list(itertools.product(list(range(k)), list(range(k))))
-            groups = [sstable.loc[i]["name"] for i in sample_sets]
-            fst = ts.Fst(list(sample_sets.values()), indexes=i)
-            df = pd.DataFrame(
-                np.reshape(fst, (k, k)), columns=groups, index=groups
-            )
+            names = self.datastore.sample_sets_table.names
+            df = fst_matrix(ts, sample_sets)
+            df.index = [names[key] for key in df.index]
+            df.columns = [names[key] for key in df.columns]
             return pn.Column(
                 Heatmap(data=df),
                 pn.pane.Markdown(

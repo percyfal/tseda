@@ -1,0 +1,88 @@
+"""Tests for tseda.compute.structure."""
+
+import numpy as np
+import pytest
+import tskit
+
+from tseda.compute import fst_matrix, gnn_mean
+
+
+@pytest.fixture
+def disjoint_sets():
+    """Three non-overlapping sets covering all 8 samples of `small_ts`."""
+    return {"x": [0, 1, 2, 3], "y": [4, 5], "z": [6, 7]}
+
+
+def test_gnn_mean_of_clades_is_the_identity(small_ts, disjoint_sets):
+    # Each set is a clade of the balanced tree, so the nearest neighbours
+    # of every sample are in its own set.
+    df = gnn_mean(small_ts, disjoint_sets)
+    np.testing.assert_allclose(df.to_numpy(), np.eye(3))
+    assert df.index.tolist() == ["x", "y", "z"]
+    assert df.columns.tolist() == ["x", "y", "z"]
+
+
+def test_gnn_mean_rows_are_focal_sets_columns_are_reference_sets():
+    # Siblings (0, 1) and (2, 3) are split between the two sets, so every
+    # sample's nearest neighbour is in the other set.
+    ts = tskit.Tree.generate_balanced(4).tree_sequence
+    df = gnn_mean(ts, {"a": [0, 2], "b": [1, 3]})
+    assert df.to_numpy().tolist() == [[0.0, 1.0], [1.0, 0.0]]
+
+
+def test_gnn_mean_matches_tskit_for_mixed_sets(small_ts):
+    sets = {"x": [0, 2, 4], "y": [1, 6], "z": [3, 5, 7]}
+    df = gnn_mean(small_ts, sets)
+    focal = [node for nodes in sets.values() for node in nodes]
+    gnn = small_ts.genealogical_nearest_neighbours(focal, list(sets.values()))
+    expected = np.vstack([gnn[0:3].mean(0), gnn[3:5].mean(0), gnn[5:].mean(0)])
+    np.testing.assert_allclose(df.to_numpy(), expected)
+    np.testing.assert_allclose(df.sum(axis=1), 1.0)
+
+
+def test_gnn_mean_keeps_the_order_and_type_of_the_keys(small_ts):
+    sets = {2: [0, 1], (1, "b"): [2, 3], "last": [4, 5, 6, 7]}
+    df = gnn_mean(small_ts, sets)
+    assert df.index.tolist() == [2, (1, "b"), "last"]
+    assert df.columns.tolist() == [2, (1, "b"), "last"]
+
+
+@pytest.mark.parametrize("mode", ["site", "branch"])
+def test_fst_matrix_matches_tskit(small_ts, disjoint_sets, mode):
+    df = fst_matrix(small_ts, disjoint_sets, mode=mode)
+    sets = list(disjoint_sets.values())
+    for i, a in enumerate(disjoint_sets):
+        for j, b in enumerate(disjoint_sets):
+            expected = small_ts.Fst(sets, indexes=[(i, j)], mode=mode)
+            np.testing.assert_allclose(df.loc[a, b], expected[0])
+    assert df.index.tolist() == df.columns.tolist() == ["x", "y", "z"]
+
+
+def test_fst_matrix_is_symmetric(small_ts, disjoint_sets):
+    values = fst_matrix(small_ts, disjoint_sets).to_numpy()
+    np.testing.assert_allclose(values, values.T)
+    assert np.any(values[~np.eye(3, dtype=bool)] > 0)
+
+
+def test_fst_matrix_diagonal_is_zero_or_missing(small_ts, disjoint_sets):
+    # A set compared with itself has Fst 0, or NaN (0 / 0) when it has
+    # no variation of its own: here "y" and "z" carry no mutations.
+    diagonal = np.diag(fst_matrix(small_ts, disjoint_sets).to_numpy())
+    assert diagonal[0] == 0
+    assert np.isnan(diagonal[1:]).all()
+
+
+def test_fst_matrix_mode_is_forwarded(small_ts, disjoint_sets):
+    site = fst_matrix(small_ts, disjoint_sets, mode="site")
+    branch = fst_matrix(small_ts, disjoint_sets, mode="branch")
+    assert not np.allclose(site.to_numpy(), branch.to_numpy())
+
+
+@pytest.mark.parametrize("function", [gnn_mean, fst_matrix])
+@pytest.mark.parametrize(
+    ("sets", "message"),
+    [({}, "At least one sample set"), ({"a": []}, "is empty")],
+)
+def test_empty_input_raises(small_ts, function, sets, message):
+    with pytest.raises(ValueError, match=message):
+        function(small_ts, sets)

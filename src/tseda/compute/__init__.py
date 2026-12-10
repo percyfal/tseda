@@ -11,10 +11,13 @@ from .stats import (
     windowed_pairwise_stat,
     windowed_stat,
 )
+from .structure import fst_matrix, gnn_mean
 
 __all__ = [
     "ONEWAY_STATS",
     "PAIRWISE_STATS",
+    "fst_matrix",
+    "gnn_mean",
     "window_breakpoints",
     "windowed_pairwise_stat",
     "windowed_stat",

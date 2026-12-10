@@ -8,6 +8,8 @@ import numpy as np
 import pandas as pd
 import tskit
 
+from ._checks import check_sample_sets
+
 ONEWAY_STATS = ("diversity", "Tajimas_D")
 PAIRWISE_STATS = ("Fst", "divergence")
 
@@ -57,14 +59,6 @@ def window_breakpoints(ts: tskit.TreeSequence, windows: Windows) -> np.ndarray:
     return breakpoints
 
 
-def _check_sample_sets(sample_sets: Mapping[Hashable, Sequence[int]]) -> None:
-    if len(sample_sets) == 0:
-        raise ValueError("At least one sample set is required")
-    for key, samples in sample_sets.items():
-        if len(samples) == 0:
-            raise ValueError(f"Sample set {key!r} is empty")
-
-
 def _as_table(values, breakpoints: np.ndarray) -> np.ndarray:
     """Make tskit output two-dimensional: one row per window."""
     return np.asarray(values).reshape(len(breakpoints) - 1, -1)
@@ -111,7 +105,7 @@ def windowed_stat(
     """
     if stat not in ONEWAY_STATS:
         raise ValueError(f"Unsupported statistic {stat!r}; use {ONEWAY_STATS}")
-    _check_sample_sets(sample_sets)
+    check_sample_sets(sample_sets)
     breakpoints = window_breakpoints(ts, windows)
     values = getattr(ts, stat)(
         [list(samples) for samples in sample_sets.values()],
@@ -175,7 +169,7 @@ def windowed_pairwise_stat(
         raise ValueError(
             f"Unsupported statistic {stat!r}; use {PAIRWISE_STATS}"
         )
-    _check_sample_sets(sample_sets)
+    check_sample_sets(sample_sets)
     if len(pairs) == 0:
         raise ValueError("At least one pair is required")
     position = {key: i for i, key in enumerate(sample_sets)}
