@@ -2,10 +2,12 @@
 
 import json
 
+import numpy as np
 import panel as pn
 
-from tseda.vpages.ignn import GNNHaplotype, VBar
-from tseda.widgets import StackedBar
+from tseda.compute import gnn_haplotypes, windows_from_size
+from tseda.vpages.ignn import GNNHaplotype, VBar, populated_sample_sets
+from tseda.widgets import StackedArea, StackedBar
 
 
 def populated(ds, count):
@@ -132,12 +134,72 @@ def test_vbar_page_sort_direction_is_disabled_without_a_sort_column(
     assert not select.disabled
 
 
-def test_haplotype_page_plots_each_haplotype_with_its_own_method(ds):
+def haplotype_widgets(ds, page):
+    nodes = ds.individuals_table.loc(page.individual_id).nodes
+    return page.plots(nodes, populated_sample_sets(ds))
+
+
+def test_haplotype_page_draws_an_area_plot_per_node(ds):
+    page = GNNHaplotype(datastore=ds, individual_id=0, window_size=50000)
+    nodes = ds.individuals_table.loc(0).nodes
+    widgets = haplotype_widgets(ds, page)
+    assert len(widgets) == len(nodes)
+    ts = ds.tsm.ts
+    windows = windows_from_size(ts, 50000)
+    names = ds.sample_sets_table.names
+    sample_sets = populated_sample_sets(ds)
+    for node, widget in zip(nodes, widgets, strict=True):
+        expected = gnn_haplotypes(ts, [node], sample_sets, windows)
+        assert widget.data.index.tolist() == [
+            (start, end) for _, start, end in expected.index
+        ]
+        assert widget.data.columns.tolist() == [names[k] for k in sample_sets]
+        np.testing.assert_allclose(
+            widget.data.to_numpy(), expected.to_numpy(), equal_nan=True
+        )
+
+
+def test_haplotype_page_plots_differ_between_haplotypes(ds):
+    page = GNNHaplotype(datastore=ds, individual_id=0, window_size=50000)
+    first, second = haplotype_widgets(ds, page)[:2]
+    assert not np.array_equal(
+        first.data.to_numpy(), second.data.to_numpy(), equal_nan=True
+    )
+
+
+def test_haplotype_page_colours_follow_the_sample_set_names(ds):
+    page = GNNHaplotype(datastore=ds, individual_id=0, window_size=50000)
+    by_name = ds.sample_sets_table.color_by_name
+    for widget in haplotype_widgets(ds, page):
+        for column in widget.data.columns:
+            assert widget.colors[column] == by_name[column]
+
+
+def test_haplotype_page_headings_name_the_nodes(ds):
+    page = GNNHaplotype(datastore=ds, individual_id=0, window_size=50000)
+    nodes = ds.individuals_table.loc(0).nodes
+    headings = [
+        w.object for w in page.__panel__() if type(w) is pn.pane.Markdown
+    ]
+    assert headings == [
+        f"### Haplotype {i} (sample id {node})" for i, node in enumerate(nodes)
+    ]
+
+
+def test_haplotype_page_shows_one_plot_pane_per_node(ds):
+    page = GNNHaplotype(datastore=ds, individual_id=0, window_size=50000)
+    panes = [w for w in page.__panel__() if isinstance(w, pn.pane.Bokeh)]
+    assert len(panes) == len(ds.individuals_table.loc(0).nodes)
+
+
+def test_haplotype_page_warns_if_no_sample_set_has_nodes(ds, monkeypatch):
+    use_sample_sets(ds, monkeypatch, {99: []})
     page = GNNHaplotype(datastore=ds, individual_id=0)
     column = page.__panel__()
-    plots = [
-        pane.object.__name__
-        for pane in column
-        if isinstance(pane, pn.param.ParamMethod)
-    ]
-    assert plots == ["plot_haplotype0", "plot_haplotype1"]
+    assert not any(isinstance(w, StackedArea) for w in column)
+    assert page.warning_pane.visible
+
+
+def test_haplotype_page_asks_for_an_individual_id(ds):
+    column = GNNHaplotype(datastore=ds).__panel__()
+    assert not any(isinstance(w, StackedArea) for w in column)

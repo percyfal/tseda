@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 import panel as pn
 import param
+from bokeh.models import BasicTickFormatter
 from bokeh.plotting import figure as bokeh_figure
 from panel.viewable import Viewer
 
@@ -117,6 +118,7 @@ class StackedArea(Viewer):
             y_axis_label=self.ylabel,
             y_range=(0, 1),
         )
+        fig.xaxis.formatter = BasicTickFormatter(use_scientific=False)
         fig.grid.grid_line_color = None
         fig.outline_line_color = "black"
         fig.axis.major_label_text_font_size = "12pt"
