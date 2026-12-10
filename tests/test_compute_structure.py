@@ -78,6 +78,28 @@ def test_fst_matrix_mode_is_forwarded(small_ts, disjoint_sets):
     assert not np.allclose(site.to_numpy(), branch.to_numpy())
 
 
+@pytest.mark.parametrize(
+    ("sets", "message"),
+    [
+        ({"a": [0, 1, 2], "b": [2, 3]}, "both sample sets 'a' and 'b'"),
+        ({"a": [0, 1, 1], "b": [2, 3]}, "more than once in sample set 'a'"),
+    ],
+)
+def test_gnn_mean_rejects_overlapping_sets(small_ts, sets, message):
+    with pytest.raises(ValueError, match=message):
+        gnn_mean(small_ts, sets)
+
+
+def test_fst_matrix_allows_overlapping_sets(small_ts):
+    # tskit defines Fst for overlapping sets, so they are not rejected.
+    sets = {"a": [0, 1, 2], "b": [2, 3]}
+    df = fst_matrix(small_ts, sets, mode="branch")
+    expected = small_ts.Fst(
+        list(sets.values()), indexes=[(0, 1)], mode="branch"
+    )
+    np.testing.assert_allclose(df.loc["a", "b"], expected[0])
+
+
 @pytest.mark.parametrize("function", [gnn_mean, fst_matrix])
 @pytest.mark.parametrize(
     ("sets", "message"),

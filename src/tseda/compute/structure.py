@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import tskit
 
-from ._checks import check_sample_sets
+from ._checks import check_disjoint, check_sample_sets
 from .stats import Mode
 
 
@@ -20,7 +20,7 @@ def gnn_mean(
     For every sample, `tskit` gives the proportion of its nearest
     neighbours in the tree that belong to each sample set. This function
     averages those proportions over the samples of each set. The sample
-    sets should not overlap.
+    sets must not overlap.
 
     Args:
         ts: Tree sequence to analyse.
@@ -33,7 +33,8 @@ def gnn_mean(
         order. Each row sums to 1.
 
     Raises:
-        ValueError: If there are no sample sets or a sample set is empty.
+        ValueError: If there are no sample sets, a sample set is empty, or
+            a sample occurs more than once (in one set or in two).
 
     Examples:
         >>> ts = tskit.Tree.generate_balanced(4).tree_sequence
@@ -41,6 +42,7 @@ def gnn_mean(
         [[1.0, 0.0], [0.0, 1.0]]
     """
     check_sample_sets(sample_sets)
+    check_disjoint(sample_sets)
     reference_sets = [list(samples) for samples in sample_sets.values()]
     focal = [node for samples in reference_sets for node in samples]
     gnn = ts.genealogical_nearest_neighbours(focal, reference_sets)
