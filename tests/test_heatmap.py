@@ -84,6 +84,24 @@ def test_missing_values_are_kept():
     assert np.isnan(element.data["value"][0, 0])
 
 
+def colorbar_titles(widget):
+    figure = rendered_figure(widget)
+    bars = [
+        r
+        for r in figure.right + figure.left
+        if r.__class__.__name__ == "ColorBar"
+    ]
+    return [bar.title for bar in bars]
+
+
+def test_colorbar_has_no_title_by_default(df):
+    assert colorbar_titles(Heatmap(data=df)) == [None]
+
+
+def test_clabel_sets_the_colorbar_title(df):
+    assert colorbar_titles(Heatmap(data=df, clabel="GNN")) == ["GNN"]
+
+
 def test_labels_and_height(df):
     widget = Heatmap(
         data=df, xlabel="Sample set", ylabel="Focal", clabel="GNN", height=200

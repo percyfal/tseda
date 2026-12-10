@@ -1,5 +1,7 @@
 """Heatmap widget."""
 
+from collections import Counter
+
 import colorcet as cc
 import holoviews as hv
 import holoviews.plotting.bokeh  # registers the backend
@@ -47,7 +49,7 @@ class Heatmap(Viewer):
     )
     xlabel = param.String(default="", doc="x axis label")
     ylabel = param.String(default="", doc="y axis label")
-    clabel = param.String(default="value", doc="Colour bar label")
+    clabel = param.String(default="", doc="Colour bar title")
     height = param.Integer(default=300, bounds=(50, None), doc="Plot height")
 
     def __init__(self, **params):
@@ -74,7 +76,9 @@ class Heatmap(Viewer):
             ValueError: If two column labels, or two index labels, are
                 the same once converted to text.
         """
-        value = hv.Dimension("value", label=self.clabel)
+        # A dimension label cannot be empty; the colour bar title is
+        # set separately through the `clabel` option below.
+        value = hv.Dimension("value", label=self.clabel or "value")
         if self.data is None or self.data.size == 0:
             kdims = [hv.Dimension("column"), hv.Dimension("row")]
             element = hv.HeatMap([], kdims=kdims, vdims=[value])
@@ -99,6 +103,7 @@ class Heatmap(Viewer):
         return element.opts(
             cmap=self.cmap,
             colorbar=True,
+            clabel=self.clabel,
             tools=["hover"],
             xlabel=self.xlabel,
             ylabel=self.ylabel,
@@ -114,7 +119,8 @@ class Heatmap(Viewer):
 def _labels(labels: pd.Index, axis: str) -> list[str]:
     """Return axis labels as text, which must be unique."""
     text = [str(label) for label in labels]
-    duplicates = sorted({label for label in text if text.count(label) > 1})
+    counts = Counter(text)
+    duplicates = sorted(label for label, n in counts.items() if n > 1)
     if duplicates:
         raise ValueError(
             f"Heatmap {axis} labels must be unique once converted to "
