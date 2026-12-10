@@ -60,6 +60,42 @@ def window_breakpoints(ts: tskit.TreeSequence, windows: Windows) -> np.ndarray:
     return breakpoints
 
 
+def windows_from_size(
+    ts: tskit.TreeSequence, window_size: float
+) -> np.ndarray:
+    """Convert a window size to window breakpoints.
+
+    The sequence is divided into `int(sequence_length / window_size)`
+    equal-width windows, so the windows are only as wide as `window_size`
+    when it divides the sequence length. A size at least as large as the
+    sequence gives one window spanning it.
+
+    Args:
+        ts: Tree sequence the windows refer to.
+        window_size: Approximate window width in sequence coordinates;
+            must be finite and positive.
+
+    Returns:
+        Increasing array of `n + 1` breakpoints for `n >= 1` windows.
+
+    Raises:
+        ValueError: If `window_size` is not finite and positive.
+
+    Examples:
+        >>> ts = tskit.Tree.generate_balanced(4, span=100).tree_sequence
+        >>> windows_from_size(ts, 25).tolist()
+        [0.0, 25.0, 50.0, 75.0, 100.0]
+        >>> windows_from_size(ts, 1000).tolist()
+        [0.0, 100.0]
+    """
+    if not np.isfinite(window_size) or window_size <= 0:
+        raise ValueError(
+            f"Window size must be finite and positive, got {window_size}"
+        )
+    count = max(1, int(ts.sequence_length / window_size))
+    return window_breakpoints(ts, count)
+
+
 def _as_table(values, breakpoints: np.ndarray) -> np.ndarray:
     """Make tskit output two-dimensional: one row per window."""
     return np.asarray(values).reshape(len(breakpoints) - 1, -1)

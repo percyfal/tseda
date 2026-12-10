@@ -10,6 +10,7 @@ from .stats import (
     window_breakpoints,
     windowed_pairwise_stat,
     windowed_stat,
+    windows_from_size,
 )
 from .structure import fst_matrix, gnn_mean, gnn_samples
 
@@ -22,4 +23,5 @@ __all__ = [
     "window_breakpoints",
     "windowed_pairwise_stat",
     "windowed_stat",
+    "windows_from_size",
 ]

@@ -24,10 +24,10 @@ import panel as pn
 import param
 
 from tseda import config
-from tseda.compute import gnn_samples
+from tseda.compute import gnn_samples, windows_from_size
 from tseda.widgets import StackedBar
 
-from .core import View, make_windows
+from .core import View
 from .map import GeoMap
 
 hv.extension("bokeh")
@@ -100,8 +100,8 @@ class GNNHaplotype(View):
         if self.individual_id is None:
             return pn.pane.Markdown("Enter a sample ID")
         if self.window_size is not None:
-            windows = make_windows(
-                self.window_size, self.datastore.tsm.ts.sequence_length
+            windows = windows_from_size(
+                self.datastore.tsm.ts, self.window_size
             )
         else:
             windows = None
