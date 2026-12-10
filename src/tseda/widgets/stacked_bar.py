@@ -140,6 +140,8 @@ class StackedBar(Viewer):
     def _ordered_data(self) -> pd.DataFrame:
         """Return `data` checked, sorted and with the sort column first."""
         _check_details(self.data, self.details)
+        if self.data is not None:
+            _check_unique([str(c) for c in self.data.columns], "column")
         if self.data is None or self.data.size == 0:
             return pd.DataFrame(
                 index=pd.MultiIndex.from_arrays([[], []]), columns=[]
@@ -251,13 +253,12 @@ class StackedBar(Viewer):
 
 
 def _check_data(data: pd.DataFrame) -> None:
-    """Check the shape and labels of `data`."""
+    """Check the index of non-empty `data`."""
     if data.index.nlevels != 2:
         raise ValueError(
             "StackedBar data needs a two-level (group, bar label) index; "
             f"got {data.index.nlevels} level(s)"
         )
-    _check_unique([str(c) for c in data.columns], "column")
     _check_unique(
         [(str(group), str(label)) for group, label in data.index], "bar"
     )

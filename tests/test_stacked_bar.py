@@ -186,6 +186,13 @@ def test_duplicate_bars_raise(df):
         StackedBar(data=data)
 
 
+def test_duplicate_column_labels_raise_for_empty_data_too():
+    index = pd.MultiIndex.from_arrays([[], []])
+    data = pd.DataFrame(index=index).reindex(columns=["x", "x"])
+    with pytest.raises(ValueError, match="column labels must be unique"):
+        StackedBar(data=data)
+
+
 def test_duplicate_column_labels_raise(df):
     data = df.copy()
     data.columns = ["x", "x", "z"]
