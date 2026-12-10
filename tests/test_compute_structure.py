@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import tskit
 
-from tseda.compute import fst_matrix, gnn_mean
+from tseda.compute import fst_matrix, gnn_mean, gnn_samples
 
 
 @pytest.fixture
@@ -135,3 +135,46 @@ def test_keys_are_kept_as_given(small_ts, function, keys):
     # Each key can be looked up (a tuple key is not read as a multi-index).
     assert df.index.get_loc(keys[1]) == 1
     assert df.columns.get_loc(keys[0]) == 0
+
+
+def test_gnn_samples_matches_tskit(small_ts):
+    sets = {"x": [0, 2, 4], "y": [1, 6], "z": [3, 5, 7]}
+    df = gnn_samples(small_ts, sets)
+    focal = [0, 2, 4, 1, 6, 3, 5, 7]
+    expected = small_ts.genealogical_nearest_neighbours(
+        focal, list(sets.values())
+    )
+    np.testing.assert_allclose(df.to_numpy(), expected)
+    assert df.index.tolist() == focal
+    assert df.index.name == "sample"
+    assert df.columns.tolist() == ["x", "y", "z"]
+
+
+def test_gnn_samples_averages_to_gnn_mean(small_ts):
+    sets = {"x": [0, 2, 4], "y": [1, 6], "z": [3, 5, 7]}
+    per_sample = gnn_samples(small_ts, sets)
+    mean = gnn_mean(small_ts, sets)
+    for key, nodes in sets.items():
+        np.testing.assert_allclose(
+            per_sample.loc[nodes].mean(axis=0), mean.loc[key]
+        )
+
+
+def test_gnn_samples_keeps_the_type_of_the_keys(small_ts):
+    sets = {2: [0, 1], (1, "b"): [2, 3], "last": [4, 5, 6, 7]}
+    df = gnn_samples(small_ts, sets)
+    assert df.columns.tolist() == [2, (1, "b"), "last"]
+
+
+@pytest.mark.parametrize(
+    ("sets", "message"),
+    [
+        ({}, "At least one"),
+        ({"a": []}, "empty"),
+        ({"a": [0, 1], "b": [1, 2]}, "must not overlap"),
+        ({"a": [0, 0]}, "more than once"),
+    ],
+)
+def test_gnn_samples_rejects_bad_sample_sets(small_ts, sets, message):
+    with pytest.raises(ValueError, match=message):
+        gnn_samples(small_ts, sets)
