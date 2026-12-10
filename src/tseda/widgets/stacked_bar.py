@@ -86,7 +86,9 @@ class StackedBar(Viewer):
         super().__init__(**params)
         self._pane = pn.pane.Bokeh(sizing_mode="stretch_width")
         self._sync_sort_options()
-        self.sort_by = sort_by
+        # The figure is built once below, not by the `_update` watcher.
+        with param.parameterized.discard_events(self):
+            self.sort_by = sort_by
         self._pane.object = self.figure()
 
     @param.depends(
@@ -137,11 +139,12 @@ class StackedBar(Viewer):
 
     def _ordered_data(self) -> pd.DataFrame:
         """Return `data` checked, sorted and with the sort column first."""
+        _check_details(self.data, self.details)
         if self.data is None or self.data.size == 0:
             return pd.DataFrame(
                 index=pd.MultiIndex.from_arrays([[], []]), columns=[]
             )
-        _check_data(self.data, self.details)
+        _check_data(self.data)
         frame: pd.DataFrame = self.data
         if self.sort_by is None or self.sort_by not in frame.columns:
             return frame
@@ -170,8 +173,8 @@ class StackedBar(Viewer):
             columns[name] = frame[column].tolist()
         if self.details is not None:
             details = self.details.loc[index]
-            for i, column in enumerate(details.columns):
-                columns[f"d{i}"] = details[column].tolist()
+            for i in range(details.shape[1]):
+                columns[f"d{i}"] = details.iloc[:, i].tolist()
         return columns
 
     def _empty_figure(self, factors: list[tuple[str, str]]) -> bokeh_figure:
@@ -247,8 +250,8 @@ class StackedBar(Viewer):
         return self._pane
 
 
-def _check_data(data: pd.DataFrame, details: pd.DataFrame | None) -> None:
-    """Check the shape and labels of the inputs."""
+def _check_data(data: pd.DataFrame) -> None:
+    """Check the shape and labels of `data`."""
     if data.index.nlevels != 2:
         raise ValueError(
             "StackedBar data needs a two-level (group, bar label) index; "
@@ -258,7 +261,15 @@ def _check_data(data: pd.DataFrame, details: pd.DataFrame | None) -> None:
     _check_unique(
         [(str(group), str(label)) for group, label in data.index], "bar"
     )
-    if details is not None and not details.index.equals(data.index):
+
+
+def _check_details(
+    data: pd.DataFrame | None, details: pd.DataFrame | None
+) -> None:
+    """Check that `details` is indexed like `data`, when both are given."""
+    if data is None or details is None:
+        return
+    if not details.index.equals(data.index):
         raise ValueError("details must have the same index as data")
 
 
@@ -277,12 +288,12 @@ def _sort_within_groups(
     data: pd.DataFrame, column: Hashable, ascending: bool
 ) -> pd.DataFrame:
     """Sort the rows by `column` inside each group; keep the group order."""
-    groups = data.index.get_level_values(0)
-    group_rank = pd.Series(pd.factorize(groups)[0], index=data.index)
+    # Rank the groups by the text Bokeh shows, so that groups 1 and "1",
+    # which share one label, also share one rank.
+    shown = [str(group) for group in data.index.get_level_values(0)]
+    group_rank = pd.factorize(pd.Series(shown))[0]
     order = (
-        pd.DataFrame(
-            {"group": group_rank.to_numpy(), "value": data[column].to_numpy()}
-        )
+        pd.DataFrame({"group": group_rank, "value": data[column].to_numpy()})
         .sort_values(
             ["group", "value"], ascending=[True, ascending], kind="stable"
         )

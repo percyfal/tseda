@@ -15,7 +15,7 @@ TODO:
 - linked brushing between the map and the GNN plot
 """
 
-from typing import Optional, Union
+from typing import Union
 
 import holoviews as hv
 import hvplot.pandas  # noqa
@@ -324,22 +324,38 @@ class VBar(View):
         alert_type="warning",
     )
 
-    def gnn(self) -> Optional[pd.DataFrame]:
+    def populated_sample_sets(self) -> dict:
+        """Returns the selected sample sets that have samples.
+
+        A sample set whose individuals have no nodes has nothing to plot.
+        The sort options are set to the sample sets returned, and a sort
+        choice that is no longer among them is cleared.
+
+        Returns:
+            dict: Sample set id mapped to a list of sample node ids.
+        """
+        selected = self.datastore.individuals_table.sample_sets()
+        sample_sets = {k: nodes for k, nodes in selected.items() if nodes}
+        names = self.datastore.sample_sets_table.names
+        plotted = [names[key] for key in sample_sets]
+        self.param.sorting.objects = [""] + plotted
+        if self.sorting not in (None, "", *plotted):
+            self.sorting = None
+        return sample_sets
+
+    def gnn(self, sample_sets: dict) -> pd.DataFrame:
         """Creates the data for the GNN VBar plot.
+
+        Args:
+            sample_sets (dict): Sample set id mapped to a non-empty list of
+            sample node ids, as returned by `populated_sample_sets`.
 
         Returns:
             pd.DataFrame: One row per sample, indexed by (sample set
             name, sample node id), with the GNN proportions of each sample
-            set (labelled by name) as columns, or None if fewer than one
-            sample set has samples.
+            set (labelled by name) as columns.
         """
-        selected = self.datastore.individuals_table.sample_sets()
-        # A sample set whose individuals have no nodes has nothing to plot.
-        sample_sets = {k: nodes for k, nodes in selected.items() if nodes}
         names = self.datastore.sample_sets_table.names
-        self.param.sorting.objects = [""] + [names[key] for key in names]
-        if len(sample_sets) < 1:
-            return None
         df = gnn_samples(self.datastore.tsm.ts, sample_sets)
         groups = [
             names[key] for key, nodes in sample_sets.items() for _ in nodes
@@ -382,10 +398,14 @@ class VBar(View):
             select a sample.
             StackedBar: the GNN VBar plot.
         """
-        df = self.gnn()
-        if df is None:
+        sample_sets = self.populated_sample_sets()
+        if len(sample_sets) < 1:
             return self.warning_pane
-        colors = self.datastore.sample_sets_table.color_by_name
+        df = self.gnn(sample_sets)
+        # Look colours up by id: names are not guaranteed to be unique.
+        names = self.datastore.sample_sets_table.names
+        table = self.datastore.sample_sets_table.data.rx.value
+        colors = {names[key]: table.color[key] for key in sample_sets}
         return StackedBar(
             data=df,
             details=self.details(df),
@@ -401,9 +421,14 @@ class VBar(View):
             pn.Card: The layout for the sidebar content area connected to the
             VBar plot.
         """
+        # The sort direction has no effect until a sort column is chosen.
+        sort_order = pn.widgets.Select.from_param(
+            self.param.sort_order,
+            disabled=pn.bind(lambda sorting: not sorting, self.param.sorting),
+        )
         return pn.Card(
             self.param.sorting,
-            self.param.sort_order,
+            sort_order,
             collapsed=False,
             title="GNN VBar options",
             header_background=config.SIDEBAR_BACKGROUND,

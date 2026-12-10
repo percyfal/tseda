@@ -14,8 +14,9 @@ def hapgnn(ds):
 
 
 def test_gnn(vbar):
-    df = vbar.gnn()
-    print(df)
+    sample_sets = vbar.populated_sample_sets()
+    df = vbar.gnn(sample_sets)
+    assert len(df) == sum(len(nodes) for nodes in sample_sets.values())
 
 
 def test_haplotype_gnn(hapgnn):

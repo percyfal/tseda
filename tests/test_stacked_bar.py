@@ -91,6 +91,55 @@ def test_details_must_have_the_index_of_the_data(df):
         StackedBar(data=df, details=details)
 
 
+def test_duplicate_detail_labels_are_read_by_position(df):
+    details = pd.DataFrame(
+        [list("vwxyz"), list("abcde")], index=["name", "name"]
+    ).T.set_axis(df.index, axis=0)
+    details.columns = ["name", "name"]
+    fig = StackedBar(data=df, details=details).figure()
+    source = fig.renderers[0].data_source
+    assert source.data["d0"] == list("vwxyz")
+    assert source.data["d1"] == list("abcde")
+
+
+def test_details_index_is_checked_when_data_is_empty():
+    empty = pd.DataFrame({"x": []}, index=pd.MultiIndex.from_arrays([[], []]))
+    details = pd.DataFrame(
+        {"name": ["a"]}, index=pd.MultiIndex.from_tuples([("g", "b")])
+    )
+    with pytest.raises(ValueError, match="same index"):
+        StackedBar(data=empty, details=details)
+    assert len(StackedBar(data=empty).figure().x_range.factors) == 0
+
+
+def test_groups_are_ranked_by_their_displayed_text():
+    # Groups 1 and "1" are one group on the axis; values must be sorted
+    # inside it, and a missing group keeps its place in the order.
+    index = pd.MultiIndex.from_tuples(
+        [(1, "a"), ("1", "b"), (None, "c"), (None, "d")]
+    )
+    data = pd.DataFrame({"x": [0.9, 0.1, 0.8, 0.2]}, index=index)
+    widget = StackedBar(data=data, sort_by="x")
+    assert factors(widget) == [
+        ("1", "b"),
+        ("1", "a"),
+        ("nan", "d"),
+        ("nan", "c"),
+    ]
+
+
+def test_initial_figure_is_built_once(df, monkeypatch):
+    draws = []
+    original = StackedBar.figure
+    monkeypatch.setattr(
+        StackedBar,
+        "figure",
+        lambda self: draws.append(1) or original(self),
+    )
+    StackedBar(data=df, sort_by="x")
+    assert len(draws) == 1
+
+
 def test_sort_options_follow_the_columns_of_the_data(df):
     widget = StackedBar(data=df, sort_by="x")
     assert widget.param.sort_by.objects == [None, "x", "y", "z"]
