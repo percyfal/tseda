@@ -15,21 +15,17 @@ TODO:
 - linked brushing between the map and the GNN plot
 """
 
-from typing import Any, Union
+from typing import Optional, Union
 
 import holoviews as hv
 import hvplot.pandas  # noqa
 import pandas as pd
 import panel as pn
 import param
-from bokeh.models import (
-    ColumnDataSource,
-    FactorRange,
-    HoverTool,
-)
-from bokeh.plotting import figure
 
 from tseda import config
+from tseda.compute import gnn_samples
+from tseda.widgets import StackedBar
 
 from .core import View, make_windows
 from .map import GeoMap
@@ -328,151 +324,75 @@ class VBar(View):
         alert_type="warning",
     )
 
-    # TODO: move to DataStore class?
-    def gnn(self) -> pd.DataFrame:
+    def gnn(self) -> Optional[pd.DataFrame]:
         """Creates the data for the GNN VBar plot.
 
         Returns:
-            pd.DataFrame: a dataframe containing all the information for the
-            GNN VBar plot.
+            pd.DataFrame: One row per sample, indexed by (sample set
+            name, sample node id), with the GNN proportions of each sample
+            set (labelled by name) as columns, or None if fewer than one
+            sample set has samples.
         """
-        inds = self.datastore.individuals_table.data.rx.value
-        sample_sets = self.datastore.individuals_table.sample_sets()
-        samples = [
-            sample for sublist in sample_sets.values() for sample in sublist
+        selected = self.datastore.individuals_table.sample_sets()
+        # A sample set whose individuals have no nodes has nothing to plot.
+        sample_sets = {k: nodes for k, nodes in selected.items() if nodes}
+        names = self.datastore.sample_sets_table.names
+        self.param.sorting.objects = [""] + [names[key] for key in names]
+        if len(sample_sets) < 1:
+            return None
+        df = gnn_samples(self.datastore.tsm.ts, sample_sets)
+        groups = [
+            names[key] for key, nodes in sample_sets.items() for _ in nodes
         ]
-        self.param.sorting.objects = [""] + list(
-            self.datastore.sample_sets_table.names.values()
+        df.columns = [names[key] for key in df.columns]
+        df.index = pd.MultiIndex.from_arrays(
+            [groups, df.index], names=["sample set", "sample"]
         )
-        gnn = self.datastore.tsm.ts.genealogical_nearest_neighbours(
-            samples, sample_sets=list(sample_sets.values())
-        )
-        df = pd.DataFrame(
-            gnn,
-            columns=[i for i in sample_sets],
-        )
-        samples2ind = [
-            self.datastore.individuals_table.sample2ind[i] for i in samples
-        ]
-        df["id"] = samples2ind
-        df["sample_id"] = df.index
-        df["sample_set_id"] = [inds.loc[i].sample_set_id for i in samples2ind]
-        df.set_index(["sample_set_id", "sample_id", "id"], inplace=True)
         return df
 
+    def details(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Collects the individual of each sample for the hover tooltip.
+
+        Args:
+            df (pd.DataFrame): The table returned by `gnn`.
+
+        Returns:
+            pd.DataFrame: The individual id and name of each row of `df`.
+        """
+        inds = self.datastore.individuals_table.data.rx.value
+        sample2ind = self.datastore.individuals_table.sample2ind
+        individuals = [
+            sample2ind[node] for node in df.index.get_level_values(1)
+        ]
+        return pd.DataFrame(
+            {
+                "individual": individuals,
+                "name": inds.loc[individuals, "name"].tolist(),
+            },
+            index=df.index,
+        )
+
     @pn.depends("sorting", "sort_order")
-    def __panel__(self) -> Union[pn.pane.plot.Bokeh, pn.pane.Alert, Any]:
-        # TODO: Does not accept pn.panel so Any is included as quickfix
+    def __panel__(self) -> Union[StackedBar, pn.pane.Alert]:
         """Returns the main content of the plot which is retrieved from the
         `datastore.tsm.ts` attribute by the gnn() function.
 
         Returns:
             pn.pane.Alert: a warning pane telling the user that it needs to
             select a sample.
-            pn.pane.plot.Bokeh: a panel with the GNN VBar plot.
+            StackedBar: the GNN VBar plot.
         """
-        sample_sets = self.datastore.individuals_table.sample_sets()
-        if len(list(sample_sets.keys())) < 1:
-            print(type(self.warning_pane))
-            return self.warning_pane
         df = self.gnn()
-        sample_sets = self.datastore.sample_sets_table.data.rx.value
-        inds = self.datastore.individuals_table.data.rx.value
-        color = [sample_sets.color[i] for i in df.columns]
-        groups = [sample_sets.name[i] for i in df.columns]
-        levels = df.index.names
-        factors = list(
-            tuple([self.datastore.sample_sets_table.names[x[0]], str(x[1])])
-            for x in df.index
+        if df is None:
+            return self.warning_pane
+        colors = self.datastore.sample_sets_table.color_by_name
+        return StackedBar(
+            data=df,
+            details=self.details(df),
+            colors=colors,
+            sort_by=self.sorting or None,
+            sort_order=self.sort_order,
         )
-        df.columns = groups
-        df.reset_index(inplace=True)
-        df["x"] = factors
-        samples2ind = self.datastore.individuals_table.sample2ind
-        df["name"] = [inds.loc[samples2ind[x]].name for x in df.index]
-
-        hover = HoverTool()
-        hover.tooltips = list([("name", "@name")])
-        hover.tooltips.extend(list(map(lambda x: (x, f"@{x}"), levels)))
-        hover.tooltips.extend(
-            list(
-                map(
-                    lambda x: (x, f"@{x}{{%0.1f}}"),
-                    groups,
-                )
-            )
-        )
-
-        if self.sorting is not None and self.sorting != "":
-            sort_by = (
-                ["sample_set_id"] + [self.sorting] + ["sample_id", "id"]  # pyright: ignore[reportOperatorIssue]
-            )
-            ascending = [True, False, False, False]
-
-            columns = df.columns.tolist()
-            columns.remove(self.sorting)
-            id_index = columns.index("id")
-            columns.insert(id_index + 1, self.sorting)
-            df = df[columns]
-            sorting_index = groups.index(self.sorting)
-            groups[sorting_index], groups[0] = groups[0], groups[sorting_index]
-            color[sorting_index], color[0] = color[0], color[sorting_index]
-        else:
-            sort_by = ["sample_set_id", "sample_id", "id"]
-            ascending = [True, False, False]
-        if self.sort_order == "Ascending":
-            df.sort_values(sort_by, axis=0, inplace=True)
-        else:
-            df.sort_values(
-                sort_by,
-                ascending=ascending,
-                axis=0,
-                inplace=True,
-            )
-        factors = df["x"].values
-        source = ColumnDataSource(df)
-        fig = figure(
-            x_range=FactorRange(
-                *factors, group_padding=0.1, subgroup_padding=0
-            ),
-            height=400,
-            sizing_mode="stretch_width",
-            tools="xpan,xwheel_zoom,box_select,save,reset",
-            y_axis_label="Proportion",
-        )
-        fig.add_tools(hover)
-        fig.vbar_stack(
-            groups,
-            source=source,
-            x="x",
-            color=color,
-            legend_label=groups,
-            width=1,
-            line_color="black",
-            line_alpha=0.7,
-            line_width=0.5,
-            fill_alpha=0.5,
-        )
-
-        fig.add_layout(fig.legend[0], "right")
-        fig.legend[0].label_text_font_size = "12pt"
-
-        fig.axis.major_tick_line_color = None
-        fig.axis.minor_tick_line_color = None
-        fig.xaxis.group_label_orientation = 1.0
-        fig.xaxis.subgroup_label_orientation = 1.0
-        fig.xaxis.group_text_font_size = "14pt"
-        fig.xaxis.major_label_orientation = 1.0
-        fig.xaxis.major_label_text_font_size = "0pt"
-        fig.yaxis.major_label_text_font_size = "12pt"
-        fig.yaxis.axis_label_text_font_size = "14pt"
-        fig.axis.axis_line_color = None
-        fig.grid.grid_line_color = None
-        fig.outline_line_color = "black"
-        fig.xaxis.separator_line_width = 2.0
-        fig.xaxis.separator_line_color = "grey"
-        fig.xaxis.separator_line_alpha = 0.5
-        return pn.panel(fig)
 
     def sidebar(self):
         """Returns the content of the sidbar options for the VBar plot.
