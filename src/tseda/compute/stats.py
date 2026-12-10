@@ -9,6 +9,7 @@ import pandas as pd
 import tskit
 
 from ._checks import check_sample_sets
+from ._labels import key_index
 
 ONEWAY_STATS = ("diversity", "Tajimas_D")
 PAIRWISE_STATS = ("Fst", "divergence")
@@ -115,7 +116,7 @@ def windowed_stat(
     return pd.DataFrame(
         _as_table(values, breakpoints),
         index=breakpoints[:-1],
-        columns=list(sample_sets),
+        columns=key_index(sample_sets),
     )
 
 

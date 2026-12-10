@@ -146,3 +146,14 @@ def test_windowed_pairwise_stat_single_pair(small_ts, sample_sets):
 def test_windowed_pairwise_stat_errors(small_ts, sample_sets, kwargs, message):
     with pytest.raises(ValueError, match=message):
         windowed_pairwise_stat(small_ts, sample_sets, **kwargs)
+
+
+@pytest.mark.parametrize(
+    "keys",
+    [[None, 1], [9007199254740993, 0.5], [(1, 2), (3, 4)]],
+)
+def test_windowed_stat_keeps_keys_as_given(small_ts, keys):
+    sets = dict(zip(keys, ([0, 1, 2, 3], [4, 5, 6, 7]), strict=True))
+    df = windowed_stat(small_ts, sets, windows=2)
+    assert df.columns.tolist() == keys
+    assert df.columns.get_loc(keys[1]) == 1

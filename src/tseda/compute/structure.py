@@ -8,6 +8,7 @@ import pandas as pd
 import tskit
 
 from ._checks import check_disjoint, check_sample_sets
+from ._labels import key_index
 from .stats import Mode
 
 
@@ -52,9 +53,8 @@ def gnn_mean(
         end = start + len(samples)
         rows.append(gnn[start:end].mean(axis=0))
         start = end
-    return pd.DataFrame(
-        np.vstack(rows), index=list(sample_sets), columns=list(sample_sets)
-    )
+    keys = key_index(sample_sets)
+    return pd.DataFrame(np.vstack(rows), index=keys, columns=keys)
 
 
 def fst_matrix(
@@ -90,8 +90,7 @@ def fst_matrix(
     size = len(reference_sets)
     pairs = list(itertools.product(range(size), repeat=2))
     values = ts.Fst(reference_sets, indexes=pairs, mode=mode)
+    keys = key_index(sample_sets)
     return pd.DataFrame(
-        np.reshape(values, (size, size)),
-        index=list(sample_sets),
-        columns=list(sample_sets),
+        np.reshape(values, (size, size)), index=keys, columns=keys
     )

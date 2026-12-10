@@ -108,3 +108,22 @@ def test_fst_matrix_allows_overlapping_sets(small_ts):
 def test_empty_input_raises(small_ts, function, sets, message):
     with pytest.raises(ValueError, match=message):
         function(small_ts, sets)
+
+
+ODD_KEYS = [
+    [None, 1],
+    [9007199254740993, 0.5],
+    [(1, 2), (3, 4)],
+]
+
+
+@pytest.mark.parametrize("keys", ODD_KEYS)
+@pytest.mark.parametrize("function", [gnn_mean, fst_matrix])
+def test_keys_are_kept_as_given(small_ts, function, keys):
+    sets = dict(zip(keys, ([0, 1, 2, 3], [4, 5, 6, 7]), strict=True))
+    df = function(small_ts, sets)
+    assert df.index.tolist() == keys
+    assert df.columns.tolist() == keys
+    # Each key can be looked up (a tuple key is not read as a multi-index).
+    assert df.index.get_loc(keys[1]) == 1
+    assert df.columns.get_loc(keys[0]) == 0

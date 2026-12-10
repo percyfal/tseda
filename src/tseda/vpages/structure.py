@@ -48,7 +48,9 @@ class GNN(View):
             Union[pn.Column, pn.pane.Alert]: The layout for the GNN cluster
             plot with a descriptive markdown element or a warning message.
         """
-        sample_sets = self.datastore.individuals_table.sample_sets()
+        selected = self.datastore.individuals_table.sample_sets()
+        # A sample set whose individuals have no nodes has nothing to plot.
+        sample_sets = {k: nodes for k, nodes in selected.items() if nodes}
         if len(sample_sets) <= 1:
             return self.warning_pane
         else:
