@@ -88,10 +88,10 @@ class StackedArea(Viewer):
         frame: pd.DataFrame = self.data
         _check_data(frame)
         names = {f"s{i}": column for i, column in enumerate(frame.columns)}
-        source = {"x": _step_x(frame.index)}
-        for name, column in names.items():
-            values = frame[column].fillna(0.0).to_numpy()
-            source[name] = np.repeat(values, 2).tolist()
+        x, values = _step_layout(frame)
+        source = {"x": x}
+        for i, name in enumerate(names):
+            source[name] = values[:, i].tolist()
         palette = cc.palette["glasbey_category10"]
         colors = [
             self.colors.get(column, palette[i % len(palette)])
@@ -130,11 +130,34 @@ class StackedArea(Viewer):
         return self._pane
 
 
-def _step_x(index: pd.MultiIndex) -> list:
-    """Return x values start0, end0, start1, end1, ... of the windows."""
-    starts = index.get_level_values(0).to_numpy()
-    ends = index.get_level_values(1).to_numpy()
-    return np.column_stack([starts, ends]).ravel().tolist()
+def _step_layout(data: pd.DataFrame) -> tuple[list, np.ndarray]:
+    """Return the polygon vertices of the stacked areas.
+
+    Each window becomes two vertices, at its start and at its end, with
+    the same values. Where the next window does not start at the end of
+    the previous one, zero-valued vertices keep the gap empty. NaN is
+    replaced by zero.
+
+    Args:
+        data: Values with a (start, end) index, one column per area.
+
+    Returns:
+        The x coordinates, and an array with one row per x coordinate and
+        one column per column of `data`.
+    """
+    starts = data.index.get_level_values(0).to_numpy()
+    ends = data.index.get_level_values(1).to_numpy()
+    values = data.fillna(0.0).to_numpy(dtype=float)
+    zeros = np.zeros(values.shape[1])
+    x: list = []
+    rows: list[np.ndarray] = []
+    for i, (start, end) in enumerate(zip(starts, ends, strict=True)):
+        if i > 0 and start > ends[i - 1]:
+            x += [ends[i - 1], start]
+            rows += [zeros, zeros]
+        x += [start, end]
+        rows += [values[i], values[i]]
+    return np.array(x).tolist(), np.array(rows)
 
 
 def _check_data(data: pd.DataFrame) -> None:

@@ -38,6 +38,14 @@ def test_a_single_window_spans_its_whole_width():
     assert data["s0"] == [0.4, 0.4]
 
 
+def test_gaps_between_windows_stay_empty():
+    index = pd.MultiIndex.from_tuples([(0, 10), (20, 30)])
+    widget = StackedArea(data=pd.DataFrame({"a": [0.2, 0.8]}, index=index))
+    data = source_data(widget)
+    assert data["x"] == [0, 10, 10, 20, 20, 30]
+    assert data["s0"] == [0.2, 0.2, 0.0, 0.0, 0.8, 0.8]
+
+
 def test_missing_windows_are_left_empty(df):
     df.loc[(10, 40), :] = np.nan
     data = source_data(StackedArea(data=df))

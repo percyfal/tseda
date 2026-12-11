@@ -7,7 +7,7 @@ import panel as pn
 
 from tseda.compute import gnn_haplotypes, windows_from_size
 from tseda.vpages.ignn import GNNHaplotype, VBar, populated_sample_sets
-from tseda.widgets import StackedArea, StackedBar
+from tseda.widgets import StackedBar
 
 
 def populated(ds, count):
@@ -196,10 +196,10 @@ def test_haplotype_page_warns_if_no_sample_set_has_nodes(ds, monkeypatch):
     use_sample_sets(ds, monkeypatch, {99: []})
     page = GNNHaplotype(datastore=ds, individual_id=0)
     column = page.__panel__()
-    assert not any(isinstance(w, StackedArea) for w in column)
+    assert not any(isinstance(w, pn.pane.Bokeh) for w in column)
     assert page.warning_pane.visible
 
 
 def test_haplotype_page_asks_for_an_individual_id(ds):
     column = GNNHaplotype(datastore=ds).__panel__()
-    assert not any(isinstance(w, StackedArea) for w in column)
+    assert not any(isinstance(w, pn.pane.Bokeh) for w in column)
