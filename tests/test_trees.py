@@ -307,3 +307,16 @@ def test_options_that_make_tskit_fail_late_warn_and_are_ignored(tree):
     assert tree.advanced_warning.visible
     assert tree.view.extra_options == {}
     assert tree.view.tree_svg(0).startswith("<svg")
+
+
+def test_a_table_refresh_does_not_draw_the_hidden_page(ds, tree, monkeypatch):
+    # The page reads the tables each time it is shown. Redrawing on the
+    # refresh button would also draw while another page is open.
+    redraws = []
+    original = tree.view._redraw
+    monkeypatch.setattr(
+        tree.view, "_redraw", lambda: redraws.append(1) or original()
+    )
+    button = ds.individuals_table.refresh_button
+    button.value = not button.value
+    assert redraws == []

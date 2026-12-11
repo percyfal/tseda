@@ -319,9 +319,6 @@ class Tree(View):
             widget.param.watch(self._show, "value")
         self.num_trees.param.watch(self._apply_look, "value")
         self.slider.param.watch(self._on_slider, "value_throttled")
-        self.datastore.individuals_table.refresh_button.param.watch(
-            self._show, "value"
-        )
 
     def _first_tree(self) -> int:
         """Return the index of the first tree to show.
