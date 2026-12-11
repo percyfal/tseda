@@ -258,3 +258,15 @@ def test_gnn_haplotypes_rejects_bad_input(nodes, sets, windows, match):
     ts = tskit.Tree.generate_balanced(4).tree_sequence
     with pytest.raises(ValueError, match=match):
         gnn_haplotypes(ts, nodes, sets, windows)
+
+
+def test_gnn_haplotypes_with_negative_node_times():
+    ts = tskit.Tree.generate_balanced(4).tree_sequence
+    tables = ts.dump_tables()
+    tables.nodes.time = tables.nodes.time - 10
+    shifted = tables.tree_sequence()
+    sets = {"a": [0, 1], "b": [2, 3]}
+    df = gnn_haplotypes(shifted, [0], sets)
+    expected = shifted.genealogical_nearest_neighbours([0], [[0, 1], [2, 3]])
+    assert expected.tolist() == [[1.0, 0.0]]
+    np.testing.assert_allclose(df.to_numpy(), expected)
