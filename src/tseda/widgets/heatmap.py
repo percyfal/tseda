@@ -1,7 +1,5 @@
 """Heatmap widget."""
 
-from collections import Counter
-
 import colorcet as cc
 import holoviews as hv
 import holoviews.plotting.bokeh  # registers the backend
@@ -10,6 +8,8 @@ import pandas as pd
 import panel as pn
 import param
 from panel.viewable import Viewer
+
+from ._helpers import check_unique_text
 
 
 class Heatmap(Viewer):
@@ -119,13 +119,7 @@ class Heatmap(Viewer):
 def _labels(labels: pd.Index, axis: str) -> list[str]:
     """Return axis labels as text, which must be unique."""
     text = [str(label) for label in labels]
-    counts = Counter(text)
-    duplicates = sorted(label for label, n in counts.items() if n > 1)
-    if duplicates:
-        raise ValueError(
-            f"Heatmap {axis} labels must be unique once converted to "
-            f"text; duplicated: {duplicates}"
-        )
+    check_unique_text(text, "Heatmap", axis)
     return text
 
 

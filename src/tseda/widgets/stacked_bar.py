@@ -1,15 +1,15 @@
 """Stacked bar widget."""
 
-from collections import Counter
 from collections.abc import Hashable
 
-import colorcet as cc
 import pandas as pd
 import panel as pn
 import param
 from bokeh.models import ColumnDataSource, FactorRange, HoverTool
 from bokeh.plotting import figure as bokeh_figure
 from panel.viewable import Viewer
+
+from ._helpers import check_unique_text, series_colors
 
 SORT_ORDERS = ["Ascending", "Descending"]
 
@@ -141,7 +141,9 @@ class StackedBar(Viewer):
         """Return `data` checked, sorted and with the sort column first."""
         _check_details(self.data, self.details)
         if self.data is not None:
-            _check_unique([str(c) for c in self.data.columns], "column")
+            check_unique_text(
+                [str(c) for c in self.data.columns], "StackedBar", "column"
+            )
         if self.data is None or self.data.size == 0:
             return pd.DataFrame(
                 index=pd.MultiIndex.from_arrays([[], []]), columns=[]
@@ -212,11 +214,7 @@ class StackedBar(Viewer):
         source: ColumnDataSource,
         series: dict[str, Hashable],
     ) -> None:
-        palette = cc.palette["glasbey_category10"]
-        colors = [
-            self.colors.get(column, palette[i % len(palette)])
-            for i, column in enumerate(series.values())
-        ]
+        colors = series_colors(list(series.values()), self.colors)
         fig.vbar_stack(
             list(series),
             source=source,
@@ -259,8 +257,10 @@ def _check_data(data: pd.DataFrame) -> None:
             "StackedBar data needs a two-level (group, bar label) index; "
             f"got {data.index.nlevels} level(s)"
         )
-    _check_unique(
-        [(str(group), str(label)) for group, label in data.index], "bar"
+    check_unique_text(
+        [(str(group), str(label)) for group, label in data.index],
+        "StackedBar",
+        "bar",
     )
 
 
@@ -272,17 +272,6 @@ def _check_details(
         return
     if not details.index.equals(data.index):
         raise ValueError("details must have the same index as data")
-
-
-def _check_unique(labels: list, kind: str) -> None:
-    duplicates = sorted(
-        str(label) for label, n in Counter(labels).items() if n > 1
-    )
-    if duplicates:
-        raise ValueError(
-            f"StackedBar {kind} labels must be unique once converted to "
-            f"text; duplicated: {duplicates}"
-        )
 
 
 def _sort_within_groups(
