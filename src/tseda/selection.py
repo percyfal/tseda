@@ -98,10 +98,11 @@ def link_highlight(
     """Keep the `highlighted` parameter of a widget in step with a model.
 
     The widget is first given the current highlight. After that, a change
-    of the model changes the widget and a change of the widget changes
-    the model, in both cases through the two translation functions.
-    Neither side reacts to a change that leaves the other unchanged, so
-    the two cannot set each other forever.
+    of the model changes the widget and a brush on the widget changes the
+    model, in both cases through the two translation functions. What the
+    model gives the widget is not reported back to the model, so the two
+    cannot set each other forever. After a brush the widget shows what
+    the model says, also when the brush leaves the model unchanged.
 
     Args:
         highlight: The model to link.
@@ -132,14 +133,36 @@ def link_highlight(
         [0]
         >>> unlink()
     """
-    widget.highlighted = to_widget(highlight)
+    showing = False
+
+    def show_highlight() -> None:
+        """Give the widget what the model says, without reporting it back.
+
+        The widget cannot tell this from a brush by the user. Reporting it
+        back would let a widget that cannot show some highlighted
+        individuals remove them from the model.
+        """
+        nonlocal showing
+        showing = True
+        try:
+            widget.highlighted = to_widget(highlight)
+        finally:
+            showing = False
 
     def update_widget(event) -> None:
-        widget.highlighted = to_widget(highlight)
+        show_highlight()
 
     def update_model(event) -> None:
+        if showing:
+            return
         from_widget(highlight, event.new)
+        # The model does not change if the brush leaves the same
+        # individuals, but the widget may show less than the model says
+        # (one node of two). Show the model again.
+        if widget.highlighted != to_widget(highlight):
+            show_highlight()
 
+    show_highlight()
     model_watcher = highlight.param.watch(update_widget, "individuals")
     widget_watcher = widget.param.watch(update_model, "highlighted")
 

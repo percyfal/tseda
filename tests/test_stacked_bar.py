@@ -281,6 +281,7 @@ def test_a_label_in_two_groups_is_selected_in_both():
     assert source_of(widget).selected.indices == [0, 2]
     source_of(widget).selected.indices = [2]
     assert widget.highlighted == [1]
+    assert source_of(widget).selected.indices == [0, 2]
 
 
 def test_no_data_accepts_a_highlight():

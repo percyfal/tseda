@@ -116,3 +116,26 @@ def test_an_unlinked_widget_stops_reacting():
     assert plot.highlighted == []
     plot.highlighted = [10]
     assert highlight.individuals == [0]
+
+
+def test_a_brush_that_keeps_the_individuals_shows_the_model_again():
+    highlight, plot = make_highlight(), Plot()
+    link(highlight, plot)
+    highlight.set([0])
+    assert plot.highlighted == [0, 1]
+    plot.highlighted = [1]  # brush one node of individual 0
+    assert highlight.individuals == [0]
+    assert plot.highlighted == [0, 1]
+
+
+def test_what_the_widget_shows_is_not_reported_back_to_the_model():
+    # Individual 4 has no nodes, so the widget cannot show it.
+    highlight, plot = make_highlight(), Plot()
+    link(highlight, plot)
+    highlight.set([0])
+    highlight.set([4])
+    assert plot.highlighted == []
+    assert highlight.individuals == [4]
+    highlight.set([0, 4])
+    assert plot.highlighted == [0, 1]
+    assert highlight.individuals == [0, 4]

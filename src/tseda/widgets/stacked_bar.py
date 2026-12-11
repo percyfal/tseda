@@ -148,7 +148,11 @@ class StackedBar(Viewer):
         labels = list(dict.fromkeys(self._labels[i] for i in new))
         shown = {self._labels[i] for i in self._positions()}
         if set(labels) == shown:
-            return  # echo of `highlighted`, or nothing changed
+            # An echo of `highlighted`, or a brush that keeps its labels.
+            # Bars that share a label are selected together: restore any
+            # the brush left out.
+            self._apply_highlighted()
+            return
         self.highlighted = labels
 
     def _sync_sort_options(self) -> None:
