@@ -17,21 +17,50 @@ TODO:
 
 from typing import Union
 
-import holoviews as hv
-import hvplot.pandas  # noqa
 import pandas as pd
 import panel as pn
 import param
 
 from tseda import config
-from tseda.compute import gnn_samples, windows_from_size
-from tseda.widgets import StackedBar
+from tseda.compute import gnn_haplotypes, gnn_samples, windows_from_size
+from tseda.widgets import StackedArea, StackedBar
 
 from .core import View
 from .map import GeoMap
 
-hv.extension("bokeh")
 pn.extension(sizing_mode="stretch_both")
+
+
+def populated_sample_sets(datastore) -> dict:
+    """Return the selected sample sets that have samples.
+
+    A sample set whose individuals have no nodes has nothing to plot.
+
+    Args:
+        datastore: The application data store.
+
+    Returns:
+        dict: Sample set id mapped to a non-empty list of sample node ids.
+    """
+    selected = datastore.individuals_table.sample_sets()
+    return {key: nodes for key, nodes in selected.items() if nodes}
+
+
+def sample_set_colors(datastore, sample_sets: dict) -> dict:
+    """Return the colour of each sample set, keyed by sample set name.
+
+    Colours are looked up by id: names are not guaranteed to be unique.
+
+    Args:
+        datastore: The application data store.
+        sample_sets: Sample set id mapped to sample node ids.
+
+    Returns:
+        dict: Sample set name mapped to colour.
+    """
+    names = datastore.sample_sets_table.names
+    table = datastore.sample_sets_table.data.rx.value
+    return {names[key]: table.color[key] for key in sample_sets}
 
 
 class GNNHaplotype(View):
@@ -49,9 +78,8 @@ class GNNHaplotype(View):
         if an invalid individual ID is entered.
 
     Methods:
-        plot(haplotype=0): makes the haplotype plot.
-        plot_haplotype0(): calls the plot function for haplotype 0.
-        plot_haplotype1(): calls the plot function for haplotype 1.
+        gnn(nodes, sample_sets) -> pd.DataFrame: gets the data for the plots.
+        plots(nodes, sample_sets) -> list[StackedArea]: one plot per node.
         __panel__() -> pn.Column: Defines the layout of the main content area
         or sends out a warning message if the user input isn't valid.
         sidebar() -> pn.Card: Defines the layout of the sidebar content area.
@@ -79,115 +107,44 @@ class GNNHaplotype(View):
         visible=False,
     )
 
-    def plot(
-        self, haplotype: int = 0
-    ) -> Union[hv.core.overlay.NdOverlay, pn.pane.Markdown]:
-        """Creates the GNN Haplotype plot.
+    def gnn(self, nodes: list, sample_sets: dict) -> pd.DataFrame:
+        """Creates the data for the haplotype GNN plots.
 
         Args:
-            haplotype (int): Can be either 0 or 1 and will be used to plot
-            haplotype 0 or haplotype 1.
-
+            nodes (list): The sample node ids (haplotypes) of the individual.
+            sample_sets (dict): Sample set id mapped to a non-empty list of
+            sample node ids, as returned by `populated_sample_sets`.
 
         Returns:
-            pn.pane.Markdown: A message directed to the user to enter a valid
-            correct sample ID.
-            pn.pane.Markdown: A placeholder pane in place to show the
-            warningmessage when a incorrect sample ID is entered.
-            hv.core.overlay.NdOverlay: A GNN Haplotype plot.
+            pd.DataFrame: One row per node and window, indexed by (node,
+            start, end), with the GNN proportions of each sample set
+            (labelled by name) as columns.
         """
+        names = self.datastore.sample_sets_table.names
+        ts = self.datastore.tsm.ts
+        windows = windows_from_size(ts, self.window_size)
+        df = gnn_haplotypes(ts, nodes, sample_sets, windows)
+        df.columns = [names[key] for key in df.columns]
+        return df
 
-        if self.individual_id is None:
-            return pn.pane.Markdown("Enter a sample ID")
-        if self.window_size is not None:
-            windows = windows_from_size(
-                self.datastore.tsm.ts, self.window_size
-            )
-        else:
-            windows = None
-        data = self.datastore.haplotype_gnn(
-            self.individual_id, windows=windows
-        )
-        df = data.loc[data.index.get_level_values("haplotype") == haplotype]
-        df = df.droplevel(["haplotype", "end"])
-        if list(df.columns) == []:
-            self.warning_pane.visible = True
-            return pn.pane.Markdown("")
-        else:
-            self.warning_pane.visible = False
-        populations = [str(x) for x in df.columns]
-        colormap = [
-            self.datastore.sample_sets_table.color_by_name[x]
-            for x in df.columns
+    def plots(self, nodes: list, sample_sets: dict) -> list[StackedArea]:
+        """Creates one area plot per haplotype.
+
+        Args:
+            nodes (list): The sample node ids (haplotypes) of the individual.
+            sample_sets (dict): Sample set id mapped to a non-empty list of
+            sample node ids, as returned by `populated_sample_sets`.
+
+        Returns:
+            list[StackedArea]: The plot of each node, in the order of
+            `nodes`.
+        """
+        data = self.gnn(nodes, sample_sets)
+        colors = sample_set_colors(self.datastore, sample_sets)
+        return [
+            StackedArea(data=data.xs(node, level="node"), colors=colors)
+            for node in nodes
         ]
-        df.reset_index(inplace=True)
-        # TODO: hvplot ignores tools/default_tools parameter
-        p = df.hvplot.area(
-            x="start",
-            y=populations,
-            color=colormap,
-            legend="right",
-            fill_alpha=0.5,
-            min_height=300,
-            responsive=True,
-            tools=[
-                "pan",
-                "xpan",
-                "xwheel_zoom",
-                "box_select",
-                "save",
-                "reset",
-            ],
-        )
-        p.opts(
-            default_tools=[
-                "pan",
-                "xpan",
-                "xwheel_zoom",
-                "box_select",
-                "save",
-                "reset",
-            ],
-            active_tools=[
-                "pan",
-                "xpan",
-                "xwheel_zoom",
-                "box_select",
-                "save",
-                "reset",
-            ],
-            tools=["xpan", "xwheel_zoom", "box_select", "save", "reset"],
-            ylabel="Proportion",
-        )
-        return p
-
-    def plot_haplotype0(
-        self,
-    ) -> Union[hv.core.overlay.NdOverlay, pn.pane.Markdown]:
-        """Creates the GNN Haplotype plot for haplotype 0.
-
-        Returns:
-            pn.pane.Markdown: A message directed to the user to enter a valid
-            correct sample ID.
-            pn.pane.Markdown: A placeholder pane in place to show the
-            warningmessage when a incorrect sample ID is entered.
-            hv.core.overlay.NdOverlay: A GNN Haplotype plot for haplotype 0.
-        """
-        return self.plot(0)
-
-    def plot_haplotype1(
-        self,
-    ) -> Union[hv.core.overlay.NdOverlay, pn.pane.Markdown]:
-        """Creates the GNN Haplotype plot for haplotype 1.
-
-        Returns:
-            pn.pane.Markdown: A message directed to the user to enter a valid
-            correct sample ID.
-            pn.pane.Markdown: A placeholder pane in place to show the
-            warningmessage when a incorrect sample ID is entered.
-            hv.core.overlay.NdOverlay: A GNN Haplotype plot for haplotype 1.
-        """
-        return self.plot(1)
 
     def check_inputs(self, inds: pd.core.frame.DataFrame) -> tuple:
         """Checks the inputs to the GNN Haplotype plot.
@@ -242,27 +199,31 @@ class GNNHaplotype(View):
         retrieved from the `datastore.tsm.ts` attribute.
 
         Returns:
-            pn.Column: The layout for the main content area of the GNN
-            Haplotype plot or a warning message if the input isn't validated.
+            pn.Column: One `StackedArea` per haplotype of the individual,
+            or a warning message if the input isn't validated.
         """
 
         inds = self.datastore.individuals_table.data.rx.value
-        nodes = self.check_inputs(inds)
-        if nodes[0] is not None:
-            return pn.Column(
-                pn.pane.HTML(
-                    "<h2 style='margin: 0;'>"
-                    f"- Individual id {self.individual_id}</h2>",
-                    sizing_mode="stretch_width",
-                ),
-                self.warning_pane,
-                pn.pane.Markdown(f"### Haplotype 0 (sample id {nodes[0][0]})"),
-                self.plot_haplotype0,
-                pn.pane.Markdown(f"### Haplotype 1 (sample id {nodes[0][1]})"),
-                self.plot_haplotype1,
+        nodes, info_column = self.check_inputs(inds)
+        if nodes is None:
+            return info_column
+        sample_sets = populated_sample_sets(self.datastore)
+        self.warning_pane.visible = len(sample_sets) == 0
+        header = pn.pane.HTML(
+            "<h2 style='margin: 0;'>"
+            f"- Individual id {self.individual_id}</h2>",
+            sizing_mode="stretch_width",
+        )
+        column = pn.Column(header, self.warning_pane)
+        if not sample_sets:
+            return column
+        plots = self.plots(nodes, sample_sets)
+        for i, (node, plot) in enumerate(zip(nodes, plots, strict=True)):
+            column.append(
+                pn.pane.Markdown(f"### Haplotype {i} (sample id {node})")
             )
-        else:
-            return nodes[1]
+            column.append(plot)
+        return column
 
     def sidebar(self) -> pn.Card:
         """Returns the content of the sidbar options for the GNN Haplotype
@@ -334,8 +295,7 @@ class VBar(View):
         Returns:
             dict: Sample set id mapped to a list of sample node ids.
         """
-        selected = self.datastore.individuals_table.sample_sets()
-        sample_sets = {k: nodes for k, nodes in selected.items() if nodes}
+        sample_sets = populated_sample_sets(self.datastore)
         names = self.datastore.sample_sets_table.names
         plotted = [names[key] for key in sample_sets]
         self.param.sorting.objects = [""] + plotted
@@ -402,14 +362,10 @@ class VBar(View):
         if len(sample_sets) < 1:
             return self.warning_pane
         df = self.gnn(sample_sets)
-        # Look colours up by id: names are not guaranteed to be unique.
-        names = self.datastore.sample_sets_table.names
-        table = self.datastore.sample_sets_table.data.rx.value
-        colors = {names[key]: table.color[key] for key in sample_sets}
         return StackedBar(
             data=df,
             details=self.details(df),
-            colors=colors,
+            colors=sample_set_colors(self.datastore, sample_sets),
             sort_by=self.sorting or None,
             sort_order=self.sort_order,
         )

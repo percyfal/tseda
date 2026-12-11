@@ -4,7 +4,12 @@ import numpy as np
 import pytest
 import tskit
 
-from tseda.compute import fst_matrix, gnn_mean, gnn_samples
+from tseda.compute import (
+    fst_matrix,
+    gnn_haplotypes,
+    gnn_mean,
+    gnn_samples,
+)
 
 
 @pytest.fixture
@@ -178,3 +183,90 @@ def test_gnn_samples_keeps_the_type_of_the_keys(small_ts):
 def test_gnn_samples_rejects_bad_sample_sets(small_ts, sets, message):
     with pytest.raises(ValueError, match=message):
         gnn_samples(small_ts, sets)
+
+
+@pytest.fixture
+def two_trees():
+    """Two different 4-leaf trees side by side, each spanning 50."""
+    balanced = tskit.Tree.generate_balanced(4, span=50).tree_sequence
+    comb = tskit.Tree.generate_comb(4, span=50).tree_sequence
+    return balanced, comb, balanced.concatenate(comb)
+
+
+def test_gnn_haplotypes_windows_match_tskit_per_tree(two_trees):
+    balanced, comb, ts = two_trees
+    sets = {"a": [0, 1], "b": [2, 3]}
+    df = gnn_haplotypes(ts, [0, 2], sets, [0, 50, 100])
+    for window, tree_ts in enumerate([balanced, comb]):
+        expected = tree_ts.genealogical_nearest_neighbours(
+            [0, 2], [[0, 1], [2, 3]]
+        )
+        rows = df.iloc[[window, 2 + window]]
+        np.testing.assert_allclose(rows.to_numpy(), expected)
+
+
+def test_gnn_haplotypes_index_and_columns(two_trees):
+    ts = two_trees[2]
+    df = gnn_haplotypes(ts, [3, 1], {"a": [0, 1], 7: [2, 3]}, [0, 50, 100])
+    assert df.index.names == ["node", "start", "end"]
+    assert df.index.tolist() == [
+        (3, 0.0, 50.0),
+        (3, 50.0, 100.0),
+        (1, 0.0, 50.0),
+        (1, 50.0, 100.0),
+    ]
+    assert df.columns.tolist() == ["a", 7]
+
+
+def test_gnn_haplotypes_single_window_matches_tskit():
+    ts = tskit.Tree.generate_balanced(8).tree_sequence
+    sets = {"a": [0, 1, 2, 3], "b": [4, 5, 6, 7]}
+    df = gnn_haplotypes(ts, [0, 5], sets)
+    expected = ts.genealogical_nearest_neighbours(
+        [0, 5], [[0, 1, 2, 3], [4, 5, 6, 7]]
+    )
+    np.testing.assert_allclose(df.to_numpy(), expected)
+    assert df.index.get_level_values("end").tolist() == [1.0, 1.0]
+
+
+def test_gnn_haplotypes_focal_node_outside_the_sets():
+    ts = tskit.Tree.generate_balanced(4).tree_sequence
+    df = gnn_haplotypes(ts, [3], {"a": [0, 1], "b": [2]})
+    # Node 3 is not in a set; its closest relatives are in "b" (node 2).
+    assert df.to_numpy().tolist() == [[0.0, 1.0]]
+
+
+def test_gnn_haplotypes_isolated_node_is_nan():
+    # Nodes 0-6 form the tree; node 7 is a sample with no edges.
+    tables = tskit.Tree.generate_balanced(4).tree_sequence.dump_tables()
+    tables.nodes.add_row(flags=tskit.NODE_IS_SAMPLE, time=0)
+    ts = tables.tree_sequence()
+    df = gnn_haplotypes(ts, [7], {"a": [0, 1], "b": [2, 3]})
+    assert df.isna().all(axis=None)
+
+
+@pytest.mark.parametrize(
+    ("nodes", "sets", "windows", "match"),
+    [
+        ([], {"a": [0], "b": [1]}, None, "focal node"),
+        ([0], {}, None, "sample set"),
+        ([0], {"a": [0, 1], "b": [1]}, None, "must not overlap"),
+        ([0], {"a": [0], "b": [1]}, [0, 5], "Windows must be"),
+    ],
+)
+def test_gnn_haplotypes_rejects_bad_input(nodes, sets, windows, match):
+    ts = tskit.Tree.generate_balanced(4).tree_sequence
+    with pytest.raises(ValueError, match=match):
+        gnn_haplotypes(ts, nodes, sets, windows)
+
+
+def test_gnn_haplotypes_with_negative_node_times():
+    ts = tskit.Tree.generate_balanced(4).tree_sequence
+    tables = ts.dump_tables()
+    tables.nodes.time = tables.nodes.time - 10
+    shifted = tables.tree_sequence()
+    sets = {"a": [0, 1], "b": [2, 3]}
+    df = gnn_haplotypes(shifted, [0], sets)
+    expected = shifted.genealogical_nearest_neighbours([0], [[0, 1], [2, 3]])
+    assert expected.tolist() == [[1.0, 0.0]]
+    np.testing.assert_allclose(df.to_numpy(), expected)
