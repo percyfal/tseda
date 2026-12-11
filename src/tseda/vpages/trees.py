@@ -9,6 +9,7 @@ TODO:
 import ast
 
 import holoviews as hv
+import numpy as np
 import panel as pn
 import param
 
@@ -40,12 +41,16 @@ def node_colors(datastore) -> dict:
         datastore: The application data store.
 
     Returns:
-        dict: Sample node id mapped to the colour of its sample set.
+        dict: Sample node id mapped to the colour of its sample set. Nodes
+        of an individual whose sample set is not in the sample sets table
+        have no entry and keep the default fill.
     """
     inds = datastore.individuals_table.data.rx.value
     palette = datastore.sample_sets_table.data.rx.value.color
     colors = {}
     for sample_set_id, nodes in zip(inds.sample_set_id, inds.nodes):
+        if sample_set_id not in palette.index:
+            continue  # e.g. an individual without a population (-1)
         for node in nodes:
             colors[int(node)] = palette[sample_set_id]
     return colors
@@ -64,6 +69,13 @@ def selected_nodes(datastore) -> list:
     chosen = inds.loc[inds.selected]
     return [int(node) for nodes in chosen.nodes for node in nodes]
 
+
+OPTION_ERRORS = (ValueError, TypeError, AttributeError, KeyError, IndexError)
+"""What `draw_svg` may raise for options typed by the user.
+
+`tskit` does not say which exceptions unusual values lead to, so the page
+catches the ones it has been seen to raise.
+"""
 
 SINGLE_TREE_LOOK = {
     "width": 750,
@@ -174,8 +186,12 @@ class Tree(View):
         visible=False,
     )
 
-    width = param.Integer(default=750, doc="Width of the tree plot")
-    height = param.Integer(default=520, doc="Height of the tree plot")
+    width = param.Integer(
+        default=750, bounds=(1, None), doc="Width of the tree plot"
+    )
+    height = param.Integer(
+        default=520, bounds=(1, None), doc="Height of the tree plot"
+    )
 
     num_trees = pn.widgets.Select(
         name="Number of trees",
@@ -243,8 +259,11 @@ class Tree(View):
         super().__init__(**params)
         self._own_widgets()
         ts = self.datastore.tsm.ts
+        self._breakpoints: np.ndarray = np.asarray(
+            ts.breakpoints(as_array=True)
+        )
         self.slider.end = int(ts.sequence_length - 1)
-        self.view = TreeView(ts=ts)
+        self.view = TreeView()
         self._trees = pn.Column(self.view)
         self._notice = pn.pane.Markdown(
             "**Enter a position or tree index that exists, and fewer trees "
@@ -252,8 +271,10 @@ class Tree(View):
             visible=False,
         )
         self._presetting = False
+        # The app builds every page at start-up. Drawing waits until the
+        # page is shown for the first time (see `__panel__`).
+        self._shown = False
         self._watch_controls()
-        self._show()
 
     def _own_widgets(self) -> None:
         """Give this page its own copy of the controls.
@@ -309,8 +330,26 @@ class Tree(View):
             ValueError: If `position` is outside the sequence.
         """
         if self.position is not None:
-            return tree_index_at(self.datastore.tsm.ts, self.position)
+            return tree_index_at(
+                self.datastore.tsm.ts, self.position, self._breakpoints
+            )
         return int(self.tree_index)
+
+    def _current_first(self) -> int:
+        """Return the first tree shown, or `tree_index` if there is none.
+
+        The fallback lets the buttons and the search switch leave a
+        position that does not exist.
+        """
+        try:
+            return self._first_tree()
+        except ValueError:
+            return int(self.tree_index)
+
+    def _use_tree_index(self) -> None:
+        """Search by tree index from the tree that is shown now."""
+        if self.position is not None:
+            self.param.update(position=None, tree_index=self._current_first())
 
     def _go_to(self, index: int) -> None:
         """Show the trees from `index` on, as near as they all fit."""
@@ -322,22 +361,26 @@ class Tree(View):
 
     def next_tree(self):
         """Shows the next tree."""
-        self._go_to(self._first_tree() + 1)
+        self._go_to(self._current_first() + 1)
 
     def prev_tree(self):
         """Shows the previous tree."""
-        self._go_to(self._first_tree() - 1)
+        self._go_to(self._current_first() - 1)
 
     def _on_slider(self, event) -> None:
         """Show the tree at the slider position, after it is released."""
         ts = self.datastore.tsm.ts
-        self._go_to(tree_index_at(ts, event.new))
+        self._go_to(tree_index_at(ts, event.new, self._breakpoints))
+        # The tree shown can differ from the one asked for (when the
+        # trees must all fit) without any control changing.
+        self._follow_slider(self._first_tree())
 
     def _follow_slider(self, first: int) -> None:
         """Move the slider to the first tree shown, if it is elsewhere."""
         ts = self.datastore.tsm.ts
-        if tree_index_at(ts, self.slider.value) != first:
-            self.slider.value = int(ts.at_index(first).interval.left)
+        slider_tree = tree_index_at(ts, self.slider.value, self._breakpoints)
+        if slider_tree != first:
+            self.slider.value = int(self._breakpoints[first])
 
     def _apply_look(self, event) -> None:
         """Choose the appearance that fits one tree or several."""
@@ -384,7 +427,7 @@ class Tree(View):
         A position or tree index that does not exist shows a warning in
         place of the trees.
         """
-        if self._presetting:
+        if self._presetting or not self._shown:
             return
         ts = self.datastore.tsm.ts
         count = int(self.num_trees.value)
@@ -403,6 +446,7 @@ class Tree(View):
         self.pack_unselected.disabled = not tracked
         node_labels, extra_options = self._parse_options()
         settings = {
+            "ts": ts,
             "first": first,
             "count": count,
             "colors": node_colors(self.datastore),
@@ -420,7 +464,7 @@ class Tree(View):
         }
         try:
             self.view.param.update(**settings)
-        except (ValueError, TypeError):
+        except OPTION_ERRORS:
             # tskit rejected the user's options: draw without them.
             self.advanced_warning.visible = True
             settings.update(node_labels={}, extra_options={})
@@ -467,8 +511,11 @@ class Tree(View):
         Returns:
             pn.Column: The trees, or a notice if the position or tree
             index does not exist, with the slider and the navigation
-            buttons.
+            buttons. The trees are drawn, or drawn again, each time the
+            page is shown, so they follow what changed meanwhile.
         """
+        self._shown = True
+        self._show()
         return pn.Column(
             self._trees,
             self._notice,
@@ -490,7 +537,7 @@ class Tree(View):
             pn.Column: The sidebar content.
         """
         if self.search_by.value == "Tree Index":
-            self.position = None
+            self._use_tree_index()
             fields = [self.param.tree_index]
         else:
             fields = [self.param.position]

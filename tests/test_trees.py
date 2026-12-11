@@ -14,12 +14,42 @@ def treespage(ds):
 
 @pytest.fixture
 def tree(ds):
-    return trees.Tree(datastore=ds)
+    """A page that has been shown, so that it draws and follows controls."""
+    page = trees.Tree(datastore=ds)
+    page.__panel__()
+    return page
 
 
 def test_treespage(treespage):
     assert treespage.title == "Trees"
     assert treespage.key == "trees"
+
+
+def test_nothing_is_drawn_until_the_page_is_shown(ds, monkeypatch):
+    # The app builds every page at start-up: a slow or failing draw must
+    # not hold up the others.
+    calls = []
+    monkeypatch.setattr(
+        trees, "node_colors", lambda datastore: calls.append(1) or {}
+    )
+    page = trees.Tree(datastore=ds)
+    page.tree_index = 3
+    page.num_trees.value = 2
+    assert calls == []
+    assert page.view.ts is None
+    page.__panel__()
+    assert page.view.ts is ds.tsm.ts
+    assert page.view.first == 3
+    assert page.view.count == 2
+
+
+def test_the_trees_are_drawn_again_when_the_page_is_shown_again(ds, tree):
+    inds = ds.individuals_table.data.rx.value
+    inds.loc[inds.index[:3], "selected"] = False
+    tree.__panel__()
+    assert not {n for nodes in inds.nodes[:3] for n in nodes} & set(
+        tree.view.tracked
+    )
 
 
 def test_the_page_shows_the_first_tree_in_a_tree_view(tree):
@@ -141,11 +171,15 @@ def test_several_trees_get_the_small_look_and_back(tree):
     assert tree.view.y_axis
 
 
-def test_the_look_is_applied_with_one_redraw(tree):
-    draws = []
-    tree.view.param.watch(draws.append, "width")
+def test_the_look_is_applied_with_one_redraw(tree, monkeypatch):
+    redraws = []
+    original = tree.view._redraw
+    monkeypatch.setattr(
+        tree.view, "_redraw", lambda: redraws.append(1) or original()
+    )
     tree.num_trees.value = 3
-    assert len(draws) == 1
+    assert len(redraws) == 1
+    assert tree.view.width == 470
 
 
 def test_options_are_read_from_the_text_boxes(tree):
@@ -190,3 +224,86 @@ def test_the_page_lays_out_the_view_and_the_controls(tree):
     layout = tree.__panel__()
     assert tree._trees in list(layout)
     assert tree.slider in list(layout)
+
+
+def test_an_individual_without_a_population_does_not_stop_the_page(ds):
+    inds = ds.individuals_table.data.rx.value
+    first = inds.index[0]
+    nodes = list(inds.loc[first, "nodes"])
+    assert nodes
+    inds.loc[first, "sample_set_id"] = -1
+    page = trees.Tree(datastore=ds)
+    page.__panel__()
+    colors = trees.node_colors(ds)
+    assert not set(nodes) & set(colors)
+    assert page.view.colors == colors
+    assert page.view.tree_svg(0).startswith("<svg")
+
+
+def test_next_and_previous_recover_from_a_missing_position(ds, tree):
+    tree.tree_index = 4
+    tree.position = -1
+    assert tree._notice.visible
+    tree.next_tree()
+    assert tree.position is None
+    assert tree.view.first == 5
+    assert not tree._notice.visible
+    tree.position = -1
+    tree.prev_tree()
+    assert tree.view.first == 4
+
+
+def test_a_slider_release_that_is_clamped_moves_the_handle(ds, tree):
+    ts = ds.tsm.ts
+    tree.num_trees.value = 2
+    last_first = ts.num_trees - 2
+    start = int(ts.breakpoints(as_array=True)[last_first])
+    end = int(ts.sequence_length) - 1
+    tree.tree_index = last_first
+    tree.slider.value = end  # the handle is in the last tree
+    tree.slider._process_events({"value": end, "value_throttled": end})
+    assert tree.view.first == last_first  # no change: it is clamped
+    assert tree.slider.value == start
+
+
+def test_switching_to_tree_index_keeps_the_tree_that_is_shown(ds, tree):
+    ts = ds.tsm.ts
+    tree.tree_index = 0
+    tree.position = 500000
+    shown = tree.view.first
+    assert shown != 0
+    try:
+        tree.search_by.value = "Tree Index"
+        tree.update_sidebar()
+    finally:
+        tree.search_by.value = "Position"
+    assert tree.position is None
+    assert tree.tree_index == shown
+    assert tree.view.first == shown
+    assert shown == tree_index_at(ts, 500000)
+
+
+def test_switching_to_tree_index_ignores_a_missing_position(ds, tree):
+    tree.tree_index = 6
+    tree.position = -1
+    try:
+        tree.search_by.value = "Tree Index"
+        tree.update_sidebar()
+    finally:
+        tree.search_by.value = "Position"
+    assert tree.position is None
+    assert tree.view.first == 6
+
+
+@pytest.mark.parametrize("name", ["width", "height"])
+def test_a_size_below_one_is_rejected(tree, name):
+    with pytest.raises(ValueError, match="at least 1"):
+        setattr(tree, name, 0)
+
+
+def test_options_that_make_tskit_fail_late_warn_and_are_ignored(tree):
+    # With the x axis off, tskit fails on this list only while drawing.
+    tree.additional_options = "{'x_axis': True, 'x_regions': [1]}"
+    assert tree.advanced_warning.visible
+    assert tree.view.extra_options == {}
+    assert tree.view.tree_svg(0).startswith("<svg")

@@ -131,16 +131,33 @@ class TreeView(Viewer):
 
     def _tree_pane(self, index: int) -> pn.viewable.Viewable:
         """Return the heading and drawing of one tree."""
-        assert self.ts is not None
-        left, right = self.ts.at_index(index).interval
-        title = f"Tree index {index} (position {int(left)} - {int(right) - 1})"
-        drawing = pn.pane.HTML(self.tree_svg(index))
+        tree = self._tracked_tree(index)
+        left, right = tree.interval
+        title = f"Tree index {index} ({_interval_text(left, right)})"
+        drawing = pn.pane.HTML(self._draw(tree))
         if self.count == 1:
             heading = pn.pane.HTML(
                 f"<h2>{title}</h2>", sizing_mode="stretch_width"
             )
             return pn.Column(heading, drawing)
         return pn.Accordion(pn.Column(drawing, name=title), active=[0])
+
+    def _tracked_nodes(self) -> list[int]:
+        """Return `tracked` as a list of plain integers."""
+        nodes: list[int] = self.tracked
+        return [int(node) for node in nodes]
+
+    def _tracked_tree(self, index: int) -> tskit.Tree:
+        """Return tree `index` with the tracked samples set."""
+        if self.ts is None:
+            raise ValueError("TreeView needs a tree sequence")
+        if not 0 <= index < self.ts.num_trees:
+            raise ValueError(
+                f"tree {index} does not exist: the tree sequence has "
+                f"{self.ts.num_trees} tree(s)"
+            )
+        tracked = self._tracked_nodes()
+        return self.ts.at_index(index, tracked_samples=tracked)
 
     def tree_svg(self, index: int) -> str:
         """Draw one tree.
@@ -152,15 +169,16 @@ class TreeView(Viewer):
             The tree as an SVG string.
 
         Raises:
-            ValueError: If there is no `ts` or no tree with this index, or
-                if `Tree.draw_svg` rejects the options.
-            TypeError: If `Tree.draw_svg` rejects the options.
+            ValueError: If there is no `ts` or no tree with this index.
+            TypeError: If `Tree.draw_svg` rejects the options. `tskit` does
+                not document what else it may raise for unusual values
+                of `extra_options`.
         """
-        if self.ts is None:
-            raise ValueError("TreeView needs a tree sequence")
-        selected: list[int] = self.tracked
-        tracked = [int(node) for node in selected]
-        tree = self.ts.at_index(index, tracked_samples=tracked)
+        return self._draw(self._tracked_tree(index))
+
+    def _draw(self, tree: tskit.Tree) -> str:
+        """Draw a tree that has the tracked samples set."""
+        tracked = self._tracked_nodes()
         options = {
             "size": (self.width, self.height),
             "symbol_size": self.symbol_size,
@@ -179,3 +197,15 @@ class TreeView(Viewer):
     def __panel__(self) -> pn.Column:
         """Return the column that Panel displays for this widget."""
         return self._column
+
+
+def _interval_text(left: float, right: float) -> str:
+    """Describe the span of a tree for a heading.
+
+    Whole-number boundaries give the first and last position of the tree.
+    Other boundaries give the half-open interval, since the last position
+    would be misleading.
+    """
+    if left == int(left) and right == int(right):
+        return f"position {int(left)} - {int(right) - 1}"
+    return f"position [{left:g}, {right:g})"

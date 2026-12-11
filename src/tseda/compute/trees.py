@@ -16,13 +16,20 @@ HIGHLIGHT_STYLE = "stroke: #d62728; stroke-width: 4px;"
 """Outline of the highlighted nodes; replaces the tracked outline."""
 
 
-def tree_index_at(ts: tskit.TreeSequence, position: float) -> int:
+def tree_index_at(
+    ts: tskit.TreeSequence,
+    position: float,
+    breakpoints: np.ndarray | None = None,
+) -> int:
     """Return the index of the tree that covers a genome position.
 
     Args:
         ts: Tree sequence to look in.
         position: Position along the genome, in the units of the tree
             sequence.
+        breakpoints: The tree breakpoints of `ts`, as returned by
+            `ts.breakpoints(as_array=True)`. Pass them when looking up
+            many positions: `tskit` copies the whole array on each call.
 
     Returns:
         Zero-based tree index.
@@ -40,7 +47,8 @@ def tree_index_at(ts: tskit.TreeSequence, position: float) -> int:
             f"position {position} is outside the sequence "
             f"[0, {ts.sequence_length})"
         )
-    breakpoints = ts.breakpoints(as_array=True)
+    if breakpoints is None:
+        breakpoints = ts.breakpoints(as_array=True)
     return int(np.searchsorted(breakpoints, position, side="right")) - 1
 
 

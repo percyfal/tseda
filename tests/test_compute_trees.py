@@ -19,6 +19,14 @@ def test_tree_index_at_a_position(three_tree_ts, position, index):
     assert tree_index_at(three_tree_ts, position) == index
 
 
+def test_given_breakpoints_are_used_instead_of_the_tree_sequence(
+    three_tree_ts,
+):
+    breakpoints = np.array([0, 10, 150])
+    assert tree_index_at(three_tree_ts, 20, breakpoints) == 1
+    assert tree_index_at(three_tree_ts, 20) == 0
+
+
 @pytest.mark.parametrize("position", [-1, 150, 1000])
 def test_a_position_outside_the_sequence_is_an_error(three_tree_ts, position):
     with pytest.raises(ValueError, match="outside the sequence"):

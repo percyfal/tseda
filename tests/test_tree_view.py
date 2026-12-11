@@ -1,5 +1,8 @@
 """Tests for the TreeView widget."""
 
+import re
+from xml.etree import ElementTree
+
 import panel as pn
 import pytest
 
@@ -41,9 +44,37 @@ def test_highlighted_nodes_are_outlined_in_red(three_tree_ts):
     assert ".node.n1 > .sym {stroke: #d62728; stroke-width: 4px;}" in svg
 
 
-def test_the_trees_differ_by_topology(three_tree_ts):
+def drawn_parents(svg):
+    """Read the parent of each node from the nesting of the SVG groups."""
+    root = ElementTree.fromstring(svg)
+    parents = {child: parent for parent in root.iter() for child in parent}
+    drawn = {}
+    for group in root.iter("{http://www.w3.org/2000/svg}g"):
+        node = node_of(group)
+        if node is not None:
+            drawn[node] = node_of(parents[group])
+    return drawn
+
+
+def node_of(group):
+    for word in group.get("class", "").split():
+        if re.fullmatch(r"n\d+", word):
+            return int(word[1:])
+    return None
+
+
+def test_the_drawing_has_the_topology_of_the_tree(three_tree_ts):
     widget = TreeView(ts=three_tree_ts)
-    assert len({widget.tree_svg(i) for i in range(3)}) == 3
+    for tree in three_tree_ts.trees():
+        drawn = drawn_parents(widget.tree_svg(tree.index))
+        for node in range(three_tree_ts.num_nodes):
+            expected = tree.parent(node)
+            assert drawn[node] == (None if expected == -1 else expected)
+    # The trees really differ, so the check above can fail.
+    assert (
+        drawn_parents(widget.tree_svg(0))[1]
+        != drawn_parents(widget.tree_svg(1))[1]
+    )
 
 
 def test_nodes_have_no_label_unless_given(three_tree_ts):
@@ -134,3 +165,23 @@ def test_no_tree_sequence_draws_nothing():
 
 def test_widget_renders_as_a_panel_column(three_tree_ts):
     assert isinstance(TreeView(ts=three_tree_ts).__panel__(), pn.Column)
+
+
+def test_a_tree_that_does_not_exist_is_a_value_error(three_tree_ts):
+    widget = TreeView(ts=three_tree_ts)
+    with pytest.raises(ValueError, match="does not exist"):
+        widget.tree_svg(3)
+    with pytest.raises(ValueError, match="does not exist"):
+        widget.tree_svg(-1)
+
+
+def test_fractional_boundaries_are_shown_as_an_interval():
+    import tskit
+
+    tables = tskit.Tree.generate_balanced(
+        4, span=2.5
+    ).tree_sequence.dump_tables()
+    tables.sequence_length = 4.0
+    widget = TreeView(ts=tables.tree_sequence())
+    heading = widget.__panel__()[0][0].object
+    assert "position [0, 2.5)" in heading
