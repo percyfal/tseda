@@ -89,7 +89,7 @@ class SampleMap(Viewer):
         self._source: ColumnDataSource | None = None
         self._keys: list[Hashable] = []
         self._pane = pn.pane.Bokeh(sizing_mode="stretch_width")
-        self._pane.object = self.figure()
+        self._redraw()
 
     @param.depends(
         "data",
@@ -103,7 +103,15 @@ class SampleMap(Viewer):
         watch=True,
     )
     def _update(self) -> None:
-        self._pane.object = self.figure()
+        self._redraw()
+
+    def _redraw(self) -> None:
+        """Show a new figure, and keep its selection in step."""
+        fig, source, keys = self._build()
+        self._keys = keys
+        self._source = source
+        source.selected.on_change("indices", self._on_selection)
+        self._pane.object = fig
 
     @param.depends("highlighted", watch=True)
     def _apply_highlighted(self) -> None:
@@ -114,10 +122,11 @@ class SampleMap(Viewer):
         if set(self._source.selected.indices) != set(wanted):
             self._source.selected.indices = wanted
 
-    def _positions(self) -> list[int]:
+    def _positions(self, keys: list[Hashable] | None = None) -> list[int]:
         """Return the row positions of the highlighted keys on the map."""
         highlighted = set(self.highlighted)
-        return [i for i, key in enumerate(self._keys) if key in highlighted]
+        keys = self._keys if keys is None else keys
+        return [i for i, key in enumerate(keys) if key in highlighted]
 
     def _on_selection(self, attr: str, old: list, new: list) -> None:
         """Set `highlighted` after the user selects points on the map."""
@@ -127,29 +136,34 @@ class SampleMap(Viewer):
         self.highlighted = keys
 
     def figure(self) -> bokeh_figure:
-        """Build the plot from the current parameters.
+        """Build a plot from the current parameters.
+
+        This is a snapshot, drawn with the current `highlighted`
+        selection but not kept in step with it. The widget itself shows
+        its own figure, which is.
 
         Returns:
             Bokeh figure with the tiles and one point per row of `data`
             that has both coordinates, or just the tiles if there is no
-            data. The selection of the figure is `highlighted`, and it is
-            kept in step with it.
+            data.
 
         Raises:
             ValueError: If `data` lacks the columns `x` and `y` or has
                 duplicate keys, or if `details` has a different index from
                 `data`.
         """
+        return self._build()[0]
+
+    def _build(self) -> tuple[bokeh_figure, ColumnDataSource, list[Hashable]]:
+        """Build a figure, its data source and the keys of the points."""
         frame = self._valid_rows()
-        self._keys = list(frame.index)
+        keys = list(frame.index)
         source = ColumnDataSource(self._source_data(frame))
-        source.selected.indices = self._positions()
+        source.selected.indices = self._positions(keys)
         fig = self._empty_figure()
         if len(frame) > 0:
             self._add_points(fig, source, "color" in frame.columns)
-        source.selected.on_change("indices", self._on_selection)
-        self._source = source
-        return fig
+        return fig, source, keys
 
     def _valid_rows(self) -> pd.DataFrame:
         """Return the rows of `data` that can be drawn."""
@@ -157,11 +171,12 @@ class SampleMap(Viewer):
         if self.data is None or self.data.empty:
             return pd.DataFrame({"x": [], "y": []})
         _check_data(self.data)
-        frame: pd.DataFrame = self.data
-        located = np.isfinite(frame["x"].to_numpy(dtype=float)) & np.isfinite(
-            frame["y"].to_numpy(dtype=float)
-        )
-        return frame.loc[located]
+        data: pd.DataFrame = self.data
+        # `pd.NA` in an object column needs an explicit NaN to convert.
+        x = data["x"].to_numpy(dtype=float, na_value=np.nan)
+        y = data["y"].to_numpy(dtype=float, na_value=np.nan)
+        frame = data.assign(x=x, y=y)
+        return frame.loc[np.isfinite(x) & np.isfinite(y)]
 
     def _source_data(self, frame: pd.DataFrame) -> dict[str, list]:
         """Collect the columns of the Bokeh data source.

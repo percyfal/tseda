@@ -1,6 +1,7 @@
 """Tests for the map page."""
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from tseda.compute import lonlat_to_mercator
@@ -45,10 +46,15 @@ def test_unselected_individuals_are_not_on_the_map(ds, geomap):
 
 
 def test_map_details_are_aligned_with_the_points(ds, geomap):
+    # Leave out the first individuals so that ids differ from positions.
+    inds = ds.individuals_table.data.rx.value
+    inds.loc[inds.index[:3], "selected"] = False
     points = geomap.points()
     details = geomap.details(points)
-    assert details.index.equals(points.index)
-    assert list(details.columns) == ["name", "population", "sample_set_id"]
+    expected = inds.loc[points.index, ["name", "population", "sample_set_id"]]
+    pd.testing.assert_frame_equal(details, expected)
+    # The rows are individuals, not positions: ids and names differ.
+    assert details.index.tolist() != list(range(len(details)))
 
 
 def test_map_uses_the_chosen_tiles(ds, geomap):

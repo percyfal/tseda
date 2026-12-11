@@ -46,6 +46,15 @@ def test_rows_without_a_location_are_not_drawn(df):
     assert data["key"] == ["10", "13"]
 
 
+def test_missing_coordinates_as_pd_na_in_object_columns(df):
+    df = df.astype({"x": object, "y": object})
+    df.loc[11, "x"] = pd.NA
+    df.loc[12, "y"] = pd.NA
+    data = points(SampleMap(data=df).figure()).data_source.data
+    assert data["key"] == ["10", "13"]
+    assert data["x"] == [0.0, 3e6]
+
+
 def test_without_a_colour_column_points_share_one_colour(df):
     fig = SampleMap(data=df.drop(columns="color")).figure()
     assert "color" not in points(fig).data_source.data
@@ -101,6 +110,23 @@ def test_selecting_on_the_map_sets_highlighted(df):
     widget = SampleMap(data=df)
     source_of(widget).selected.indices = [3, 1]
     assert widget.highlighted == [13, 11]
+
+
+def test_a_figure_built_on_request_does_not_detach_the_displayed_one(df):
+    widget = SampleMap(data=df)
+    shown = source_of(widget)
+    widget.figure()
+    widget.highlighted = [11]
+    assert source_of(widget) is shown
+    assert shown.selected.indices == [1]
+    shown.selected.indices = [3]
+    assert widget.highlighted == [13]
+
+
+def test_a_figure_built_on_request_shows_the_current_highlight(df):
+    widget = SampleMap(data=df, highlighted=[12])
+    fig = widget.figure()
+    assert points(fig).data_source.selected.indices == [2]
 
 
 def test_the_echo_of_highlighted_does_not_change_it(df):
