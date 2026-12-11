@@ -312,11 +312,15 @@ class VBar(View):
         super().__init__(**params)
         self._unlink = None
 
-    def _link(self, widget: StackedBar) -> None:
-        """Link the new plot to `highlight`, and unlink the old one."""
+    def _unlink_plot(self) -> None:
+        """Stop the plot that was shown last from reacting to `highlight`."""
         if self._unlink is not None:
             self._unlink()
             self._unlink = None
+
+    def _link(self, widget: StackedBar) -> None:
+        """Link the new plot to `highlight`, and unlink the old one."""
+        self._unlink_plot()
         if self.highlight is not None:
             self._unlink = link_highlight(
                 self.highlight,
@@ -400,6 +404,7 @@ class VBar(View):
         """
         sample_sets = self.populated_sample_sets()
         if len(sample_sets) < 1:
+            self._unlink_plot()  # no plot is shown any more
             return self.warning_pane
         df = self.gnn(sample_sets)
         widget = StackedBar(

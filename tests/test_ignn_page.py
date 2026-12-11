@@ -257,3 +257,16 @@ def test_the_highlight_knows_the_nodes_of_every_individual(ds):
     ts = ds.tsm.ts
     for individual in (0, 5):
         assert nodes[individual] == list(ts.individual(individual).nodes)
+
+
+def test_the_bar_plot_is_unlinked_when_the_warning_replaces_it(
+    ds, monkeypatch
+):
+    page, geomap, bars = linked_page(ds, monkeypatch)
+    use_sample_sets(ds, monkeypatch, {})
+    assert page.vbar.__panel__() is page.vbar.warning_pane
+    individual = int(geomap.data.index[0])
+    geomap.highlighted = [individual]
+    assert bars.highlighted == []  # the old plot no longer follows
+    bars.highlighted = [int(ds.tsm.ts.individual(individual).nodes[0])]
+    assert page.highlight.individuals == [individual]
