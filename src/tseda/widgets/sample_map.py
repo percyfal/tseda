@@ -108,6 +108,11 @@ class SampleMap(Viewer):
     def _redraw(self) -> None:
         """Show a new figure, and keep its selection in step."""
         fig, source, keys = self._build()
+        if self._source is not None:
+            # The old selection counts positions in the old row order.
+            self._source.selected.remove_on_change(
+                "indices", self._on_selection
+            )
         self._keys = keys
         self._source = source
         source.selected.on_change("indices", self._on_selection)

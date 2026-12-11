@@ -191,3 +191,12 @@ def test_keys_must_be_unique(df):
     df.index = [1, 1, 2, 3]
     with pytest.raises(ValueError, match="unique"):
         SampleMap(data=df)
+
+
+def test_a_replaced_source_no_longer_sets_highlighted(df):
+    widget = SampleMap(data=df)
+    old = source_of(widget)
+    widget.data = df.iloc[1:]  # replaces the figure and its source
+    assert source_of(widget) is not old
+    old.selected.indices = [0]
+    assert widget.highlighted == []

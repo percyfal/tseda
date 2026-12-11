@@ -268,5 +268,8 @@ def test_the_bar_plot_is_unlinked_when_the_warning_replaces_it(
     individual = int(geomap.data.index[0])
     geomap.highlighted = [individual]
     assert bars.highlighted == []  # the old plot no longer follows
-    bars.highlighted = []  # a linked plot would clear the model
+    # A linked plot would clear the model. Both assignments change the
+    # value: setting the value it already has notifies nobody.
+    bars.highlighted = [int(ds.tsm.ts.individual(individual).nodes[0])]
+    bars.highlighted = []
     assert page.highlight.individuals == [individual]
