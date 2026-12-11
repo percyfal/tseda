@@ -1,9 +1,5 @@
 """Stacked area widget."""
 
-from collections import Counter
-from collections.abc import Hashable
-
-import colorcet as cc
 import numpy as np
 import pandas as pd
 import panel as pn
@@ -11,6 +7,8 @@ import param
 from bokeh.models import BasicTickFormatter
 from bokeh.plotting import figure as bokeh_figure
 from panel.viewable import Viewer
+
+from ._helpers import check_unique_text, series_colors
 
 
 class StackedArea(Viewer):
@@ -92,11 +90,7 @@ class StackedArea(Viewer):
         source = {"x": x}
         for i, name in enumerate(names):
             source[name] = values[:, i].tolist()
-        palette = cc.palette["glasbey_category10"]
-        colors = [
-            self.colors.get(column, palette[i % len(palette)])
-            for i, column in enumerate(names.values())
-        ]
+        colors = series_colors(list(names.values()), self.colors)
         fig.varea_stack(
             list(names),
             x="x",
@@ -179,15 +173,4 @@ def _check_data(data: pd.DataFrame) -> None:
             "StackedArea windows must be finite, have start < end, and be "
             "increasing and non-overlapping"
         )
-    _check_unique_labels(list(data.columns))
-
-
-def _check_unique_labels(columns: list[Hashable]) -> None:
-    duplicates = sorted(
-        str(c) for c, n in Counter(str(c) for c in columns).items() if n > 1
-    )
-    if duplicates:
-        raise ValueError(
-            "StackedArea column labels must be unique once converted to "
-            f"text; duplicated: {duplicates}"
-        )
+    check_unique_text([str(c) for c in data.columns], "StackedArea", "column")
