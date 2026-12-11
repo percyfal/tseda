@@ -23,9 +23,15 @@ class StackedBar(Viewer):
     given: it computes nothing and does not know about tree sequences or
     the datastore.
 
-    Assign a new object to `data`, `details` or `colors` to update the
-    plot; changing them in place does not trigger a redraw. Set `data`
-    before `sort_by`: the sort options are the columns of `data`.
+    `highlighted` lists the labels (the second index level) of the
+    selected bars. It is two-way: brushing on the plot sets it, and
+    assigning to it from outside selects those bars. Bars in different
+    groups that share a label are selected together. Labels without a bar
+    are kept in `highlighted` but not drawn.
+
+    Assign a new object to `data`, `details`, `colors` or `highlighted` to
+    update the plot; changing them in place does not trigger a redraw. Set
+    `data` before `sort_by`: the sort options are the columns of `data`.
 
     Examples:
         >>> import pandas as pd
@@ -38,6 +44,9 @@ class StackedBar(Viewer):
         >>> widget = StackedBar(data=df, sort_by="x")
         >>> list(widget.figure().x_range.factors)
         [('A', 's1'), ('A', 's2'), ('B', 's3')]
+        >>> widget.highlighted = ["s3"]
+        >>> widget.figure().renderers[0].data_source.selected.indices
+        [2]
     """
 
     data = param.DataFrame(
@@ -62,6 +71,10 @@ class StackedBar(Viewer):
             "Columns without an entry get a colour from a default palette."
         ),
     )
+    highlighted = param.List(
+        default=[],
+        doc="Labels of the selected bars (two-way, see the class doc).",
+    )
     sort_by = param.Selector(
         default=None,
         objects=[None],
@@ -84,12 +97,14 @@ class StackedBar(Viewer):
         # The options of `sort_by` come from `data`, so set it last.
         sort_by = params.pop("sort_by", None)
         super().__init__(**params)
+        self._source: ColumnDataSource | None = None
+        self._labels: list[Hashable] = []
         self._pane = pn.pane.Bokeh(sizing_mode="stretch_width")
         self._sync_sort_options()
         # The figure is built once below, not by the `_update` watcher.
         with param.parameterized.discard_events(self):
             self.sort_by = sort_by
-        self._pane.object = self.figure()
+        self._redraw()
 
     @param.depends(
         "data",
@@ -103,7 +118,38 @@ class StackedBar(Viewer):
     )
     def _update(self) -> None:
         self._sync_sort_options()
-        self._pane.object = self.figure()
+        self._redraw()
+
+    def _redraw(self) -> None:
+        """Show a new figure, and keep its selection in step."""
+        fig, source, labels = self._build()
+        self._labels = labels
+        self._source = source
+        source.selected.on_change("indices", self._on_selection)
+        self._pane.object = fig
+
+    @param.depends("highlighted", watch=True)
+    def _apply_highlighted(self) -> None:
+        """Select the bars whose labels are in `highlighted`."""
+        if self._source is None:
+            return
+        wanted = self._positions()
+        if set(self._source.selected.indices) != set(wanted):
+            self._source.selected.indices = wanted
+
+    def _positions(self, labels: list[Hashable] | None = None) -> list[int]:
+        """Return the bar positions of the highlighted labels."""
+        highlighted = set(self.highlighted)
+        labels = self._labels if labels is None else labels
+        return [i for i, label in enumerate(labels) if label in highlighted]
+
+    def _on_selection(self, attr: str, old: list, new: list) -> None:
+        """Set `highlighted` after the user selects bars."""
+        labels = list(dict.fromkeys(self._labels[i] for i in new))
+        shown = {self._labels[i] for i in self._positions()}
+        if set(labels) == shown:
+            return  # echo of `highlighted`, or nothing changed
+        self.highlighted = labels
 
     def _sync_sort_options(self) -> None:
         """Offer the columns of `data` as sort keys.
@@ -116,7 +162,11 @@ class StackedBar(Viewer):
             self.sort_by = None
 
     def figure(self) -> bokeh_figure:
-        """Build the plot from the current parameters.
+        """Build a plot from the current parameters.
+
+        This is a snapshot, drawn with the current `highlighted`
+        selection but not kept in step with it. The widget itself shows
+        its own figure, which is.
 
         Returns:
             Bokeh figure with one stacked bar per row of `data`, or an
@@ -127,15 +177,21 @@ class StackedBar(Viewer):
                 columns or two bars have the same label once converted to
                 text, or if `details` has a different index from `data`.
         """
+        return self._build()[0]
+
+    def _build(self) -> tuple[bokeh_figure, ColumnDataSource, list[Hashable]]:
+        """Build a figure, its data source and the label of each bar."""
         frame = self._ordered_data()
         columns = list(frame.columns)
         series = {f"s{i}": column for i, column in enumerate(columns)}
         source = ColumnDataSource(self._source_data(frame, series))
+        labels = [label for _, label in frame.index]
+        source.selected.indices = self._positions(labels)
         fig = self._empty_figure(list(source.data["x"]))
         if series:
             self._add_bars(fig, source, series)
             self._add_hover(fig, series)
-        return fig
+        return fig, source, labels
 
     def _ordered_data(self) -> pd.DataFrame:
         """Return `data` checked, sorted and with the sort column first."""
