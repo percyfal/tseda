@@ -1,6 +1,10 @@
+"""Tests for the trees page."""
+
 import pytest
 
+from tseda.compute import tree_index_at
 from tseda.vpages import trees
+from tseda.widgets import TreeView
 
 
 @pytest.fixture
@@ -18,7 +22,171 @@ def test_treespage(treespage):
     assert treespage.key == "trees"
 
 
-def test_tree(tree):
-    assert ".node.n26 > .sym {fill: #e4ae38}" in tree.default_css or (
-        ".node.n26 > .sym {fill: #e4ae38}; stroke: black; stroke-width: 2px;"
-    )
+def test_the_page_shows_the_first_tree_in_a_tree_view(tree):
+    assert isinstance(tree.view, TreeView)
+    assert tree.view.first == 0
+    assert tree.view.count == 1
+    assert tree._trees.visible
+
+
+def test_nodes_are_coloured_by_their_sample_set(ds):
+    colors = trees.node_colors(ds)
+    inds = ds.individuals_table.data.rx.value
+    palette = ds.sample_sets_table.data.rx.value.color
+    for _, ind in inds.iterrows():
+        for node in ind.nodes:
+            assert colors[node] == palette[ind.sample_set_id]
+    assert colors[26] == "#e4ae38"
+
+
+def test_selected_individuals_are_tracked(ds, tree):
+    inds = ds.individuals_table.data.rx.value
+    assert tree.view.tracked == trees.selected_nodes(ds)
+    inds.loc[inds.index[:3], "selected"] = False
+    dropped = {n for nodes in inds.nodes[:3] for n in nodes}
+    tree._show()
+    assert dropped
+    assert not dropped & set(tree.view.tracked)
+    assert tree.view.colors == trees.node_colors(ds)  # all keep a colour
+
+
+def test_without_selected_samples_packing_is_disabled(ds, tree):
+    ds.individuals_table.data.rx.value["selected"] = False
+    tree._show()
+    assert tree.view.tracked == []
+    assert tree.pack_unselected.disabled
+
+
+def test_the_tree_index_sets_the_first_tree(tree):
+    tree.tree_index = 5
+    assert tree.view.first == 5
+
+
+def test_a_position_sets_the_first_tree(ds, tree):
+    ts = ds.tsm.ts
+    tree.position = 500000
+    assert tree.view.first == tree_index_at(ts, 500000)
+
+
+def test_the_slider_follows_the_first_tree(ds, tree):
+    ts = ds.tsm.ts
+    tree.tree_index = 7
+    assert tree_index_at(ts, tree.slider.value) == 7
+
+
+def test_releasing_the_slider_shows_the_tree_there(ds, tree):
+    ts = ds.tsm.ts
+    # `value_throttled` is read-only; this is how the browser sets it.
+    tree.slider._process_events({"value": 600000, "value_throttled": 600000})
+    assert tree.view.first == tree_index_at(ts, 600000)
+    assert tree.position is None
+
+
+def test_next_and_previous_move_one_tree(tree):
+    tree.tree_index = 3
+    tree.next_tree()
+    assert tree.view.first == 4
+    tree.prev_tree()
+    tree.prev_tree()
+    assert tree.view.first == 2
+
+
+def test_previous_stops_at_the_first_tree(tree):
+    tree.prev_tree()
+    assert tree.view.first == 0
+
+
+def test_next_stops_so_that_all_the_trees_fit(ds, tree):
+    last = ds.tsm.ts.num_trees - 1
+    tree.tree_index = last
+    tree.next_tree()
+    assert tree.view.first == last
+
+
+def test_next_continues_from_the_tree_at_the_position(ds, tree):
+    ts = ds.tsm.ts
+    tree.position = 500000
+    tree.next_tree()
+    assert tree.view.first == tree_index_at(ts, 500000) + 1
+    assert tree.position is None
+
+
+def test_a_missing_position_shows_a_notice_not_an_error(ds, tree):
+    tree.position = int(ds.tsm.ts.sequence_length) + 10
+    assert tree.position_index_warning.visible
+    assert tree._notice.visible
+    assert not tree._trees.visible
+    tree.position = 1000
+    assert not tree.position_index_warning.visible
+    assert not tree._notice.visible
+    assert tree._trees.visible
+
+
+def test_trees_that_do_not_fit_show_a_notice(ds, tree):
+    tree.tree_index = ds.tsm.ts.num_trees - 1
+    tree.num_trees.value = 2
+    assert tree._notice.visible
+    assert not tree._trees.visible
+
+
+def test_several_trees_get_the_small_look_and_back(tree):
+    tree.num_trees.value = 3
+    assert tree.view.count == 3
+    assert (tree.view.width, tree.view.height) == (470, 470)
+    assert not tree.view.y_axis
+    assert tree.view.pack_unselected
+    tree.num_trees.value = 1
+    assert tree.view.count == 1
+    assert (tree.view.width, tree.view.height) == (750, 520)
+    assert tree.view.y_axis
+
+
+def test_the_look_is_applied_with_one_redraw(tree):
+    draws = []
+    tree.view.param.watch(draws.append, "width")
+    tree.num_trees.value = 3
+    assert len(draws) == 1
+
+
+def test_options_are_read_from_the_text_boxes(tree):
+    tree.node_labels = "{0: 'first'}"
+    tree.additional_options = "{'title': 'My tree'}"
+    assert tree.view.node_labels == {0: "first"}
+    assert tree.view.extra_options == {"title": "My tree"}
+    assert not tree.advanced_warning.visible
+
+
+def test_unreadable_options_warn_and_are_ignored(tree):
+    tree.node_labels = "{0: 'first'}"
+    tree.additional_options = "{'title': "
+    assert tree.advanced_warning.visible
+    assert tree.view.node_labels == {}
+    assert tree.view.extra_options == {}
+
+
+def test_options_that_are_not_dictionaries_warn(tree):
+    tree.additional_options = "[1, 2]"
+    assert tree.advanced_warning.visible
+    assert tree.view.extra_options == {}
+
+
+def test_options_that_tskit_rejects_warn_and_the_tree_is_still_drawn(tree):
+    tree.additional_options = "{'no_such_option': 1}"
+    assert tree.advanced_warning.visible
+    assert tree.view.extra_options == {}
+    assert tree.view.tree_svg(0).startswith("<svg")
+    tree.additional_options = "{}"
+    assert not tree.advanced_warning.visible
+
+
+def test_two_pages_do_not_share_their_controls(ds):
+    first, second = trees.Tree(datastore=ds), trees.Tree(datastore=ds)
+    first.num_trees.value = 3
+    assert second.num_trees.value == 1
+    assert second.view.count == 1
+
+
+def test_the_page_lays_out_the_view_and_the_controls(tree):
+    layout = tree.__panel__()
+    assert tree._trees in list(layout)
+    assert tree.slider in list(layout)

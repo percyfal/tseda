@@ -9,11 +9,13 @@ from .heatmap import Heatmap
 from .sample_map import SampleMap
 from .stacked_area import StackedArea
 from .stacked_bar import StackedBar
+from .tree_view import TreeView
 
 __all__ = [
     "Heatmap",
     "SampleMap",
     "StackedArea",
     "StackedBar",
+    "TreeView",
     "WindowedCurves",
 ]
