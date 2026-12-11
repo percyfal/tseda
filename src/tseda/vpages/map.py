@@ -1,12 +1,9 @@
 """Module for creating a map of the world with sample locations.
 
 Draw the individuals on map tiles, using the `SampleMap` widget. The
-map is interactive and can be drawn using different XYZ tiles.
-
-TODO:
-
-- Add linked brushing between the map and other panel objects /
-  widgets
+map is interactive and can be drawn using different XYZ tiles. Given a
+`Highlight`, brushing on the map is linked to the other plots that use
+it.
 """
 
 import pandas as pd
@@ -16,6 +13,7 @@ import xyzservices.providers as xyz
 
 from tseda import config
 from tseda.compute import lonlat_to_mercator
+from tseda.selection import Highlight, link_highlight
 from tseda.widgets import SampleMap
 
 from .core import View
@@ -38,6 +36,9 @@ class GeoMap(View):
     Attributes:
         tiles_selector (pn.Selector): the selected tiles for the map
         visualisation.
+        highlight (Highlight): Optional model shared with other plots.
+        The map highlights its individuals and sets it when points are
+        brushed. Without it the map is not linked.
 
     Methods:
         points() -> pd.DataFrame: the located, selected individuals.
@@ -53,9 +54,29 @@ class GeoMap(View):
         doc="Select XYZ tiles for map",
     )
 
+    highlight = param.ClassSelector(
+        class_=Highlight,
+        default=None,
+        doc="Highlighted individuals, shared with other plots.",
+    )
+
     def __init__(self, **params):
         super().__init__(**params)
         self.individuals_table = self.datastore.individuals_table
+        self._unlink = None
+
+    def _link(self, widget: SampleMap) -> None:
+        """Link the new map to `highlight`, and unlink the old one."""
+        if self._unlink is not None:
+            self._unlink()
+            self._unlink = None
+        if self.highlight is not None:
+            self._unlink = link_highlight(
+                self.highlight,
+                widget,
+                lambda highlight: highlight.individuals,
+                Highlight.set,
+            )
 
     def _selected_individuals(self) -> pd.DataFrame:
         inds = self.datastore.individuals_table.data.rx.value
@@ -97,11 +118,13 @@ class GeoMap(View):
             SampleMap: the map, with one point per selected individual.
         """
         points = self.points()
-        return SampleMap(
+        widget = SampleMap(
             data=points,
             details=self.details(points),
             tiles=tiles_options[self.tiles_selector],
         )
+        self._link(widget)
+        return widget
 
     def sidebar(self):
         """Returns the content of the sidbar options for the Geomap plot.
