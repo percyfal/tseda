@@ -7,14 +7,15 @@ TODO:
 """
 
 import ast
-from typing import Tuple, Union
 
 import holoviews as hv
+import numpy as np
 import panel as pn
 import param
-import tskit
 
 from tseda import config
+from tseda.compute import tree_index_at, tree_indices
+from tseda.widgets import TreeView
 
 from .core import View
 
@@ -31,6 +32,74 @@ def eval_options(options: str) -> dict:
     dict: A dictionary containing the options.
     """
     return ast.literal_eval(options)
+
+
+def node_colors(datastore) -> dict:
+    """Return the colour of every sample node, by its sample set.
+
+    Args:
+        datastore: The application data store.
+
+    Returns:
+        dict: Sample node id mapped to the colour of its sample set. Nodes
+        of an individual whose sample set is not in the sample sets table
+        have no entry and keep the default fill.
+    """
+    inds = datastore.individuals_table.data.rx.value
+    palette = datastore.sample_sets_table.data.rx.value.color
+    colors = {}
+    for sample_set_id, nodes in zip(inds.sample_set_id, inds.nodes):
+        if sample_set_id not in palette.index:
+            continue  # e.g. an individual without a population (-1)
+        for node in nodes:
+            colors[int(node)] = palette[sample_set_id]
+    return colors
+
+
+def selected_nodes(datastore) -> list:
+    """Return the sample nodes of the selected individuals.
+
+    Args:
+        datastore: The application data store.
+
+    Returns:
+        list: Sample node ids, to be tracked in the trees.
+    """
+    inds = datastore.individuals_table.data.rx.value
+    chosen = inds.loc[inds.selected]
+    return [int(node) for nodes in chosen.nodes for node in nodes]
+
+
+OPTION_ERRORS = (ValueError, TypeError, AttributeError, KeyError, IndexError)
+"""What `draw_svg` may raise for options typed by the user.
+
+`tskit` does not say which exceptions unusual values lead to, so the page
+catches the ones it has been seen to raise.
+"""
+
+SINGLE_TREE_LOOK = {
+    "width": 750,
+    "height": 520,
+    "symbol_size": 8,
+    "y_axis": True,
+    "x_axis": False,
+    "y_ticks": True,
+    "sites_mutations": True,
+    "pack_unselected": False,
+}
+"""Appearance of one large tree."""
+
+MANY_TREES_LOOK = {
+    "width": 470,
+    "height": 470,
+    "symbol_size": 6,
+    "y_axis": False,
+    "x_axis": False,
+    "y_ticks": False,
+    "sites_mutations": False,
+    "pack_unselected": True,
+}
+"""Appearance of several small trees."""
 
 
 class Tree(View):
@@ -72,26 +141,16 @@ class Tree(View):
         slider (pn.widgets.IntSlider): Slider for selecting chromosome
         position.
 
+    The class is the controller of a `TreeView`: it holds the controls,
+    and when one changes it works out which trees to show, with which
+    colours, and gives them to the view. Nothing changes state while the
+    page is being laid out.
+
     Methods:
-        __init__(self, **params): Initializes the `Tree` class with provided
-        parameters.
-        default_css(self): Generates default CSS styles for tree nodes.
-        next_tree(self): Increments the tree index to display the next tree.
-        prev_tree(self): Decrements the tree index to display the previous
+        __init__(self, **params): Creates the view and shows the first
         tree.
-        check_inputs(self): Raises a ValueError if position or tree index is
-        invalid.
-        handle_advanced(self): Processes advanced  options for plotting.
-        update_slider(self): Updates the slider value based on the selected
-        position.
-        update_position(self): Updates the position based on the slider value.
-        plot_tree(self, tree, omit_sites, y_ticks, node_labels,
-        additional_options): Generates
-        the HTML plot for a single tree with specified options.
-        get_all_trees(self, trees): Constructs a panel layout displaying all
-        provided trees.
-        multiple_trees(self): Adjusts layout and options for displaying
-        multiple trees.
+        next_tree(self): Shows the next tree.
+        prev_tree(self): Shows the previous tree.
         advanced_options(self): Defines the layout for the advanced options
         in the sidebar.
         __panel__(self): Defines the layout of the main content on the page.
@@ -127,8 +186,12 @@ class Tree(View):
         visible=False,
     )
 
-    width = param.Integer(default=750, doc="Width of the tree plot")
-    height = param.Integer(default=520, doc="Height of the tree plot")
+    width = param.Integer(
+        default=750, bounds=(1, None), doc="Width of the tree plot"
+    )
+    height = param.Integer(
+        default=520, bounds=(1, None), doc="Height of the tree plot"
+    )
 
     num_trees = pn.widgets.Select(
         name="Number of trees",
@@ -194,215 +257,216 @@ class Tree(View):
 
     def __init__(self, **params):
         super().__init__(**params)
-        self.slider.end = int(self.datastore.tsm.ts.sequence_length - 1)
+        self._own_widgets()
+        ts = self.datastore.tsm.ts
+        self._breakpoints: np.ndarray = np.asarray(
+            ts.breakpoints(as_array=True)
+        )
+        self.slider.end = int(ts.sequence_length - 1)
+        self.view = TreeView()
+        self._trees = pn.Column(self.view)
+        self._notice = pn.pane.Markdown(
+            "**Enter a position or tree index that exists, and fewer trees "
+            "if they do not fit.**",
+            visible=False,
+        )
+        self._presetting = False
+        # The app builds every page at start-up. Drawing waits until the
+        # page is shown for the first time (see `__panel__`).
+        self._shown = False
+        self._watch_controls()
 
-    @property
-    def default_css(self) -> str:
-        """Default css styles for tree nodes.
+    def _own_widgets(self) -> None:
+        """Give this page its own copy of the controls.
 
-        Returns:
-            str: A string with the css styling.
+        The controls are defined on the class, so every page object would
+        share them. `search_by` stays shared: the sidebar is wired to it.
         """
-        styles = []
-        sample_sets = self.datastore.sample_sets_table.data.rx.value
-        individuals = self.datastore.individuals_table.data.rx.value
-        sample2ind = self.datastore.individuals_table.sample2ind
-        selected_sample_sets = self.datastore.individuals_table.sample_sets()
-        selected_samples = [
-            int(i)
-            for sublist in list(selected_sample_sets.values())
-            for i in sublist
-        ]
-        for n in self.datastore.individuals_table.samples():
-            ssid = individuals.loc[sample2ind[n]].sample_set_id
-            ss = sample_sets.loc[ssid]
-            if n in selected_samples:
-                s = (
-                    f".node.n{n} > .sym "
-                    + "{"
-                    + f"fill: {ss.color}; stroke: black; stroke-width: 2px;"
-                    + "}"
-                )
-            else:
-                s = f".node.n{n} > .sym " + "{" + f"fill: {ss.color} " + "}"
-            styles.append(s)
-        css_string = " ".join(styles)
-        return css_string
-
-    def next_tree(self):
-        """Increments the tree index to display the next tree."""
-        self.position = None
-        self.tree_index = min(
-            self.datastore.tsm.ts.num_trees - self.num_trees.value,
-            int(self.tree_index) + 1,
-        )  # pyright: ignore[reportOperatorIssue]
-
-    def prev_tree(self):
-        """Decrements the tree index to display the previous tree."""
-        self.position = None
-        self.tree_index = max(0, int(self.tree_index) - 1)  # pyright: ignore[reportOperatorIssue]
-
-    def check_inputs(self):
-        """Checks the inputs for position and tree index.
-
-        Raises
-            ValueError: If the position or tree index is invalid.
-        """
-        if self.position is not None:
-            if (
-                int(self.position) < 0
-                or int(self.position) >= self.datastore.tsm.ts.sequence_length
-            ):
-                raise ValueError
-            elif int(
-                self.datastore.tsm.ts.at(self.position).index
-                + self.num_trees.value
-            ) > int(self.datastore.tsm.ts.num_trees):
-                raise ValueError
-        if self.tree_index is not None and (
-            int(self.tree_index) < 0
-            or int(self.tree_index) + int(self.num_trees.value)
-            > self.datastore.tsm.ts.num_trees
+        for name in (
+            "num_trees",
+            "y_axis",
+            "y_ticks",
+            "x_axis",
+            "sites_mutations",
+            "pack_unselected",
+            "slider",
+            "position_index_warning",
+            "advanced_warning",
         ):
-            raise ValueError
-        else:
-            self.position_index_warning.visible = False
+            setattr(self, name, getattr(self, name).clone())
 
-    def handle_advanced(self) -> Tuple[bool, Union[dict, None]]:
-        """Handles advanced options so that they are returned in the correct
-        format.
+    def _watch_controls(self) -> None:
+        """Show the trees again when a control changes."""
+        self.param.watch(
+            self._show,
+            [
+                "position",
+                "tree_index",
+                "width",
+                "height",
+                "symbol_size",
+                "node_labels",
+                "additional_options",
+            ],
+        )
+        for widget in (
+            self.y_axis,
+            self.y_ticks,
+            self.x_axis,
+            self.sites_mutations,
+            self.pack_unselected,
+        ):
+            widget.param.watch(self._show, "value")
+        self.num_trees.param.watch(self._apply_look, "value")
+        self.slider.param.watch(self._on_slider, "value_throttled")
 
-        Returns
-            bool: Whether mutations & sites should be included in the tree.
-            Union[dict, None]: Specified the option for ticks on the y-axis.
+    def _first_tree(self) -> int:
+        """Return the index of the first tree to show.
+
+        Raises:
+            ValueError: If `position` is outside the sequence.
         """
-        if self.sites_mutations.value is True:
-            omit_sites = not self.sites_mutations.value
-        else:
-            omit_sites = True
-        if self.y_ticks.value is True:
-            y_ticks = None
-        else:
-            y_ticks = {}
-        if self.node_labels == "":
-            self.node_labels = "{}"
-        if self.additional_options == "":
-            self.additional_options = "{}"
-        return omit_sites, y_ticks
-
-    @param.depends("position", watch=False)
-    def update_slider(self):
-        """Updates the slider value based on the selected position."""
         if self.position is not None:
-            self.slider.value = self.position
+            return tree_index_at(
+                self.datastore.tsm.ts, self.position, self._breakpoints
+            )
+        return int(self.tree_index)
 
-    @param.depends("slider.value_throttled", watch=False)
-    def update_position(self):
-        """Updates the position based on the slider value."""
-        self.position = self.slider.value
+    def _current_first(self) -> int:
+        """Return the first tree shown, or `tree_index` if there is none.
 
-    def plot_tree(
-        self,
-        tree: tskit.trees.Tree,
-        omit_sites: bool,
-        y_ticks: Union[None, dict],
-        node_labels: dict,
-        additional_options: dict,
-    ) -> Union[pn.Accordion, pn.Column]:
-        """Plots a single tree.
-
-        Arguments:
-            tree (tskit.trees.Tree): The tree to be plotted.
-            omit_sites (bool): If sites & mutaions should be included in the
-            plot.
-            y_ticks (Union[None, dict]): If y_ticks should be included in the
-            plot.
-            node_labels (dict): Any customised node labels.
-            additional_options (dict): Any additional plotting options.
-
-        Returns:
-            Union[pn.Accordion, pn.Column]: A panel element containing the
-            tree.
+        The fallback lets the buttons and the search switch leave a
+        position that does not exist.
         """
         try:
-            plot = tree.draw_svg(
-                size=(self.width, self.height),
-                symbol_size=self.symbol_size,
-                y_axis=self.y_axis.value,
-                x_axis=self.x_axis.value,
-                omit_sites=omit_sites,
-                node_labels=node_labels,
-                y_ticks=y_ticks,
-                pack_untracked_polytomies=self.pack_unselected.value,
-                style=self.default_css,
-                **additional_options,
-            )
-            self.advanced_warning.visible = False
-        except (ValueError, SyntaxError, TypeError):
-            plot = tree.draw_svg(
-                size=(self.width, self.height),
-                y_axis=True,
-                node_labels={},
-                style=self.default_css,
-            )
-            self.advanced_warning.visible = True
-        pos1 = int(tree.get_interval()[0])
-        pos2 = int(tree.get_interval()[1]) - 1
-        if int(self.num_trees.value) > 1:
-            return pn.Accordion(
-                pn.Column(
-                    pn.pane.HTML(plot),
-                    name=f"Tree index {tree.index} (position {pos1} - {pos2})",
-                ),
-                active=[0],
-            )
-        else:
-            return pn.Column(
-                pn.pane.HTML(
-                    f"<h2>Tree index {tree.index}"
-                    f" (position {pos1} - {pos2})</h2>",
-                    sizing_mode="stretch_width",
-                ),
-                pn.pane.HTML(plot),
-            )
+            return self._first_tree()
+        except ValueError:
+            return int(self.tree_index)
 
-    def get_all_trees(self, trees: list) -> Union[None, pn.Column]:
-        """Returns all trees in columns and rows.
+    def _use_tree_index(self) -> None:
+        """Search by tree index from the tree that is shown now."""
+        if self.position is not None:
+            self.param.update(position=None, tree_index=self._current_first())
 
-        Arguments:
-            trees: A list of all trees to be displayed.
+    def _go_to(self, index: int) -> None:
+        """Show the trees from `index` on, as near as they all fit."""
+        last_first = self.datastore.tsm.ts.num_trees - int(
+            self.num_trees.value
+        )
+        index = max(0, min(last_first, index))
+        self.param.update(position=None, tree_index=index)
+
+    def next_tree(self):
+        """Shows the next tree."""
+        self._go_to(self._current_first() + 1)
+
+    def prev_tree(self):
+        """Shows the previous tree."""
+        self._go_to(self._current_first() - 1)
+
+    def _on_slider(self, event) -> None:
+        """Show the tree at the slider position, after it is released."""
+        ts = self.datastore.tsm.ts
+        self._go_to(tree_index_at(ts, event.new, self._breakpoints))
+        # The tree shown can differ from the one asked for (when the
+        # trees must all fit) without any control changing.
+        self._follow_slider(self._first_tree())
+
+    def _follow_slider(self, first: int) -> None:
+        """Move the slider to the first tree shown, if it is elsewhere."""
+        ts = self.datastore.tsm.ts
+        slider_tree = tree_index_at(ts, self.slider.value, self._breakpoints)
+        if slider_tree != first:
+            self.slider.value = int(self._breakpoints[first])
+
+    def _apply_look(self, event) -> None:
+        """Choose the appearance that fits one tree or several."""
+        look = MANY_TREES_LOOK if int(event.new) > 1 else SINGLE_TREE_LOOK
+        self._presetting = True
+        try:
+            self.param.update(
+                width=look["width"],
+                height=look["height"],
+                symbol_size=look["symbol_size"],
+            )
+            self.y_axis.value = look["y_axis"]
+            self.x_axis.value = look["x_axis"]
+            self.y_ticks.value = look["y_ticks"]
+            self.sites_mutations.value = look["sites_mutations"]
+            self.pack_unselected.value = look["pack_unselected"]
+        finally:
+            self._presetting = False
+        self._show()
+
+    def _parse_options(self) -> tuple[dict, dict]:
+        """Read the node labels and the extra options typed by the user.
 
         Returns:
-            Union[None, pn.Column]: A column of rows with trees,
-            if there are any trees to display.
+            tuple[dict, dict]: The node labels and the extra options; both
+            empty, with the warning shown, if either cannot be read.
         """
-        if not trees:
-            return None
-        rows = [pn.Row(*trees[i : i + 2]) for i in range(0, len(trees), 2)]
-        return pn.Column(*rows)
+        try:
+            node_labels = eval_options(self.node_labels or "{}")
+            extra_options = eval_options(self.additional_options or "{}")
+            if not isinstance(node_labels, dict) or not isinstance(
+                extra_options, dict
+            ):
+                raise ValueError("options must be dictionaries")
+        except (ValueError, SyntaxError, TypeError):
+            self.advanced_warning.visible = True
+            return {}, {}
+        self.advanced_warning.visible = False
+        return node_labels, extra_options
 
-    @param.depends("num_trees.value", watch=False)
-    def multiple_trees(self):
-        """Sets the default setting depending on if one or several trees are
-        displayed."""
-        if int(self.num_trees.value) > 1:
-            self.width = 470
-            self.height = 470
-            self.y_axis.value = False
-            self.x_axis.value = False
-            self.y_ticks.value = False
-            self.sites_mutations.value = False
-            self.pack_unselected.value = True
-            self.symbol_size = 6
-        else:
-            self.width = 750
-            self.height = 520
-            self.y_axis.value = True
-            self.x_axis.value = False
-            self.y_ticks.value = True
-            self.sites_mutations.value = True
-            self.pack_unselected.value = False
-            self.symbol_size = 8
+    def _show(self, *events) -> None:
+        """Show the trees that the controls ask for.
+
+        A position or tree index that does not exist shows a warning in
+        place of the trees.
+        """
+        if self._presetting or not self._shown:
+            return
+        ts = self.datastore.tsm.ts
+        count = int(self.num_trees.value)
+        try:
+            first = self._first_tree()
+            tree_indices(ts, first, count)
+        except ValueError:
+            self.position_index_warning.visible = True
+            self._notice.visible = True
+            self._trees.visible = False
+            return
+        self.position_index_warning.visible = False
+        self._notice.visible = False
+        self._trees.visible = True
+        tracked = selected_nodes(self.datastore)
+        self.pack_unselected.disabled = not tracked
+        node_labels, extra_options = self._parse_options()
+        settings = {
+            "ts": ts,
+            "first": first,
+            "count": count,
+            "colors": node_colors(self.datastore),
+            "tracked": tracked,
+            "node_labels": node_labels,
+            "extra_options": extra_options,
+            "width": self.width,
+            "height": self.height,
+            "symbol_size": self.symbol_size,
+            "y_axis": self.y_axis.value,
+            "y_ticks": self.y_ticks.value,
+            "x_axis": self.x_axis.value,
+            "sites_mutations": self.sites_mutations.value,
+            "pack_unselected": self.pack_unselected.value,
+        }
+        try:
+            self.view.param.update(**settings)
+        except OPTION_ERRORS:
+            # tskit rejected the user's options: draw without them.
+            self.advanced_warning.visible = True
+            settings.update(node_labels={}, extra_options={})
+            self.view.param.update(**settings)
+        self._follow_slider(first)
 
     def advanced_options(self):
         """Defined the content of the advanced options card in the sidebar."""
@@ -438,75 +502,20 @@ class Tree(View):
         )
         return sidebar_content
 
-    @param.depends(
-        "width",
-        "height",
-        "position",
-        "symbol_size",
-        "tree_index",
-        "num_trees.value",
-        "y_axis.value",
-        "y_ticks.value",
-        "x_axis.value",
-        "sites_mutations.value",
-        "pack_unselected.value",
-        "node_labels",
-        "additional_options",
-        "slider.value_throttled",
-    )
     def __panel__(self) -> pn.Column:
         """Returns the main content of the Trees page.
 
         Returns:
-            pn.Column: The layout for the main content area.
-
-        Raises:
-            ValueError: If inputs are not in the correct format
+            pn.Column: The trees, or a notice if the position or tree
+            index does not exist, with the slider and the navigation
+            buttons. The trees are drawn, or drawn again, each time the
+            page is shown, so they follow what changed meanwhile.
         """
-        try:
-            self.check_inputs()
-        except ValueError:
-            self.position_index_warning.visible = True
-            raise ValueError("Inputs for position or tree index are not valid")
-
-        sample_sets = self.datastore.individuals_table.sample_sets()
-        selected_samples = [
-            int(i) for sublist in list(sample_sets.values()) for i in sublist
-        ]
-        if len(selected_samples) < 1:
-            self.pack_unselected.value = False
-            self.pack_unselected.disabled = True
-        else:
-            self.pack_unselected.disabled = False
-        omit_sites, y_ticks = self.handle_advanced()
-        try:
-            node_labels = eval_options(self.node_labels)
-            additional_options = eval_options(self.additional_options)
-        except (ValueError, SyntaxError, TypeError):
-            node_labels = None
-            additional_options = None
-            self.advanced_warning.visible = True
-        trees = []
-        for i in range(self.num_trees.value):
-            if self.position is not None:
-                tree = self.datastore.tsm.ts.at(self.position)
-                self.tree_index = tree.index
-                tree = self.datastore.tsm.ts.at_index(
-                    (tree.index + i), tracked_samples=selected_samples
-                )
-            else:
-                tree = self.datastore.tsm.ts.at_index(
-                    int(self.tree_index) + i, tracked_samples=selected_samples
-                )
-                self.slider.value = int(tree.get_interval()[0])
-            trees.append(
-                self.plot_tree(
-                    tree, omit_sites, y_ticks, node_labels, additional_options
-                )
-            )
-        all_trees = self.get_all_trees(trees)
+        self._shown = True
+        self._show()
         return pn.Column(
-            all_trees,
+            self._trees,
+            self._notice,
             pn.pane.Markdown(
                 """**Tree plot** - Lorem Ipsum...
             Selected samples are marked with a black outline."""
@@ -525,7 +534,7 @@ class Tree(View):
             pn.Column: The sidebar content.
         """
         if self.search_by.value == "Tree Index":
-            self.position = None
+            self._use_tree_index()
             fields = [self.param.tree_index]
         else:
             fields = [self.param.position]
