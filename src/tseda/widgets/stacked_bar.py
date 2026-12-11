@@ -123,6 +123,11 @@ class StackedBar(Viewer):
     def _redraw(self) -> None:
         """Show a new figure, and keep its selection in step."""
         fig, source, labels = self._build()
+        if self._source is not None:
+            # The old selection counts positions in the old bar order.
+            self._source.selected.remove_on_change(
+                "indices", self._on_selection
+            )
         self._labels = labels
         self._source = source
         source.selected.on_change("indices", self._on_selection)

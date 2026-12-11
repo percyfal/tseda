@@ -288,3 +288,12 @@ def test_no_data_accepts_a_highlight():
     widget = StackedBar(highlighted=[1])
     assert widget.highlighted == [1]
     assert isinstance(widget.__panel__(), pn.pane.Bokeh)
+
+
+def test_a_replaced_source_no_longer_sets_highlighted(df):
+    widget = StackedBar(data=df)
+    old = source_of(widget)
+    widget.sort_by = "x"  # replaces the figure and its source
+    assert source_of(widget) is not old
+    old.selected.indices = [0]
+    assert widget.highlighted == []
