@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 
 from tseda.compute import lonlat_to_mercator
+from tseda.selection import Highlight
 from tseda.vpages.map import GeoMap, tiles_options
 from tseda.widgets import SampleMap
 
@@ -60,3 +61,32 @@ def test_map_details_are_aligned_with_the_points(ds, geomap):
 def test_map_uses_the_chosen_tiles(ds, geomap):
     geomap.tiles_selector = "WorldImagery"
     assert geomap.__panel__().tiles == tiles_options["WorldImagery"]
+
+
+def test_a_map_without_a_highlight_is_not_linked(geomap):
+    assert geomap.__panel__().highlighted == []
+
+
+def test_the_map_follows_the_highlight_and_sets_it(ds):
+    highlight = Highlight()
+    geomap = GeoMap(datastore=ds, highlight=highlight)
+    widget = geomap.__panel__()
+    first, second = widget.data.index[:2]
+    highlight.set([second])
+    assert widget.highlighted == [second]
+    widget.highlighted = [first, second]
+    assert highlight.individuals == sorted([first, second])
+
+
+def test_a_rebuilt_map_keeps_the_highlight_and_replaces_the_old_link(ds):
+    highlight = Highlight()
+    geomap = GeoMap(datastore=ds, highlight=highlight)
+    old = geomap.__panel__()
+    highlight.set([int(old.data.index[0])])
+    geomap.tiles_selector = "WorldImagery"
+    new = geomap.__panel__()
+    assert new is not old
+    assert new.highlighted == highlight.individuals
+    highlight.set([int(old.data.index[1])])
+    assert new.highlighted == highlight.individuals
+    assert old.highlighted != highlight.individuals  # no longer linked

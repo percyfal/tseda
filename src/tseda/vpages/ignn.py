@@ -10,9 +10,9 @@ colors can be modified in the sample set editor. Hovering over the bars
 in the plot shows the GNN proportions of each sample set for a given
 sample.
 
-TODO:
-
-- linked brushing between the map and the GNN plot
+The map and the bar plot are linked: brushing individuals on the map
+highlights their samples in the bar plot, and brushing bars highlights
+the individuals they belong to on the map.
 """
 
 from typing import Union
@@ -23,12 +23,26 @@ import param
 
 from tseda import config
 from tseda.compute import gnn_haplotypes, gnn_samples, windows_from_size
+from tseda.selection import Highlight, link_highlight
 from tseda.widgets import StackedArea, StackedBar
 
 from .core import View
 from .map import GeoMap
 
 pn.extension(sizing_mode="stretch_both")
+
+
+def individual_nodes(datastore) -> dict:
+    """Return the nodes of each individual.
+
+    Args:
+        datastore: The application data store.
+
+    Returns:
+        dict: Individual id mapped to the list of its node ids.
+    """
+    inds = datastore.individuals_table.data.rx.value
+    return {int(key): list(nodes) for key, nodes in inds.nodes.items()}
 
 
 def populated_sample_sets(datastore) -> dict:
@@ -254,6 +268,9 @@ class VBar(View):
         on.
         sort_order (pn.Selector): the selected sorting order
         (Ascending/Descending)
+        highlight (Highlight): Optional model shared with other plots.
+        The bars of the highlighted individuals are selected, and
+        brushing bars sets it. Without it the plot is not linked.
         warning_pane (pn.Alert): a warning panel that is displayed if no
         samples are selected.
 
@@ -279,11 +296,38 @@ class VBar(View):
         default="Ascending",
     )
 
+    highlight = param.ClassSelector(
+        class_=Highlight,
+        default=None,
+        doc="Highlighted individuals, shared with other plots.",
+    )
+
     warning_pane = pn.pane.Alert(
         """Please select at least 1 sample to visualize this graph.
         Sample selection is done on the Individuals page.""",
         alert_type="warning",
     )
+
+    def __init__(self, **params):
+        super().__init__(**params)
+        self._unlink = None
+
+    def _unlink_plot(self) -> None:
+        """Stop the plot that was shown last from reacting to `highlight`."""
+        if self._unlink is not None:
+            self._unlink()
+            self._unlink = None
+
+    def _link(self, widget: StackedBar) -> None:
+        """Link the new plot to `highlight`, and unlink the old one."""
+        self._unlink_plot()
+        if self.highlight is not None:
+            self._unlink = link_highlight(
+                self.highlight,
+                widget,
+                Highlight.nodes,
+                Highlight.set_nodes,
+            )
 
     def populated_sample_sets(self) -> dict:
         """Returns the selected sample sets that have samples.
@@ -360,15 +404,18 @@ class VBar(View):
         """
         sample_sets = self.populated_sample_sets()
         if len(sample_sets) < 1:
+            self._unlink_plot()  # no plot is shown any more
             return self.warning_pane
         df = self.gnn(sample_sets)
-        return StackedBar(
+        widget = StackedBar(
             data=df,
             details=self.details(df),
             colors=sample_set_colors(self.datastore, sample_sets),
             sort_by=self.sorting or None,
             sort_order=self.sort_order,
         )
+        self._link(widget)
+        return widget
 
     def sidebar(self):
         """Returns the content of the sidbar options for the VBar plot.
@@ -421,8 +468,13 @@ class IGNNPage(View):
 
     def __init__(self, **params):
         super().__init__(**params)
-        self.geomap = GeoMap(datastore=self.datastore)
-        self.vbar = VBar(datastore=self.datastore)
+        self.highlight = Highlight(
+            individual_nodes=individual_nodes(self.datastore)
+        )
+        self.geomap = GeoMap(
+            datastore=self.datastore, highlight=self.highlight
+        )
+        self.vbar = VBar(datastore=self.datastore, highlight=self.highlight)
         self.gnnhaplotype = GNNHaplotype(datastore=self.datastore)
         self.sample_sets = self.datastore.sample_sets_table
 

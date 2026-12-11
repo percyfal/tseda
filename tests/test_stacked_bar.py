@@ -130,10 +130,10 @@ def test_groups_are_ranked_by_their_displayed_text():
 
 def test_initial_figure_is_built_once(df, monkeypatch):
     draws = []
-    original = StackedBar.figure
+    original = StackedBar._build
     monkeypatch.setattr(
         StackedBar,
-        "figure",
+        "_build",
         lambda self: draws.append(1) or original(self),
     )
     StackedBar(data=df, sort_by="x")
@@ -202,3 +202,98 @@ def test_duplicate_column_labels_raise(df):
 
 def test_widget_renders_as_a_panel_pane(df):
     assert isinstance(StackedBar(data=df).__panel__(), pn.pane.Bokeh)
+
+
+def source_of(widget):
+    return widget.__panel__().object.renderers[0].data_source
+
+
+def test_highlighted_labels_select_their_bars(df):
+    widget = StackedBar(data=df, highlighted=["a1", "b2"])
+    assert source_of(widget).selected.indices == [1, 2]
+    widget.highlighted = ["a3"]
+    assert source_of(widget).selected.indices == [4]
+    widget.highlighted = []
+    assert source_of(widget).selected.indices == []
+
+
+def test_labels_without_a_bar_are_kept_but_not_drawn(df):
+    widget = StackedBar(data=df, highlighted=["a2", 99])
+    assert source_of(widget).selected.indices == [3]
+    assert widget.highlighted == ["a2", 99]
+
+
+def test_selecting_bars_sets_highlighted(df):
+    widget = StackedBar(data=df)
+    source_of(widget).selected.indices = [4, 0]
+    assert widget.highlighted == ["a3", "b1"]
+
+
+def test_highlight_follows_the_bars_when_they_are_sorted(df):
+    widget = StackedBar(data=df, highlighted=["a1"])
+    assert source_of(widget).selected.indices == [2]
+    widget.sort_by = "x"  # within group A: a2, a3, a1
+    assert source_of(widget).selected.indices == [4]
+    source_of(widget).selected.indices = [2]
+    assert widget.highlighted == ["a2"]
+
+
+def test_new_data_keeps_the_highlight_and_the_callback(df):
+    widget = StackedBar(data=df, highlighted=["a2"])
+    widget.data = df.iloc[1:]
+    source = source_of(widget)
+    assert source.selected.indices == [2]
+    source.selected.indices = [0]
+    assert widget.highlighted == ["b2"]
+
+
+def test_a_figure_built_on_request_does_not_detach_the_displayed_one(df):
+    widget = StackedBar(data=df)
+    shown = source_of(widget)
+    widget.figure()
+    widget.highlighted = ["b1"]
+    assert source_of(widget) is shown
+    assert shown.selected.indices == [0]
+    shown.selected.indices = [1]
+    assert widget.highlighted == ["b2"]
+
+
+def test_a_figure_built_on_request_shows_the_current_highlight(df):
+    widget = StackedBar(data=df, highlighted=["a1"])
+    assert widget.figure().renderers[0].data_source.selected.indices == [2]
+
+
+def test_the_echo_of_highlighted_does_not_change_it(df):
+    # Selecting the bars of `highlighted` must not drop the labels that
+    # have no bar.
+    widget = StackedBar(data=df, highlighted=["a1", 99])
+    events = []
+    widget.param.watch(events.append, "highlighted")
+    widget.highlighted = ["a2", 99]
+    assert widget.highlighted == ["a2", 99]
+    assert len(events) == 1
+
+
+def test_a_label_in_two_groups_is_selected_in_both():
+    index = pd.MultiIndex.from_tuples([("A", 1), ("A", 2), ("B", 1)])
+    data = pd.DataFrame({"x": [0.1, 0.2, 0.3]}, index=index)
+    widget = StackedBar(data=data, highlighted=[1])
+    assert source_of(widget).selected.indices == [0, 2]
+    source_of(widget).selected.indices = [2]
+    assert widget.highlighted == [1]
+    assert source_of(widget).selected.indices == [0, 2]
+
+
+def test_no_data_accepts_a_highlight():
+    widget = StackedBar(highlighted=[1])
+    assert widget.highlighted == [1]
+    assert isinstance(widget.__panel__(), pn.pane.Bokeh)
+
+
+def test_a_replaced_source_no_longer_sets_highlighted(df):
+    widget = StackedBar(data=df)
+    old = source_of(widget)
+    widget.sort_by = "x"  # replaces the figure and its source
+    assert source_of(widget) is not old
+    old.selected.indices = [0]
+    assert widget.highlighted == []

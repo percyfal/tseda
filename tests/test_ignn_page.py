@@ -6,7 +6,13 @@ import numpy as np
 import panel as pn
 
 from tseda.compute import gnn_haplotypes, windows_from_size
-from tseda.vpages.ignn import GNNHaplotype, VBar, populated_sample_sets
+from tseda.vpages.ignn import (
+    GNNHaplotype,
+    IGNNPage,
+    VBar,
+    individual_nodes,
+    populated_sample_sets,
+)
 from tseda.widgets import StackedBar
 
 
@@ -203,3 +209,67 @@ def test_haplotype_page_warns_if_no_sample_set_has_nodes(ds, monkeypatch):
 def test_haplotype_page_asks_for_an_individual_id(ds):
     column = GNNHaplotype(datastore=ds).__panel__()
     assert not any(isinstance(w, pn.pane.Bokeh) for w in column)
+
+
+def linked_page(ds, monkeypatch):
+    use_sample_sets(ds, monkeypatch, populated(ds, 2))
+    page = IGNNPage(datastore=ds)
+    return page, page.geomap.__panel__(), page.vbar.__panel__()
+
+
+def test_the_page_links_the_map_and_the_bars_by_individual(ds, monkeypatch):
+    page, geomap, bars = linked_page(ds, monkeypatch)
+    individual = int(geomap.data.index[0])
+    nodes = list(ds.tsm.ts.individual(individual).nodes)
+    geomap.highlighted = [individual]
+    assert sorted(bars.highlighted) == sorted(nodes)
+    assert page.highlight.individuals == [individual]
+
+
+def test_brushing_one_node_highlights_its_individual_on_the_map(
+    ds, monkeypatch
+):
+    _page, geomap, bars = linked_page(ds, monkeypatch)
+    individual = int(geomap.data.index[0])
+    node = ds.tsm.ts.individual(individual).nodes[0]
+    bars.highlighted = [int(node)]
+    assert geomap.highlighted == [individual]
+    assert sorted(bars.highlighted) == sorted(
+        ds.tsm.ts.individual(individual).nodes
+    )
+
+
+def test_a_rebuilt_bar_plot_keeps_the_highlight(ds, monkeypatch):
+    page, geomap, old = linked_page(ds, monkeypatch)
+    individual = int(geomap.data.index[0])
+    geomap.highlighted = [individual]
+    page.vbar.sorting = next(iter(ds.sample_sets_table.names.values()))
+    new = page.vbar.__panel__()
+    assert new is not old
+    assert new.highlighted == page.highlight.nodes()
+    geomap.highlighted = []
+    assert new.highlighted == []
+    assert old.highlighted != []  # the old plot is no longer linked
+
+
+def test_the_highlight_knows_the_nodes_of_every_individual(ds):
+    nodes = individual_nodes(ds)
+    ts = ds.tsm.ts
+    for individual in (0, 5):
+        assert nodes[individual] == list(ts.individual(individual).nodes)
+
+
+def test_the_bar_plot_is_unlinked_when_the_warning_replaces_it(
+    ds, monkeypatch
+):
+    page, geomap, bars = linked_page(ds, monkeypatch)
+    use_sample_sets(ds, monkeypatch, {})
+    assert page.vbar.__panel__() is page.vbar.warning_pane
+    individual = int(geomap.data.index[0])
+    geomap.highlighted = [individual]
+    assert bars.highlighted == []  # the old plot no longer follows
+    # A linked plot would clear the model. Both assignments change the
+    # value: setting the value it already has notifies nobody.
+    bars.highlighted = [int(ds.tsm.ts.individual(individual).nodes[0])]
+    bars.highlighted = []
+    assert page.highlight.individuals == [individual]
