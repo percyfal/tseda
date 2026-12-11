@@ -1,24 +1,22 @@
 """Module for creating a map of the world with sample locations.
 
-Generate a hvplot map of the world with sample locations based on a
-GeoPandas representation of the individuals data. The map is
-interactive and can be drawn using different XYZ tiles.
+Draw the individuals on map tiles, using the `SampleMap` widget. The
+map is interactive and can be drawn using different XYZ tiles.
 
 TODO:
 
 - Add linked brushing between the map and other panel objects /
   widgets
-- Fix issue where map is rendered small and repeated tiles
 """
 
-import geopandas
-import hvplot.pandas  # noqa
 import pandas as pd
 import panel as pn
 import param
 import xyzservices.providers as xyz
 
 from tseda import config
+from tseda.compute import lonlat_to_mercator
+from tseda.widgets import SampleMap
 
 from .core import View
 
@@ -34,19 +32,17 @@ tiles_options = {
 
 
 class GeoMap(View):
-    """Make the Geomap plot. This class creates a hvplot that displays the map
-    where the different samples were collected.
+    """Make the Geomap plot. This class creates a map that displays where
+    the different samples were collected.
 
     Attributes:
         tiles_selector (pn.Selector): the selected tiles for the map
         visualisation.
-        tiles (str): the selected tile for the map.
-        individuals_table (IndividualsTable): An instance of the
-        IndividualsTable class, containing the information from the individuals
-        table.
 
     Methods:
-        __panel__() -> gdf.hvplot: Returns the Geomap as an Hvplot.
+        points() -> pd.DataFrame: the located, selected individuals.
+        details(points) -> pd.DataFrame: the hover details of the points.
+        __panel__() -> SampleMap: Returns the map.
         sidebar() -> pn.Card: Defines the layout of the sidebar options for
         the Geomap.
     """
@@ -56,65 +52,55 @@ class GeoMap(View):
         objects=list(tiles_options.keys()),
         doc="Select XYZ tiles for map",
     )
-    tiles = tiles_options[tiles_selector.default]
 
     def __init__(self, **params):
         super().__init__(**params)
         self.individuals_table = self.datastore.individuals_table
 
-    @pn.depends("individuals_table.refresh_button.value")
-    def __panel__(self):
-        """Returns the main content for the Geomap plot which is retrieved from
-        the `datastore.tsm.ts` attribute.
+    def _selected_individuals(self) -> pd.DataFrame:
+        inds = self.datastore.individuals_table.data.rx.value
+        return inds.loc[inds.selected]
+
+    def points(self) -> pd.DataFrame:
+        """Collects the selected individuals for the map.
 
         Returns:
-            gdf.hvplot: the geomap plot as a Hvplot.
+            pd.DataFrame: One row per selected individual, indexed by
+            individual id, with the Web Mercator coordinates `x` and `y`
+            (NaN for an individual without a location) and the `color` of
+            its sample set.
         """
-        self.tiles = tiles_options[self.tiles_selector]
-        df = self.datastore.individuals_table.data.rx.value
-        df = df.loc[df.selected]
-        color = self.datastore.color
-        gdf = geopandas.GeoDataFrame(
-            df.drop(["longitude", "latitude"], axis=1),
-            geometry=geopandas.points_from_xy(df.longitude, df.latitude),
-        )
-        gdf["color"] = color.loc[~gdf.geometry.is_empty.values]
-        gdf = gdf[gdf.geometry.is_valid]
+        inds = self._selected_individuals()
+        x, y = lonlat_to_mercator(inds.longitude, inds.latitude)
+        color = self.datastore.color.loc[inds.index]
+        return pd.DataFrame({"x": x, "y": y, "color": color}, index=inds.index)
 
-        kw = {
-            "geo": True,
-            "tiles": self.tiles,
-            "tiles_opts": {"alpha": 0.5},
-            "responsive": True,
-            "min_height": 600,
-            "max_height": 600,
-            "min_width": 600,
-            "max_width": 600,
-            "xlim": (-180, 180),
-            "ylim": (-60, 70),
-            "tools": ["wheel_zoom", "box_select", "tap", "pan", "reset"],
-        }
+    def details(self, points: pd.DataFrame) -> pd.DataFrame:
+        """Collects the hover details of the individuals on the map.
 
-        if gdf.empty:
-            gdf = geopandas.GeoDataFrame(
-                pd.DataFrame(index=[0]),
-                geometry=geopandas.points_from_xy([0.0], [0.0]),
-            )
-            return gdf.hvplot(
-                **kw,
-                hover_cols=None,
-                size=100,
-                color=None,
-                fill_alpha=0.0,
-                line_color=None,
-            )
-        return gdf.hvplot(
-            **kw,
-            hover_cols=["name", "population", "sample_set_id"],
-            size=100,
-            color="color",
-            fill_alpha=0.5,
-            line_color="black",
+        Args:
+            points (pd.DataFrame): The table returned by `points`.
+
+        Returns:
+            pd.DataFrame: The name, population and sample set id of each
+            row of `points`.
+        """
+        inds = self.datastore.individuals_table.data.rx.value
+        return inds.loc[points.index, ["name", "population", "sample_set_id"]]
+
+    @pn.depends("individuals_table.refresh_button.value", "tiles_selector")
+    def __panel__(self) -> SampleMap:
+        """Returns the main content for the Geomap plot which is retrieved
+        from the individuals table.
+
+        Returns:
+            SampleMap: the map, with one point per selected individual.
+        """
+        points = self.points()
+        return SampleMap(
+            data=points,
+            details=self.details(points),
+            tiles=tiles_options[self.tiles_selector],
         )
 
     def sidebar(self):
