@@ -81,3 +81,28 @@ def small_ts():
         site = tables.sites.add_row(position=position, ancestral_state="0")
         tables.mutations.add_row(site=site, node=node, derived_state="1")
     return tables.tree_sequence()
+
+
+@fixture
+def three_tree_ts():
+    """Four samples, length 150, and three trees of 50 each.
+
+    The samples pair up differently in each tree: (01|23), (02|13) and
+    (03|12). Node 4 and 5 are the pair parents and node 6 is the root.
+    """
+    tables = tskit.TableCollection(sequence_length=150)
+    for _ in range(4):
+        tables.nodes.add_row(flags=tskit.NODE_IS_SAMPLE, time=0)
+    for _ in range(2):
+        tables.nodes.add_row(time=1)
+    tables.nodes.add_row(time=2)
+    pairings = [((0, 1), (2, 3)), ((0, 2), (1, 3)), ((0, 3), (1, 2))]
+    for i, (first, second) in enumerate(pairings):
+        left, right = 50 * i, 50 * (i + 1)
+        for parent, children in ((4, first), (5, second)):
+            for child in children:
+                tables.edges.add_row(left, right, parent, child)
+    for child in (4, 5):
+        tables.edges.add_row(0, 150, 6, child)
+    tables.sort()
+    return tables.tree_sequence()
