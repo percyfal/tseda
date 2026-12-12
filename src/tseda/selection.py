@@ -11,6 +11,7 @@ table, which says which individuals are included in the analyses.
 
 from collections.abc import Callable, Iterable
 
+import pandas as pd
 import param
 
 
@@ -87,6 +88,24 @@ class Highlight(param.Parameterized):
             for node in owned
         }
         self.set({owner[int(n)] for n in nodes if int(n) in owner})
+
+
+def individual_nodes(individuals: pd.DataFrame) -> dict[int, list[int]]:
+    """Return the nodes of each individual, for `Highlight`.
+
+    Args:
+        individuals: One row per individual, indexed by individual id,
+            with a column `nodes` holding the node ids of the individual.
+
+    Returns:
+        Individual id mapped to the list of its node ids.
+
+    Examples:
+        >>> table = pd.DataFrame({"nodes": [[0, 1], [2, 3]]}, index=[5, 6])
+        >>> individual_nodes(table)
+        {5: [0, 1], 6: [2, 3]}
+    """
+    return {int(key): list(nodes) for key, nodes in individuals.nodes.items()}
 
 
 def link_highlight(

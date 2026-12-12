@@ -1,9 +1,10 @@
 """Tests for the highlight model."""
 
 import numpy as np
+import pandas as pd
 import param
 
-from tseda.selection import Highlight, link_highlight
+from tseda.selection import Highlight, individual_nodes, link_highlight
 
 
 def make_highlight():
@@ -139,3 +140,20 @@ def test_what_the_widget_shows_is_not_reported_back_to_the_model():
     highlight.set([0, 4])
     assert plot.highlighted == [0, 1]
     assert highlight.individuals == [0, 4]
+
+
+def test_individual_nodes_reads_the_nodes_column():
+    table = pd.DataFrame(
+        {"nodes": [[0, 1], [2, 3], []]}, index=np.array([5, 6, 9])
+    )
+    nodes = individual_nodes(table)
+    assert nodes == {5: [0, 1], 6: [2, 3], 9: []}
+    assert all(type(key) is int for key in nodes)
+
+
+def test_individual_nodes_of_a_real_table(ds):
+    nodes = individual_nodes(ds.individuals_table.data.rx.value)
+    for individual in (0, 5):
+        assert nodes[individual] == list(
+            ds.tsm.ts.individual(individual).nodes
+        )

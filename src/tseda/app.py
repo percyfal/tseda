@@ -16,6 +16,7 @@ from panel.viewable import Viewer
 from tseda import config, vpages
 from tseda.datastore import DataStore
 from tseda.logging import app_logger as logger
+from tseda.selection import Highlight, individual_nodes
 
 RAW_CSS = """
         .sidenav#sidebar {
@@ -74,8 +75,15 @@ class DataStoreApp(Viewer):
         super().__init__(**params)
         t = time.time()
         logger.info("Initialising pages")
+        inds = self.datastore.individuals_table.data.rx.value
+        # One highlight for the whole app: pages that link their plots
+        # (iGNN, Trees) show the same individuals.
+        self.highlight = Highlight(individual_nodes=individual_nodes(inds))
         self.pages = {
-            page.title: page(datastore=self.datastore) for page in vpages.PAGES
+            page.title: page(
+                datastore=self.datastore, highlight=self.highlight
+            )
+            for page in vpages.PAGES
         }
         self.spinner = pn.indicators.LoadingSpinner(
             value=True, width=50, height=50

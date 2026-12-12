@@ -23,26 +23,13 @@ import param
 
 from tseda import config
 from tseda.compute import gnn_haplotypes, gnn_samples, windows_from_size
-from tseda.selection import Highlight, link_highlight
+from tseda.selection import Highlight, individual_nodes, link_highlight
 from tseda.widgets import StackedArea, StackedBar
 
 from .core import View
 from .map import GeoMap
 
 pn.extension(sizing_mode="stretch_both")
-
-
-def individual_nodes(datastore) -> dict:
-    """Return the nodes of each individual.
-
-    Args:
-        datastore: The application data store.
-
-    Returns:
-        dict: Individual id mapped to the list of its node ids.
-    """
-    inds = datastore.individuals_table.data.rx.value
-    return {int(key): list(nodes) for key, nodes in inds.nodes.items()}
 
 
 def populated_sample_sets(datastore) -> dict:
@@ -296,12 +283,6 @@ class VBar(View):
         default="Ascending",
     )
 
-    highlight = param.ClassSelector(
-        class_=Highlight,
-        default=None,
-        doc="Highlighted individuals, shared with other plots.",
-    )
-
     warning_pane = pn.pane.Alert(
         """Please select at least 1 sample to visualize this graph.
         Sample selection is done on the Individuals page.""",
@@ -468,9 +449,9 @@ class IGNNPage(View):
 
     def __init__(self, **params):
         super().__init__(**params)
-        self.highlight = Highlight(
-            individual_nodes=individual_nodes(self.datastore)
-        )
+        if self.highlight is None:  # the app gives every page one
+            inds = self.datastore.individuals_table.data.rx.value
+            self.highlight = Highlight(individual_nodes=individual_nodes(inds))
         self.geomap = GeoMap(
             datastore=self.datastore, highlight=self.highlight
         )
