@@ -108,3 +108,9 @@ def test_sample_nodes_ignores_nodes_that_do_not_exist(three_tree_ts):
 
 def test_sample_nodes_accepts_numpy_ids(three_tree_ts):
     assert sample_nodes(three_tree_ts, np.array([1, 5])) == [1]
+
+
+def test_sample_nodes_ignores_ids_too_large_for_a_machine_integer(
+    three_tree_ts,
+):
+    assert sample_nodes(three_tree_ts, [2**70, -(2**70), 1]) == [1]

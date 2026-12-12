@@ -102,10 +102,13 @@ def sample_nodes(ts: tskit.TreeSequence, nodes: Iterable[int]) -> list[int]:
         >>> sample_nodes(ts, [6, 2, 0, 2, 99])
         [0, 2]
     """
-    candidates = np.unique(np.asarray(list(nodes), dtype=np.int64))
-    candidates = candidates[(candidates >= 0) & (candidates < ts.num_nodes)]
-    is_sample = (ts.nodes_flags[candidates] & tskit.NODE_IS_SAMPLE) != 0
-    return [int(node) for node in candidates[is_sample]]
+    flags = ts.nodes_flags
+    found = set()
+    for node in nodes:
+        node = int(node)  # plain ints: no overflow for huge values
+        if 0 <= node < ts.num_nodes and flags[node] & tskit.NODE_IS_SAMPLE:
+            found.add(node)
+    return sorted(found)
 
 
 def node_css(
