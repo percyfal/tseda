@@ -12,7 +12,7 @@ import tskit
 TRACKED_STYLE = "stroke: black; stroke-width: 2px;"
 """Outline of the tracked (selected) sample nodes."""
 
-HIGHLIGHT_STYLE = "stroke: #d62728; stroke-width: 4px;"
+HIGHLIGHT_STYLE = "stroke: #ff00ff; stroke-width: 3px;"
 """Outline of the highlighted nodes; replaces the tracked outline."""
 
 
@@ -95,7 +95,7 @@ def node_css(
         colors: Fill colour of nodes, keyed by node id. Nodes without an
             entry keep the default fill.
         tracked: Nodes to outline in black (the selected samples).
-        highlighted: Nodes to outline in red and thicker. This replaces
+        highlighted: Nodes to outline in magenta and thicker. This replaces
             the outline of a tracked node.
 
     Returns:

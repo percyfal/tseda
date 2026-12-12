@@ -69,7 +69,7 @@ def test_tracked_nodes_get_a_black_outline():
 def test_highlighted_nodes_replace_the_tracked_outline():
     css = node_css({0: "red"}, tracked=[0], highlighted=[0])
     assert css == (
-        ".node.n0 > .sym {fill: red; stroke: #d62728; stroke-width: 4px;}"
+        ".node.n0 > .sym {fill: red; stroke: #ff00ff; stroke-width: 3px;}"
     )
 
 
@@ -78,7 +78,7 @@ def test_outlines_do_not_need_a_colour():
         ".node.n2 > .sym {stroke: black; stroke-width: 2px;}"
     )
     assert node_css({}, highlighted=[2]) == (
-        ".node.n2 > .sym {stroke: #d62728; stroke-width: 4px;}"
+        ".node.n2 > .sym {stroke: #ff00ff; stroke-width: 3px;}"
     )
 
 

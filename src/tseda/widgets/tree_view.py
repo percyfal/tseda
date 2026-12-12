@@ -54,7 +54,11 @@ class TreeView(Viewer):
         ),
     )
     highlighted = param.List(
-        default=[], doc="Node ids to outline in red, on top of `tracked`."
+        default=[],
+        doc=(
+            "Node ids to outline in magenta, on top of `tracked`. They are "
+            "never hidden in a packed polytomy."
+        ),
     )
     node_labels = param.Dict(
         default={},
@@ -142,6 +146,16 @@ class TreeView(Viewer):
             return pn.Column(heading, drawing)
         return pn.Accordion(pn.Column(drawing, name=title), active=[0])
 
+    def _drawn_samples(self) -> list[int]:
+        """Return the samples that `tskit` must keep out of packed polytomies.
+
+        These are the tracked samples and the highlighted nodes: a
+        highlighted sample is always drawn, also when it is not tracked.
+        """
+        highlighted: list[int] = self.highlighted
+        samples = set(self._tracked_nodes()) | {int(n) for n in highlighted}
+        return sorted(samples)
+
     def _tracked_nodes(self) -> list[int]:
         """Return `tracked` as a list of plain integers."""
         nodes: list[int] = self.tracked
@@ -156,8 +170,7 @@ class TreeView(Viewer):
                 f"tree {index} does not exist: the tree sequence has "
                 f"{self.ts.num_trees} tree(s)"
             )
-        tracked = self._tracked_nodes()
-        return self.ts.at_index(index, tracked_samples=tracked)
+        return self.ts.at_index(index, tracked_samples=self._drawn_samples())
 
     def tree_svg(self, index: int) -> str:
         """Draw one tree.

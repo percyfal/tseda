@@ -3,6 +3,7 @@
 import pytest
 
 from tseda.compute import tree_index_at
+from tseda.selection import Highlight, individual_nodes
 from tseda.vpages import trees
 from tseda.widgets import TreeView
 
@@ -320,3 +321,86 @@ def test_a_table_refresh_does_not_draw_the_hidden_page(ds, tree, monkeypatch):
     button = ds.individuals_table.refresh_button
     button.value = not button.value
     assert redraws == []
+
+
+@pytest.fixture
+def highlight(ds):
+    return Highlight(
+        individual_nodes=individual_nodes(ds.individuals_table.data.rx.value)
+    )
+
+
+@pytest.fixture
+def linked(ds, highlight):
+    """A page that has been shown and shares a highlight."""
+    page = trees.Tree(datastore=ds, highlight=highlight)
+    page.__panel__()
+    return page
+
+
+def test_without_a_highlight_nothing_is_highlighted(tree):
+    assert tree.highlight is None
+    assert tree.view.highlighted == []
+    assert "No samples are highlighted" in tree._highlight_note.object
+    tree.clear_highlighted()  # nothing to clear, and no error
+
+
+def test_the_trees_page_shares_the_highlight_it_is_given(ds, highlight):
+    page = trees.TreesPage(datastore=ds, highlight=highlight)
+    assert page.data.highlight is highlight
+
+
+def test_highlighted_samples_are_outlined_when_the_page_is_shown(
+    ds, highlight, linked
+):
+    nodes = list(ds.tsm.ts.individual(2).nodes)
+    highlight.set([2])
+    linked.__panel__()
+    assert linked.view.highlighted == nodes
+    svg = linked.view.tree_svg(0)
+    for node in nodes:
+        assert f".node.n{node} > .sym {{" in svg
+    assert svg.count("stroke: #ff00ff") == len(nodes)
+    assert "2 highlighted samples have a magenta outline" in (
+        linked._highlight_note.object
+    )
+
+
+def test_other_controls_keep_the_highlight(highlight, linked):
+    highlight.set([2])
+    linked.__panel__()
+    shown = list(linked.view.highlighted)
+    linked.next_tree()
+    linked.num_trees.value = 2
+    assert linked.view.highlighted == shown
+
+
+def test_a_change_of_the_highlight_does_not_draw_the_hidden_page(
+    highlight, linked, monkeypatch
+):
+    redraws = []
+    original = linked.view._redraw
+    monkeypatch.setattr(
+        linked.view, "_redraw", lambda: redraws.append(1) or original()
+    )
+    highlight.set([2, 3])
+    highlight.set([])
+    assert redraws == []
+
+
+def test_clearing_removes_the_highlight_everywhere(highlight, linked):
+    highlight.set([2, 3])
+    linked.__panel__()
+    assert linked.view.highlighted
+    linked.param.clear.default(linked)  # what the button does
+    assert highlight.individuals == []
+    assert linked.view.highlighted == []
+    assert "No samples are highlighted" in linked._highlight_note.object
+    assert "stroke: #ff00ff" not in linked.view.tree_svg(0)
+
+
+def test_the_sidebar_has_a_clear_button(linked):
+    card = linked.update_sidebar()[0]
+    assert any(
+        getattr(item, "name", None) == "Clear highlight" for item in card
+    )
