@@ -14,7 +14,7 @@ import panel as pn
 import param
 
 from tseda import config
-from tseda.compute import tree_index_at, tree_indices
+from tseda.compute import sample_nodes, tree_index_at, tree_indices
 from tseda.widgets import TreeView
 
 from .core import View
@@ -439,8 +439,9 @@ class Tree(View):
     def _show_highlight_note(self, count: int) -> None:
         """Say how many samples are highlighted and where to highlight."""
         if count:
+            noun = "sample has" if count == 1 else "samples have"
             self._highlight_note.object = (
-                f"{count} highlighted samples have a magenta outline. "
+                f"{count} highlighted {noun} a magenta outline. "
                 "Highlight individuals by brushing on the map or the bars of "
                 "the iGNN page."
             )
@@ -459,6 +460,8 @@ class Tree(View):
         if self._presetting or not self._shown:
             return
         ts = self.datastore.tsm.ts
+        highlighted = self._highlighted_nodes()
+        self._show_highlight_note(len(sample_nodes(ts, highlighted)))
         count = int(self.num_trees.value)
         try:
             first = self._first_tree()
@@ -472,8 +475,6 @@ class Tree(View):
         self._notice.visible = False
         self._trees.visible = True
         tracked = selected_nodes(self.datastore)
-        highlighted = self._highlighted_nodes()
-        self._show_highlight_note(len(highlighted))
         self.pack_unselected.disabled = not tracked
         node_labels, extra_options = self._parse_options()
         settings = {

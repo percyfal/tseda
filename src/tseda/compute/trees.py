@@ -84,6 +84,30 @@ def tree_indices(
     return list(range(first, first + count))
 
 
+def sample_nodes(ts: tskit.TreeSequence, nodes: Iterable[int]) -> list[int]:
+    """Return those of the nodes that are samples of the tree sequence.
+
+    `tskit` accepts only samples as tracked samples, while other nodes
+    (for example the ancestors listed for an individual) can still be styled.
+
+    Args:
+        ts: Tree sequence that the nodes belong to.
+        nodes: Node ids, in any order, possibly repeated or not in `ts`.
+
+    Returns:
+        The ids that are sample nodes of `ts`, sorted and without repeats.
+
+    Examples:
+        >>> ts = tskit.Tree.generate_balanced(4).tree_sequence
+        >>> sample_nodes(ts, [6, 2, 0, 2, 99])
+        [0, 2]
+    """
+    candidates = np.unique(np.asarray(list(nodes), dtype=np.int64))
+    candidates = candidates[(candidates >= 0) & (candidates < ts.num_nodes)]
+    is_sample = (ts.nodes_flags[candidates] & tskit.NODE_IS_SAMPLE) != 0
+    return [int(node) for node in candidates[is_sample]]
+
+
 def node_css(
     colors: Mapping[int, str],
     tracked: Iterable[int] = (),

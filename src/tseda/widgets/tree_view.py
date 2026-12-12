@@ -5,7 +5,7 @@ import param
 import tskit
 from panel.viewable import Viewer
 
-from tseda.compute import node_css, tree_indices
+from tseda.compute import node_css, sample_nodes, tree_indices
 
 
 class TreeView(Viewer):
@@ -149,12 +149,14 @@ class TreeView(Viewer):
     def _drawn_samples(self) -> list[int]:
         """Return the samples that `tskit` must keep out of packed polytomies.
 
-        These are the tracked samples and the highlighted nodes: a
-        highlighted sample is always drawn, also when it is not tracked.
+        These are the tracked samples and the highlighted nodes that are
+        samples: a highlighted sample is always drawn, also when it is not
+        tracked. Other highlighted nodes are only styled, as `tskit` rejects
+        them as tracked samples.
         """
+        assert self.ts is not None
         highlighted: list[int] = self.highlighted
-        samples = set(self._tracked_nodes()) | {int(n) for n in highlighted}
-        return sorted(samples)
+        return sample_nodes(self.ts, [*self._tracked_nodes(), *highlighted])
 
     def _tracked_nodes(self) -> list[int]:
         """Return `tracked` as a list of plain integers."""

@@ -404,3 +404,40 @@ def test_the_sidebar_has_a_clear_button(linked):
     assert any(
         getattr(item, "name", None) == "Clear highlight" for item in card
     )
+
+
+def test_highlighted_nodes_that_are_not_samples_are_styled_not_tracked(
+    ds, highlight
+):
+    ts = ds.tsm.ts
+    internal = int(next(n.id for n in ts.nodes() if not n.is_sample()))
+    samples = [int(n) for n in ts.individual(2).nodes]
+    highlight.individual_nodes = {2: [*samples, internal]}
+    highlight.set([2])
+    page = trees.Tree(datastore=ds, highlight=highlight)
+    page.__panel__()  # must not raise
+    assert page.view.highlighted == [*samples, internal]
+    assert "2 highlighted samples have" in page._highlight_note.object
+
+
+def test_one_highlighted_sample_is_described_in_the_singular(
+    ds, highlight, linked
+):
+    highlight.individual_nodes = {2: [int(ds.tsm.ts.individual(2).nodes[0])]}
+    highlight.set([2])
+    linked.__panel__()
+    assert (
+        "1 highlighted sample has a magenta" in linked._highlight_note.object
+    )
+
+
+def test_clearing_updates_the_note_when_the_tree_does_not_exist(
+    ds, highlight, linked
+):
+    highlight.set([2])
+    linked.__panel__()
+    assert "highlighted" in linked._highlight_note.object
+    linked.tree_index = ds.tsm.ts.num_trees  # no such tree: a notice
+    assert linked._notice.visible
+    linked.clear_highlighted()
+    assert "No samples are highlighted" in linked._highlight_note.object
