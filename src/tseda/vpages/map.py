@@ -54,12 +54,6 @@ class GeoMap(View):
         doc="Select XYZ tiles for map",
     )
 
-    highlight = param.ClassSelector(
-        class_=Highlight,
-        default=None,
-        doc="Highlighted individuals, shared with other plots.",
-    )
-
     def __init__(self, **params):
         super().__init__(**params)
         self.individuals_table = self.datastore.individuals_table

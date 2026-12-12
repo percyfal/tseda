@@ -40,8 +40,8 @@ def test_tracked_nodes_are_outlined(three_tree_ts):
 def test_highlighted_nodes_are_outlined_in_red(three_tree_ts):
     widget = TreeView(ts=three_tree_ts, tracked=[0], highlighted=[0, 1])
     svg = widget.tree_svg(0)
-    assert ".node.n0 > .sym {stroke: #d62728; stroke-width: 4px;}" in svg
-    assert ".node.n1 > .sym {stroke: #d62728; stroke-width: 4px;}" in svg
+    assert ".node.n0 > .sym {stroke: #ff00ff; stroke-width: 3px;}" in svg
+    assert ".node.n1 > .sym {stroke: #ff00ff; stroke-width: 3px;}" in svg
 
 
 def drawn_parents(svg):
@@ -185,3 +185,27 @@ def test_fractional_boundaries_are_shown_as_an_interval():
     widget = TreeView(ts=tables.tree_sequence())
     heading = widget.__panel__()[0][0].object
     assert "position [0, 2.5)" in heading
+
+
+def test_a_highlighted_sample_is_not_packed_away():
+    import tskit
+
+    star = tskit.Tree.generate_star(6).tree_sequence
+    kept = TreeView(ts=star, tracked=[0], pack_unselected=True)
+    assert 3 not in drawn_parents(kept.tree_svg(0))  # packed with the others
+    kept.highlighted = [3]
+    assert drawn_parents(kept.tree_svg(0))[3] is not None
+
+
+def test_a_highlighted_internal_node_is_styled_but_not_tracked(three_tree_ts):
+    # tskit rejects a node that is not a sample as a tracked sample.
+    widget = TreeView(ts=three_tree_ts, highlighted=[4])
+    svg = widget.tree_svg(0)
+    assert ".node.n4 > .sym {stroke: #ff00ff; stroke-width: 3px;}" in svg
+
+
+def test_tracked_nodes_that_are_not_samples_do_not_stop_the_drawing(
+    three_tree_ts,
+):
+    widget = TreeView(ts=three_tree_ts, tracked=[0, 6], highlighted=[5])
+    assert widget.tree_svg(0).startswith("<svg")

@@ -14,7 +14,7 @@ import panel as pn
 import param
 
 from tseda import config
-from tseda.compute import tree_index_at, tree_indices
+from tseda.compute import sample_nodes, tree_index_at, tree_indices
 from tseda.widgets import TreeView
 
 from .core import View
@@ -252,6 +252,11 @@ class Tree(View):
     prev = param.Action(
         lambda x: x.prev_tree(), doc="Previous tree", label="Previous tree"
     )
+    clear = param.Action(
+        lambda x: x.clear_highlighted(),
+        doc="Remove the highlight of all samples",
+        label="Clear highlight",
+    )
 
     slider = pn.widgets.IntSlider(name="Chromosome Position")
 
@@ -270,6 +275,7 @@ class Tree(View):
             "if they do not fit.**",
             visible=False,
         )
+        self._highlight_note = pn.pane.Markdown("")
         self._presetting = False
         # The app builds every page at start-up. Drawing waits until the
         # page is shown for the first time (see `__panel__`).
@@ -418,6 +424,33 @@ class Tree(View):
         self.advanced_warning.visible = False
         return node_labels, extra_options
 
+    def _highlighted_nodes(self) -> list:
+        """Return the nodes of the shared highlight, to outline in magenta."""
+        if self.highlight is None:
+            return []
+        return [int(node) for node in self.highlight.nodes()]
+
+    def clear_highlighted(self) -> None:
+        """Remove the highlight, here and on the pages that share it."""
+        if self.highlight is not None:
+            self.highlight.set([])
+        self._show()
+
+    def _show_highlight_note(self, count: int) -> None:
+        """Say how many samples are highlighted and where to highlight."""
+        if count:
+            noun = "sample has" if count == 1 else "samples have"
+            self._highlight_note.object = (
+                f"{count} highlighted {noun} a magenta outline. "
+                "Highlight individuals by brushing on the map or the bars of "
+                "the iGNN page."
+            )
+        else:
+            self._highlight_note.object = (
+                "No samples are highlighted. Highlight individuals by "
+                "brushing on the map or the bars of the iGNN page."
+            )
+
     def _show(self, *events) -> None:
         """Show the trees that the controls ask for.
 
@@ -427,6 +460,8 @@ class Tree(View):
         if self._presetting or not self._shown:
             return
         ts = self.datastore.tsm.ts
+        highlighted = self._highlighted_nodes()
+        self._show_highlight_note(len(sample_nodes(ts, highlighted)))
         count = int(self.num_trees.value)
         try:
             first = self._first_tree()
@@ -448,6 +483,7 @@ class Tree(View):
             "count": count,
             "colors": node_colors(self.datastore),
             "tracked": tracked,
+            "highlighted": highlighted,
             "node_labels": node_labels,
             "extra_options": extra_options,
             "width": self.width,
@@ -520,6 +556,7 @@ class Tree(View):
                 """**Tree plot** - Lorem Ipsum...
             Selected samples are marked with a black outline."""
             ),
+            self._highlight_note,
             self.slider,
             pn.Row(
                 self.param.prev,
@@ -545,6 +582,7 @@ class Tree(View):
                 *fields,
                 self.param.width,
                 self.param.height,
+                self.param.clear,
                 collapsed=False,
                 title="Tree plotting options",
                 header_background=config.SIDEBAR_BACKGROUND,
@@ -587,7 +625,7 @@ class TreesPage(View):
 
     def __init__(self, **params):
         super().__init__(**params)
-        self.data = Tree(datastore=self.datastore)
+        self.data = Tree(datastore=self.datastore, highlight=self.highlight)
         self.sample_sets = self.datastore.sample_sets_table
 
     def __panel__(self):

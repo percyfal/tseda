@@ -14,7 +14,7 @@ from .stats import (
     windows_from_size,
 )
 from .structure import fst_matrix, gnn_haplotypes, gnn_mean, gnn_samples
-from .trees import node_css, tree_index_at, tree_indices
+from .trees import node_css, sample_nodes, tree_index_at, tree_indices
 
 __all__ = [
     "ONEWAY_STATS",
@@ -25,6 +25,7 @@ __all__ = [
     "gnn_samples",
     "lonlat_to_mercator",
     "node_css",
+    "sample_nodes",
     "tree_index_at",
     "tree_indices",
     "window_breakpoints",

@@ -6,11 +6,11 @@ import numpy as np
 import panel as pn
 
 from tseda.compute import gnn_haplotypes, windows_from_size
+from tseda.selection import Highlight
 from tseda.vpages.ignn import (
     GNNHaplotype,
     IGNNPage,
     VBar,
-    individual_nodes,
     populated_sample_sets,
 )
 from tseda.widgets import StackedBar
@@ -252,11 +252,23 @@ def test_a_rebuilt_bar_plot_keeps_the_highlight(ds, monkeypatch):
     assert old.highlighted != []  # the old plot is no longer linked
 
 
-def test_the_highlight_knows_the_nodes_of_every_individual(ds):
-    nodes = individual_nodes(ds)
-    ts = ds.tsm.ts
+def test_the_page_uses_the_highlight_it_is_given(ds, monkeypatch):
+    use_sample_sets(ds, monkeypatch, populated(ds, 2))
+    highlight = Highlight()
+    page = IGNNPage(datastore=ds, highlight=highlight)
+    assert page.highlight is highlight
+    assert page.geomap.highlight is highlight
+    assert page.vbar.highlight is highlight
+
+
+def test_the_page_makes_its_own_highlight_when_it_is_given_none(ds):
+    page = IGNNPage(datastore=ds)
+    assert isinstance(page.highlight, Highlight)
+    nodes = page.highlight.individual_nodes
     for individual in (0, 5):
-        assert nodes[individual] == list(ts.individual(individual).nodes)
+        assert nodes[individual] == list(
+            ds.tsm.ts.individual(individual).nodes
+        )
 
 
 def test_the_bar_plot_is_unlinked_when_the_warning_replaces_it(

@@ -12,7 +12,7 @@ import tskit
 TRACKED_STYLE = "stroke: black; stroke-width: 2px;"
 """Outline of the tracked (selected) sample nodes."""
 
-HIGHLIGHT_STYLE = "stroke: #d62728; stroke-width: 4px;"
+HIGHLIGHT_STYLE = "stroke: #ff00ff; stroke-width: 3px;"
 """Outline of the highlighted nodes; replaces the tracked outline."""
 
 
@@ -84,6 +84,33 @@ def tree_indices(
     return list(range(first, first + count))
 
 
+def sample_nodes(ts: tskit.TreeSequence, nodes: Iterable[int]) -> list[int]:
+    """Return those of the nodes that are samples of the tree sequence.
+
+    `tskit` accepts only samples as tracked samples, while other nodes
+    (for example the ancestors listed for an individual) can still be styled.
+
+    Args:
+        ts: Tree sequence that the nodes belong to.
+        nodes: Node ids, in any order, possibly repeated or not in `ts`.
+
+    Returns:
+        The ids that are sample nodes of `ts`, sorted and without repeats.
+
+    Examples:
+        >>> ts = tskit.Tree.generate_balanced(4).tree_sequence
+        >>> sample_nodes(ts, [6, 2, 0, 2, 99])
+        [0, 2]
+    """
+    flags = ts.nodes_flags
+    found = set()
+    for node in nodes:
+        node = int(node)  # plain ints: no overflow for huge values
+        if 0 <= node < ts.num_nodes and flags[node] & tskit.NODE_IS_SAMPLE:
+            found.add(node)
+    return sorted(found)
+
+
 def node_css(
     colors: Mapping[int, str],
     tracked: Iterable[int] = (),
@@ -95,7 +122,7 @@ def node_css(
         colors: Fill colour of nodes, keyed by node id. Nodes without an
             entry keep the default fill.
         tracked: Nodes to outline in black (the selected samples).
-        highlighted: Nodes to outline in red and thicker. This replaces
+        highlighted: Nodes to outline in magenta and thicker. This replaces
             the outline of a tracked node.
 
     Returns:

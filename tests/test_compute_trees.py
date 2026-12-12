@@ -3,7 +3,12 @@
 import numpy as np
 import pytest
 
-from tseda.compute import node_css, tree_index_at, tree_indices
+from tseda.compute import (
+    node_css,
+    sample_nodes,
+    tree_index_at,
+    tree_indices,
+)
 
 
 def test_the_fixture_has_three_trees(three_tree_ts):
@@ -69,7 +74,7 @@ def test_tracked_nodes_get_a_black_outline():
 def test_highlighted_nodes_replace_the_tracked_outline():
     css = node_css({0: "red"}, tracked=[0], highlighted=[0])
     assert css == (
-        ".node.n0 > .sym {fill: red; stroke: #d62728; stroke-width: 4px;}"
+        ".node.n0 > .sym {fill: red; stroke: #ff00ff; stroke-width: 3px;}"
     )
 
 
@@ -78,7 +83,7 @@ def test_outlines_do_not_need_a_colour():
         ".node.n2 > .sym {stroke: black; stroke-width: 2px;}"
     )
     assert node_css({}, highlighted=[2]) == (
-        ".node.n2 > .sym {stroke: #d62728; stroke-width: 4px;}"
+        ".node.n2 > .sym {stroke: #ff00ff; stroke-width: 3px;}"
     )
 
 
@@ -89,3 +94,23 @@ def test_no_nodes_give_no_css():
 def test_numpy_node_ids_are_accepted():
     css = node_css({np.int64(4): "red"}, tracked=np.array([4]))
     assert css.startswith(".node.n4 > .sym")
+
+
+def test_sample_nodes_keeps_only_samples_sorted_and_once(three_tree_ts):
+    # Nodes 0-3 are samples; 4, 5 and 6 are internal.
+    assert sample_nodes(three_tree_ts, [6, 2, 0, 2, 4]) == [0, 2]
+
+
+def test_sample_nodes_ignores_nodes_that_do_not_exist(three_tree_ts):
+    assert sample_nodes(three_tree_ts, [-1, 3, 99]) == [3]
+    assert sample_nodes(three_tree_ts, []) == []
+
+
+def test_sample_nodes_accepts_numpy_ids(three_tree_ts):
+    assert sample_nodes(three_tree_ts, np.array([1, 5])) == [1]
+
+
+def test_sample_nodes_ignores_ids_too_large_for_a_machine_integer(
+    three_tree_ts,
+):
+    assert sample_nodes(three_tree_ts, [2**70, -(2**70), 1]) == [1]
