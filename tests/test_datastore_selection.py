@@ -245,16 +245,9 @@ def press(table, button):
         button.param.unwatch(watcher)
 
 
-def offer_choices(table):
-    """Fill the selectors the way rendering the page does."""
-    table.population_from.options = table.get_population_ids()
-    table.sample_set_to.options = table.get_sample_set_ids()
-    table.sample_select.options = table.get_sample_set_ids()
-
-
 def test_reassigning_a_population_changes_the_sample_set_id(small):
     table = small.individuals_table
-    offer_choices(table)
+    table.__panel__()  # fills the selectors, as rendering does
     table.sample_select.value = [-1, 0, 1, 2]
     table.population_from.value = 1
     table.sample_set_to.value = 0
@@ -272,7 +265,7 @@ def test_reassigning_a_population_changes_the_sample_set_id(small):
 
 def test_restoring_resets_sample_set_ids_to_the_populations(small):
     table = small.individuals_table
-    offer_choices(table)
+    table.__panel__()  # fills the selectors, as rendering does
     table.data.rx.value.sample_set_id = 0
     table.sample_select.value = [0]
     press(table, table.restore_button)
@@ -287,7 +280,7 @@ def test_the_reassignment_offers_known_sample_set_ids_only(small):
     # The selector offers the ids of the individuals and of the sample
     # sets table, so the page does not offer a set without a row there.
     table = small.individuals_table
-    offer_choices(table)
+    table.__panel__()  # fills the selectors, as rendering does
     assert table.sample_set_to.options == [-1, 0, 1, 2]
     assert table.population_from.options == [-1, 0, 1, 2]
 
