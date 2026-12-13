@@ -436,3 +436,14 @@ def test_no_method_of_a_mapping_of_the_description_changes_it():
         mapping |= {4: False}  # type: ignore[assignment]
     assert mapping == {3: True}
     assert mapping.copy() == {3: True}
+
+
+def test_a_copy_of_a_mapping_of_the_description_can_be_edited():
+    description = SelectionDescription(overrides={3: True})
+    exported = dataclasses.asdict(description)["overrides"]
+    with pytest.raises(TypeError):
+        exported[4] = False
+    editable = exported.copy()
+    editable[4] = False
+    assert editable == {3: True, 4: False}
+    assert description.overrides == {3: True}

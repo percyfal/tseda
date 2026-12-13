@@ -440,7 +440,9 @@ class SelectionDescription:
     The arguments are copied, so later changes to the objects passed in do
     not change the description, and the mappings are read-only: a
     description never changes after it is made. Use `dataclasses.replace`
-    to derive a new one.
+    to derive a new one. `dataclasses.asdict` keeps the read-only mappings;
+    call `.copy()` on one (or `dict(...)`) for an ordinary dictionary that
+    can be edited.
 
     Examples:
         >>> description = SelectionDescription(excluded_sets=[0, 2])
