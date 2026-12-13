@@ -1,5 +1,6 @@
 """Tests for the Selection model."""
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -511,3 +512,153 @@ def test_shared_names_are_reported_after_a_rename_in_a_saved_description(
         SelectionDescription(excluded_sets=[-1], renamed={1: "A"})
     )
     assert selection.problems() == ["Sample sets 0, 1 share the name 'A'."]
+
+
+# ---------------------------------------------------------------------------
+# Nothing is shared with the caller or between selections
+# ---------------------------------------------------------------------------
+
+
+def test_the_nodes_of_the_input_are_copied(individuals, sample_sets):
+    selection = Selection(individuals, sample_sets, palette=PALETTE)
+    individuals.at[10, "nodes"].append(99)
+    assert selection.selected_nodes()[:2] == [0, 1]
+    assert 99 not in selection.sample2ind()
+
+
+def test_the_nodes_of_the_tables_returned_are_copies(selection):
+    selection.individuals.at[10, "nodes"].append(99)
+    selection.base_individuals.at[10, "nodes"].append(98)
+    assert selection.sample_sets_of()[1] == [0, 1, 4, 5]
+    assert selection.individuals.at[10, "nodes"] == [0, 1]
+    assert selection.base_individuals.at[10, "nodes"] == [0, 1]
+
+
+def test_nodes_held_in_arrays_are_copied_too(individuals, sample_sets):
+    individuals["nodes"] = [np.array(n) for n in individuals.nodes]
+    selection = Selection(individuals, sample_sets, palette=PALETTE)
+    individuals.at[10, "nodes"][0] = 99
+    returned = selection.individuals
+    returned.at[11, "nodes"][0] = 98
+    assert selection.sample_sets_of()[1] == [0, 1, 4, 5]
+    assert selection.sample_sets_of()[0] == [2, 3]
+
+
+def test_selections_made_from_the_same_input_share_no_nodes(
+    individuals, sample_sets
+):
+    first = Selection(individuals, sample_sets, palette=PALETTE)
+    second = Selection(individuals, sample_sets, palette=PALETTE)
+    first.individuals.at[10, "nodes"].append(99)
+    assert second.selected_nodes() == [0, 1, 2, 3, 4, 5, 6, 7, 8]
+
+
+def test_a_description_that_is_given_cannot_be_changed_from_outside(
+    individuals, sample_sets
+):
+    saved = SelectionDescription(overrides={10: True})
+    selection = Selection(
+        individuals, sample_sets, palette=PALETTE, description=saved
+    )
+    with pytest.raises(TypeError):
+        saved.overrides[10] = False  # type: ignore[index]
+    with pytest.raises(TypeError):
+        selection.description.overrides[10] = False  # type: ignore[index]
+    assert selection.description.overrides == {10: True}
+
+
+def test_the_description_of_the_model_is_never_changed_in_place(selection):
+    before = selection.description
+    selection.override(10, False)
+    assert before.overrides == {}
+    assert selection.description.overrides == {10: False}
+
+
+# ---------------------------------------------------------------------------
+# What observers see
+# ---------------------------------------------------------------------------
+
+
+def test_an_observer_of_the_description_sees_the_new_tables(selection):
+    seen = []
+
+    def observe(event):
+        seen.append(
+            (selection.version, selected(selection), selection.description)
+        )
+
+    _ = selection.individuals  # fill the cache
+    selection.param.watch(observe, "description")
+    selection.choose_sets([0])
+    assert seen == [(1, [11], selection.description)]
+
+
+def test_an_observer_of_the_version_sees_the_new_description(selection):
+    seen = []
+    selection.param.watch(
+        lambda event: seen.append(selection.description.overrides),
+        "version",
+    )
+    selection.override(10, False)
+    assert seen == [{10: False}]
+
+
+def test_the_observers_are_told_once_after_both_values_changed(selection):
+    events = []
+    selection.param.watch(
+        lambda *seen: events.append(seen), ["description", "version"]
+    )
+    selection.override(10, False)
+    assert len(events) == 1
+    assert {event.name for event in events[0]} == {"description", "version"}
+
+
+def test_the_tables_are_right_after_an_observer_fails(selection):
+    def fail(event):
+        raise RuntimeError("observer failed")
+
+    _ = selection.individuals  # fill the cache
+    watcher = selection.param.watch(fail, "version")
+    with pytest.raises(RuntimeError, match="observer failed"):
+        selection.choose_sets([0])
+    selection.param.unwatch(watcher)
+    assert selected(selection) == [11]
+    selection.choose_sets([0])  # the same request again changes nothing
+    assert selection.version == 1
+
+
+# ---------------------------------------------------------------------------
+# Going back to the default
+# ---------------------------------------------------------------------------
+
+
+def test_a_population_can_be_reset_when_its_set_has_no_individuals(selection):
+    selection.reassign(-1, 0)
+    assert -1 not in selection.populated_sample_sets()
+    selection.reassign(-1, -1)  # -1 is nobody's set now
+    assert selection.description.reassignments == {}
+    assert ids(selection) == [1, 0, 1, -1, 2]
+
+
+def test_an_individual_can_be_reset_when_its_set_has_no_individuals(
+    selection,
+):
+    selection.assign(13, 0)
+    assert -1 not in selection.populated_sample_sets()
+    selection.assign(13, -1)
+    assert selection.description.assignments == {}
+
+
+def test_a_reset_does_not_clear_other_assignments(selection):
+    selection.assign(13, 0)
+    selection.assign(12, 0)
+    selection.assign(13, -1)
+    assert selection.description.assignments == {12: 0}
+
+
+def test_other_unknown_targets_are_still_refused_after_a_move(selection):
+    selection.reassign(-1, 0)
+    with pytest.raises(ValueError, match="Unknown sample set"):
+        selection.reassign(1, -1)
+    with pytest.raises(ValueError, match="Unknown sample set"):
+        selection.assign(10, -1)

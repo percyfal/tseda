@@ -40,6 +40,22 @@ from tseda.selection import (
 )
 
 
+def _copy_nodes(cell):
+    """Return a copy of the nodes of one individual (a list or an array)."""
+    return cell.copy() if hasattr(cell, "copy") else cell
+
+
+def _copy_individuals(table: pd.DataFrame) -> pd.DataFrame:
+    """Return a copy of an individuals table that shares no mutable cells.
+
+    `DataFrame.copy` does not copy the lists or arrays held in the `nodes`
+    column, so an edit of one of them would change both tables.
+    """
+    copy = table.copy()
+    copy["nodes"] = table["nodes"].map(_copy_nodes)
+    return copy
+
+
 class Selection(param.Parameterized):
     """The choices of the user, applied to the individuals and sample sets.
 
@@ -99,7 +115,7 @@ class Selection(param.Parameterized):
     ):
         """Keep copies of the tables and start with the given choices."""
         super().__init__(**params)
-        self._base_individuals = individuals.copy()
+        self._base_individuals = _copy_individuals(individuals)
         self._base_sample_sets = sample_sets.copy()
         self.palette = list(palette)
         self._resolved_individuals: pd.DataFrame | None = None
@@ -115,7 +131,7 @@ class Selection(param.Parameterized):
     @property
     def base_individuals(self) -> pd.DataFrame:
         """A copy of the individuals of the data, as given."""
-        return self._base_individuals.copy()
+        return _copy_individuals(self._base_individuals)
 
     @property
     def base_sample_sets(self) -> pd.DataFrame:
@@ -144,7 +160,7 @@ class Selection(param.Parameterized):
 
         A copy: it can be given to a widget that edits its value.
         """
-        return self._individuals().copy()
+        return _copy_individuals(self._individuals())
 
     @property
     def sample_sets(self) -> pd.DataFrame:
@@ -236,11 +252,16 @@ class Selection(param.Parameterized):
         """
         if description == self.description:
             return
-        with param.edit_constant(self):
-            self.description = description
-            self.version = int(self.version) + 1
+        # Forget the derived tables first, and tell the observers only when
+        # the description, the version and the tables agree.
         self._resolved_individuals = None
         self._resolved_sample_sets = None
+        with (
+            param.parameterized.batch_call_watchers(self),
+            param.edit_constant(self),
+        ):
+            self.description = description
+            self.version = int(self.version) + 1
 
     def _change(self, **changes) -> None:
         """Replace parts of the description."""
@@ -296,12 +317,14 @@ class Selection(param.Parameterized):
         populations = {int(i) for i in self._base_individuals.population}
         if int(population) not in populations:
             raise ValueError(f"Unknown population {population}.")
-        target = self._require_sample_set(sample_set_id)
         reassignments = dict(self.description.reassignments)
-        if target == int(population):
+        if int(sample_set_id) == int(population):
+            # Back to the default, also when no one is in that set now.
             reassignments.pop(int(population), None)
         else:
-            reassignments[int(population)] = target
+            reassignments[int(population)] = self._require_sample_set(
+                sample_set_id
+            )
         self._change(reassignments=reassignments)
 
     def assign(self, individual: int, sample_set_id: int) -> None:
@@ -316,16 +339,17 @@ class Selection(param.Parameterized):
             ValueError: If either id is unknown.
         """
         key = self._require_individual(individual)
-        target = self._require_sample_set(sample_set_id)
         without = dict(self.description.assignments)
         without.pop(key, None)
         baseline = resolve(
             dataclasses.replace(self.description, assignments=without),
             self._base_individuals,
         )
-        if int(baseline.sample_set_id[key]) == target:
+        if int(baseline.sample_set_id[key]) == int(sample_set_id):
+            # Back to the default, also when no one is in that set now.
             assignments = without
         else:
+            target = self._require_sample_set(sample_set_id)
             assignments = {**without, key: target}
         self._change(assignments=assignments)
 

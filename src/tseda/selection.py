@@ -10,6 +10,7 @@ table, which says which individuals are included in the analyses.
 """
 
 import dataclasses
+import types
 from collections.abc import Callable, Iterable, Mapping, Sequence
 
 import pandas as pd
@@ -413,8 +414,9 @@ class SelectionDescription:
     derives from the table of the data (one sample set per population).
 
     The arguments are copied, so later changes to the objects passed in do
-    not change the description. Use `dataclasses.replace` to derive a new
-    description.
+    not change the description, and the mappings are read-only: a
+    description never changes after it is made. Use `dataclasses.replace`
+    to derive a new one.
 
     Examples:
         >>> description = SelectionDescription(excluded_sets=[0, 2])
@@ -442,28 +444,55 @@ class SelectionDescription:
             int(population): int(sample_set)
             for population, sample_set in self.reassignments.items()
         }
-        object.__setattr__(self, "reassignments", reassignments)
+        object.__setattr__(
+            self, "reassignments", types.MappingProxyType(reassignments)
+        )
         assignments = {
             int(individual): int(sample_set)
             for individual, sample_set in self.assignments.items()
         }
-        object.__setattr__(self, "assignments", assignments)
+        object.__setattr__(
+            self, "assignments", types.MappingProxyType(assignments)
+        )
         overrides = {
             int(individual): bool(value)
             for individual, value in self.overrides.items()
         }
-        object.__setattr__(self, "overrides", overrides)
+        object.__setattr__(
+            self, "overrides", types.MappingProxyType(overrides)
+        )
         added = {
             int(sample_set): (str(name), str(color))
             for sample_set, (name, color) in self.added_sets.items()
         }
-        object.__setattr__(self, "added_sets", added)
+        object.__setattr__(self, "added_sets", types.MappingProxyType(added))
         renamed = {int(key): str(name) for key, name in self.renamed.items()}
-        object.__setattr__(self, "renamed", renamed)
+        object.__setattr__(self, "renamed", types.MappingProxyType(renamed))
         recolored = {
             int(key): str(color) for key, color in self.recolored.items()
         }
-        object.__setattr__(self, "recolored", recolored)
+        object.__setattr__(
+            self, "recolored", types.MappingProxyType(recolored)
+        )
+
+    def __reduce__(self):
+        """Support `copy` and `pickle`, which cannot handle read-only mappings.
+
+        The description is rebuilt from its fields, with plain dictionaries
+        that `__post_init__` makes read-only again.
+        """
+        return (
+            SelectionDescription,
+            (
+                self.excluded_sets,
+                dict(self.reassignments),
+                dict(self.assignments),
+                dict(self.overrides),
+                dict(self.added_sets),
+                dict(self.renamed),
+                dict(self.recolored),
+            ),
+        )
 
 
 def resolve(
@@ -710,7 +739,7 @@ def remove_sample_set(
         ... )
         >>> base = pd.DataFrame({"name": ["A"]}, index=[0])
         >>> removed = remove_sample_set(description, 3, base)
-        >>> removed.assignments, sorted(removed.excluded_sets)
+        >>> dict(removed.assignments), sorted(removed.excluded_sets)
         ({11: 0}, [])
     """
     in_data = sample_set_id in {int(key) for key in base.index}

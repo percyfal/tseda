@@ -355,3 +355,47 @@ def test_a_reassignment_can_remove_a_problem(individuals, sample_sets):
     )
     resolved = resolve(description, individuals)
     assert sample_set_problems(resolved, sample_sets) == []
+
+
+def test_the_description_is_read_only():
+    description = SelectionDescription(
+        reassignments={1: 0},
+        assignments={2: 0},
+        overrides={3: True},
+        added_sets={4: ("new", "#4")},
+        renamed={4: "x"},
+        recolored={4: "#x"},
+    )
+    for mapping in (
+        description.reassignments,
+        description.assignments,
+        description.overrides,
+        description.added_sets,
+        description.renamed,
+        description.recolored,
+    ):
+        with pytest.raises(TypeError):
+            mapping[99] = 1  # type: ignore[index]
+
+
+def test_the_description_can_be_copied_and_pickled():
+    import copy
+    import pickle
+
+    description = SelectionDescription(
+        excluded_sets=[1],
+        reassignments={1: 0},
+        assignments={2: 0},
+        overrides={3: True},
+        added_sets={4: ("new", "#4")},
+        renamed={4: "x"},
+        recolored={4: "#x"},
+    )
+    for other in (
+        copy.copy(description),
+        copy.deepcopy(description),
+        pickle.loads(pickle.dumps(description)),
+    ):
+        assert other == description
+        with pytest.raises(TypeError):
+            other.overrides[1] = True  # type: ignore[index]
