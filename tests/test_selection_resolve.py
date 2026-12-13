@@ -399,3 +399,40 @@ def test_the_description_can_be_copied_and_pickled():
         assert other == description
         with pytest.raises(TypeError):
             other.overrides[1] = True  # type: ignore[index]
+
+
+def test_the_description_can_be_exported_with_asdict():
+    description = SelectionDescription(
+        excluded_sets=[1],
+        reassignments={1: 0},
+        added_sets={4: ("new", "#4")},
+    )
+    exported = dataclasses.asdict(description)
+    assert exported["reassignments"] == {1: 0}
+    assert exported["added_sets"] == {4: ("new", "#4")}
+    assert exported["excluded_sets"] == frozenset([1])
+
+
+def test_the_mappings_can_be_written_as_json():
+    import json
+
+    description = SelectionDescription(overrides={3: True})
+    assert json.loads(json.dumps(description.overrides)) == {"3": True}
+
+
+def test_no_method_of_a_mapping_of_the_description_changes_it():
+    mapping = SelectionDescription(overrides={3: True}).overrides
+    with pytest.raises(TypeError):
+        mapping.update({4: False})  # type: ignore[attr-defined]
+    with pytest.raises(TypeError):
+        mapping.pop(3)  # type: ignore[attr-defined]
+    with pytest.raises(TypeError):
+        mapping.setdefault(5, True)  # type: ignore[attr-defined]
+    with pytest.raises(TypeError):
+        mapping.clear()  # type: ignore[attr-defined]
+    with pytest.raises(TypeError):
+        del mapping[3]  # type: ignore[attr-defined]
+    with pytest.raises(TypeError):
+        mapping |= {4: False}  # type: ignore[assignment]
+    assert mapping == {3: True}
+    assert mapping.copy() == {3: True}

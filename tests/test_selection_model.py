@@ -685,3 +685,49 @@ def test_the_other_mutable_cells_of_individuals_are_copied_too(
     assert again.at[10, "parents"] == [-1, -1]
     assert again.at[11, "parents"] == [-1, -1]
     assert other.individuals.at[11, "parents"] == [-1, -1]
+
+
+def test_nested_mutable_cells_are_copied_recursively(individuals, sample_sets):
+    individuals["metadata"] = [{"tags": ["a"], "more": {"x": [1]}}] * 5
+    selection = Selection(individuals, sample_sets, palette=PALETTE)
+    individuals.at[10, "metadata"]["tags"].append("input")
+    returned = selection.individuals
+    returned.at[11, "metadata"]["tags"].append("returned")
+    returned.at[11, "metadata"]["more"]["x"].append(2)
+    base = selection.base_individuals
+    base.at[12, "metadata"]["tags"].append("base")
+    again = selection.individuals
+    for key in (10, 11, 12, 13, 14):
+        assert again.at[key, "metadata"] == {
+            "tags": ["a"],
+            "more": {"x": [1]},
+        }
+
+
+def test_cells_that_are_immutable_are_shared(individuals, sample_sets):
+    individuals["metadata"] = [b'{"name": "x"}'] * 5
+    selection = Selection(individuals, sample_sets, palette=PALETTE)
+    assert selection.individuals.at[10, "metadata"] == b'{"name": "x"}'
+
+
+# ---------------------------------------------------------------------------
+# An observer that fails
+# ---------------------------------------------------------------------------
+
+
+def test_a_failing_observer_leaves_the_change_made_and_says_so(selection):
+    def fail(event):
+        raise RuntimeError("observer failed")
+
+    selection.param.watch(fail, "version")
+    with pytest.raises(RuntimeError, match="observer failed") as error:
+        selection.add_sample_set("D")
+    assert any("change was made" in note for note in error.value.__notes__)
+    assert selection.description.added_sets == {3: ("D", "#d")}
+    assert selection.version == 1
+
+
+def test_an_error_that_is_not_from_an_observer_has_no_such_note(selection):
+    with pytest.raises(ValueError, match="already in use") as error:
+        selection.add_sample_set("A")
+    assert not getattr(error.value, "__notes__", [])

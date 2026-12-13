@@ -14,9 +14,11 @@ This is a different thing from `Highlight`, which links plots that show the
 same individuals and does not filter any analysis.
 """
 
+import copy
 import dataclasses
 from collections.abc import Iterable, Sequence
 
+import numpy as np
 import pandas as pd
 import param
 
@@ -41,8 +43,23 @@ from tseda.selection import (
 
 
 def _copy_cell(cell):
-    """Return a copy of a list, array or dict held in a table cell."""
-    return cell.copy() if hasattr(cell, "copy") else cell
+    """Return a copy of a table cell that shares nothing mutable with it.
+
+    Lists, dictionaries, sets, tuples and object arrays are copied
+    recursively; numeric arrays are copied; everything else (numbers,
+    strings, bytes) is immutable and returned as it is.
+    """
+    if isinstance(cell, list):
+        return [_copy_cell(item) for item in cell]
+    if isinstance(cell, dict):
+        return {key: _copy_cell(value) for key, value in cell.items()}
+    if isinstance(cell, tuple):
+        return tuple(_copy_cell(item) for item in cell)
+    if isinstance(cell, set):
+        return set(cell)
+    if isinstance(cell, np.ndarray):
+        return copy.deepcopy(cell) if cell.dtype == object else cell.copy()
+    return cell
 
 
 def _copy_individuals(table: pd.DataFrame) -> pd.DataFrame:
@@ -251,6 +268,12 @@ class Selection(param.Parameterized):
 
         Args:
             description: The new choices.
+
+        Raises:
+            Exception: Whatever an observer of `description` or `version`
+                raises. The change has been made by then, and the exception
+                has a note that says so; read `description` for the current
+                choices (for example `added_sets` for the id of a new set).
         """
         if description == self.description:
             return
@@ -258,12 +281,20 @@ class Selection(param.Parameterized):
         # the description, the version and the tables agree.
         self._resolved_individuals = None
         self._resolved_sample_sets = None
-        with (
-            param.parameterized.batch_call_watchers(self),
-            param.edit_constant(self),
-        ):
-            self.description = description
-            self.version = int(self.version) + 1
+        try:
+            with (
+                param.parameterized.batch_call_watchers(self),
+                param.edit_constant(self),
+            ):
+                self.description = description
+                self.version = int(self.version) + 1
+        except Exception as error:
+            if self.description is description:
+                error.add_note(
+                    "The change was made before the observer failed: see "
+                    "`description` for the current choices."
+                )
+            raise
 
     def _change(self, **changes) -> None:
         """Replace parts of the description."""
@@ -400,6 +431,8 @@ class Selection(param.Parameterized):
         Raises:
             ValueError: If the name is blank or taken, or there is no
                 colour to give.
+            Exception: Whatever an observer raises. The set has been added
+                by then (see `set_description`).
         """
         clean = check_sample_set_name(name, self._sample_sets())
         if color is None:

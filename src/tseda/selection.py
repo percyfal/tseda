@@ -10,7 +10,6 @@ table, which says which individuals are included in the analyses.
 """
 
 import dataclasses
-import types
 from collections.abc import Callable, Iterable, Mapping, Sequence
 
 import pandas as pd
@@ -376,6 +375,31 @@ def node_colors(
     return colors
 
 
+class _FrozenDict(dict):
+    """A dictionary that cannot be changed after it is made.
+
+    It is a `dict` (so it compares equal to one, `json` can write it and
+    `dataclasses.asdict` can copy it) whose methods that change it raise
+    `TypeError`. `copy` gives an ordinary dictionary.
+    """
+
+    def _read_only(self, *args, **kwargs):
+        raise TypeError("This mapping is read-only.")
+
+    __setitem__ = _read_only
+    __delitem__ = _read_only
+    __ior__ = _read_only
+    clear = _read_only
+    pop = _read_only
+    popitem = _read_only
+    setdefault = _read_only
+    update = _read_only
+
+    def __reduce__(self):
+        """Rebuild from the items, for `copy` and `pickle`."""
+        return (_FrozenDict, (dict(self),))
+
+
 @dataclasses.dataclass(frozen=True)
 class SelectionDescription:
     """What the user has chosen, as plain data.
@@ -444,55 +468,28 @@ class SelectionDescription:
             int(population): int(sample_set)
             for population, sample_set in self.reassignments.items()
         }
-        object.__setattr__(
-            self, "reassignments", types.MappingProxyType(reassignments)
-        )
+        object.__setattr__(self, "reassignments", _FrozenDict(reassignments))
         assignments = {
             int(individual): int(sample_set)
             for individual, sample_set in self.assignments.items()
         }
-        object.__setattr__(
-            self, "assignments", types.MappingProxyType(assignments)
-        )
+        object.__setattr__(self, "assignments", _FrozenDict(assignments))
         overrides = {
             int(individual): bool(value)
             for individual, value in self.overrides.items()
         }
-        object.__setattr__(
-            self, "overrides", types.MappingProxyType(overrides)
-        )
+        object.__setattr__(self, "overrides", _FrozenDict(overrides))
         added = {
             int(sample_set): (str(name), str(color))
             for sample_set, (name, color) in self.added_sets.items()
         }
-        object.__setattr__(self, "added_sets", types.MappingProxyType(added))
+        object.__setattr__(self, "added_sets", _FrozenDict(added))
         renamed = {int(key): str(name) for key, name in self.renamed.items()}
-        object.__setattr__(self, "renamed", types.MappingProxyType(renamed))
+        object.__setattr__(self, "renamed", _FrozenDict(renamed))
         recolored = {
             int(key): str(color) for key, color in self.recolored.items()
         }
-        object.__setattr__(
-            self, "recolored", types.MappingProxyType(recolored)
-        )
-
-    def __reduce__(self):
-        """Support `copy` and `pickle`, which cannot handle read-only mappings.
-
-        The description is rebuilt from its fields, with plain dictionaries
-        that `__post_init__` makes read-only again.
-        """
-        return (
-            SelectionDescription,
-            (
-                self.excluded_sets,
-                dict(self.reassignments),
-                dict(self.assignments),
-                dict(self.overrides),
-                dict(self.added_sets),
-                dict(self.renamed),
-                dict(self.recolored),
-            ),
-        )
+        object.__setattr__(self, "recolored", _FrozenDict(recolored))
 
 
 def resolve(
