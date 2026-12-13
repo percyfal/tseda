@@ -79,6 +79,16 @@ def test_an_added_set_with_the_id_of_the_data_is_ignored(base):
     assert resolved.name.tolist() == ["A", "B", "C"]
 
 
+def test_predefined_is_derived_so_a_false_flag_in_the_base_is_set(base):
+    base["predefined"] = [True, False, False]
+    before = base.copy(deep=True)
+    resolved = resolve_sample_sets(
+        SelectionDescription(added_sets={3: ("new", "#3")}), base
+    )
+    assert resolved.predefined.tolist() == [True, True, True, False]
+    pd.testing.assert_frame_equal(base, before)
+
+
 def test_the_base_is_not_changed(base):
     before = base.copy(deep=True)
     description = SelectionDescription(
@@ -141,7 +151,7 @@ def test_the_next_id_of_nothing_is_zero(base):
 
 def test_a_removed_last_id_is_given_out_again(base):
     description = SelectionDescription(added_sets={3: ("x", "#3")})
-    removed = remove_sample_set(description, 3)
+    removed = remove_sample_set(description, 3, base)
     assert next_sample_set_id(base, removed) == 3
 
 
@@ -211,8 +221,8 @@ def full_description():
     )
 
 
-def test_removing_a_set_removes_every_mention_of_it(full_description):
-    removed = remove_sample_set(full_description, 3)
+def test_removing_a_set_removes_every_mention_of_it(full_description, base):
+    removed = remove_sample_set(full_description, 3, base)
     assert removed.excluded_sets == frozenset([1])
     assert removed.reassignments == {1: 0}
     assert removed.assignments == {11: 0}
@@ -222,20 +232,35 @@ def test_removing_a_set_removes_every_mention_of_it(full_description):
     assert removed.overrides == {10: False}
 
 
-def test_removing_does_not_change_the_description(full_description):
+def test_removing_does_not_change_the_description(full_description, base):
     before = dataclasses.replace(full_description)
-    remove_sample_set(full_description, 3)
+    remove_sample_set(full_description, 3, base)
     assert full_description == before
 
 
-def test_removing_a_set_of_the_data_is_refused(full_description):
+def test_removing_a_set_of_the_data_is_refused(full_description, base):
     with pytest.raises(ValueError, match="cannot be removed"):
-        remove_sample_set(full_description, 1)
+        remove_sample_set(full_description, 1, base)
 
 
-def test_removing_an_unknown_set_is_refused(full_description):
+def test_removing_an_added_set_with_the_id_of_the_data_is_refused(base):
+    # A saved description whose added set now clashes with the data: the id
+    # is the data's, so removing it would scrub the choices made for it.
+    description = SelectionDescription(
+        added_sets={1: ("old", "#1")},
+        excluded_sets=[1],
+        assignments={10: 1},
+        renamed={1: "Bee"},
+    )
     with pytest.raises(ValueError, match="cannot be removed"):
-        remove_sample_set(full_description, 99)
+        remove_sample_set(description, 1, base)
+    assert description.excluded_sets == frozenset([1])
+    assert description.assignments == {10: 1}
+
+
+def test_removing_an_unknown_set_is_refused(full_description, base):
+    with pytest.raises(ValueError, match="cannot be removed"):
+        remove_sample_set(full_description, 99, base)
 
 
 def test_the_individuals_of_a_removed_set_go_back_to_their_population(base):
@@ -249,11 +274,11 @@ def test_the_individuals_of_a_removed_set_go_back_to_their_population(base):
     )
     moved = resolve(description, individuals)
     assert moved.sample_set_id.tolist() == [3, 1, 3, 3]
-    back = resolve(remove_sample_set(description, 3), individuals)
+    back = resolve(remove_sample_set(description, 3, base), individuals)
     assert back.sample_set_id.tolist() == [0, 1, 1, 2]
 
 
-def test_individuals_go_back_to_the_reassignment_of_their_population():
+def test_individuals_go_back_to_the_reassignment_of_their_population(base):
     individuals = pd.DataFrame(
         {"population": [0, 1]}, index=pd.Index([10, 11])
     )
@@ -262,7 +287,7 @@ def test_individuals_go_back_to_the_reassignment_of_their_population():
         reassignments={1: 0},
         assignments={11: 3},
     )
-    back = resolve(remove_sample_set(description, 3), individuals)
+    back = resolve(remove_sample_set(description, 3, base), individuals)
     assert back.sample_set_id.tolist() == [0, 0]
 
 
@@ -270,7 +295,7 @@ def test_a_set_that_reuses_the_id_does_not_inherit_the_old_exclusion(base):
     description = SelectionDescription(
         added_sets={3: ("new", "#3")}, excluded_sets=[3]
     )
-    removed = remove_sample_set(description, 3)
+    removed = remove_sample_set(description, 3, base)
     again = dataclasses.replace(removed, added_sets={3: ("again", "#3")})
     individuals = pd.DataFrame({"population": [0]}, index=pd.Index([10]))
     again = dataclasses.replace(again, assignments={10: 3})

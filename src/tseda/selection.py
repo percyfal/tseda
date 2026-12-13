@@ -552,6 +552,7 @@ def resolve_sample_sets(
         (['Utah', 'mine'], [True, False])
     """
     resolved: pd.DataFrame = base[["name", "color", "predefined"]].copy()
+    resolved["predefined"] = True
     added = {
         key: value
         for key, value in sorted(description.added_sets.items())
@@ -674,7 +675,9 @@ def check_sample_set_name(
 
 
 def remove_sample_set(
-    description: SelectionDescription, sample_set_id: int
+    description: SelectionDescription,
+    sample_set_id: int,
+    base: pd.DataFrame,
 ) -> SelectionDescription:
     """Remove a sample set that the user added.
 
@@ -686,13 +689,18 @@ def remove_sample_set(
     Args:
         description: The description to start from, which is not changed.
         sample_set_id: Id of an added sample set.
+        base: The sample sets of the data, indexed by sample set id. A
+            description saved earlier may have an added set with the id
+            of a set of the data (see `edit_problems`); that id is the
+            data's, so removing it is refused.
 
     Returns:
         A new description without the sample set.
 
     Raises:
-        ValueError: If the id is not that of an added sample set. Sample
-            sets of the data cannot be removed.
+        ValueError: If the id is not that of an added sample set, or is
+            the id of a sample set of the data. Sample sets of the data
+            cannot be removed.
 
     Examples:
         >>> description = SelectionDescription(
@@ -700,11 +708,13 @@ def remove_sample_set(
         ...     assignments={10: 3, 11: 0},
         ...     excluded_sets=[3],
         ... )
-        >>> removed = remove_sample_set(description, 3)
+        >>> base = pd.DataFrame({"name": ["A"]}, index=[0])
+        >>> removed = remove_sample_set(description, 3, base)
         >>> removed.assignments, sorted(removed.excluded_sets)
         ({11: 0}, [])
     """
-    if sample_set_id not in description.added_sets:
+    in_data = sample_set_id in {int(key) for key in base.index}
+    if in_data or sample_set_id not in description.added_sets:
         raise ValueError(
             f"Sample set {sample_set_id} was not added by the user and "
             "cannot be removed."
