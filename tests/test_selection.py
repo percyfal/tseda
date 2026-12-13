@@ -3,8 +3,23 @@
 import numpy as np
 import pandas as pd
 import param
+import pytest
 
-from tseda.selection import Highlight, individual_nodes, link_highlight
+from tseda.selection import (
+    Highlight,
+    all_nodes,
+    colors_by_name,
+    colors_of,
+    drop_empty,
+    individual_colors,
+    individual_nodes,
+    link_highlight,
+    node_colors,
+    sample_set_names,
+    sample_sets_of,
+    sample_to_individual,
+    selected_individual_nodes,
+)
 
 
 def make_highlight():
@@ -157,3 +172,142 @@ def test_individual_nodes_of_a_real_table(ds):
         assert nodes[individual] == list(
             ds.tsm.ts.individual(individual).nodes
         )
+
+
+# ---------------------------------------------------------------------------
+# Functions on the individuals and sample sets tables
+# ---------------------------------------------------------------------------
+#
+# id  nodes    sample set  selected
+#  0  [0, 1]   1           yes
+#  1  [2, 3]   0           yes
+#  2  [4, 5]   1           no
+#  3  [6, 7]   -1          yes     (not in the sample sets table)
+#  4  []       2           yes     (no nodes)
+
+
+@pytest.fixture
+def individuals():
+    return pd.DataFrame(
+        {
+            "nodes": [[0, 1], [2, 3], [4, 5], [6, 7], []],
+            "sample_set_id": [1, 0, 1, -1, 2],
+            "selected": [True, True, False, True, True],
+        }
+    )
+
+
+@pytest.fixture
+def sample_sets():
+    return pd.DataFrame(
+        {
+            "name": ["A", "B", "C"],
+            "color": ["#a", "#b", "#c"],
+        },
+        index=pd.Index([0, 1, 2], name="sample_set_id"),
+    )
+
+
+def test_sample_sets_of_selected_keeps_order_of_first_appearance(individuals):
+    result = sample_sets_of(individuals)
+    assert list(result) == [1, 0, -1, 2]
+    assert result == {1: [0, 1], 0: [2, 3], -1: [6, 7], 2: []}
+
+
+def test_sample_sets_of_everyone_adds_unselected_individuals(individuals):
+    assert sample_sets_of(individuals, only_selected=False) == {
+        1: [0, 1, 4, 5],
+        0: [2, 3],
+        -1: [6, 7],
+        2: [],
+    }
+
+
+def test_sample_sets_of_an_empty_table_is_empty(individuals):
+    assert sample_sets_of(individuals.iloc[:0]) == {}
+
+
+def test_sample_sets_of_does_not_change_the_table(individuals):
+    before = individuals.copy(deep=True)
+    sample_sets_of(individuals, only_selected=False)
+    pd.testing.assert_frame_equal(individuals, before)
+
+
+def test_sample_sets_of_accepts_arrays_of_nodes(individuals):
+    individuals["nodes"] = [
+        np.array(n, dtype=np.int32) for n in individuals.nodes
+    ]
+    result = sample_sets_of(individuals)
+    assert result[1] == [0, 1]
+    assert result[0] == [2, 3]
+
+
+def test_sample_to_individual_uses_the_index(individuals):
+    individuals.index = [10, 11, 12, 13, 14]
+    assert sample_to_individual(individuals) == {
+        0: 10,
+        1: 10,
+        2: 11,
+        3: 11,
+        4: 12,
+        5: 12,
+        6: 13,
+        7: 13,
+    }
+
+
+def test_all_nodes_and_selected_nodes(individuals):
+    assert all_nodes(individuals) == [0, 1, 2, 3, 4, 5, 6, 7]
+    assert selected_individual_nodes(individuals) == [0, 1, 2, 3, 6, 7]
+    assert all(type(n) is int for n in selected_individual_nodes(individuals))
+
+
+def test_names_and_colours_by_name(sample_sets):
+    assert sample_set_names(sample_sets) == {0: "A", 1: "B", 2: "C"}
+    assert colors_by_name(sample_sets) == {"A": "#a", "B": "#b", "C": "#c"}
+
+
+def test_colours_by_name_keep_the_last_of_equal_names(sample_sets):
+    sample_sets["name"] = ["A", "A", "C"]
+    assert colors_by_name(sample_sets) == {"A": "#b", "C": "#c"}
+
+
+def test_colors_of_looks_up_by_id_in_the_order_given(sample_sets):
+    assert list(colors_of([2, 0], sample_sets).items()) == [
+        ("C", "#c"),
+        ("A", "#a"),
+    ]
+
+
+def test_colors_of_an_id_without_a_row_raises(sample_sets):
+    with pytest.raises(KeyError):
+        colors_of([0, -1], sample_sets)
+
+
+def test_drop_empty_keeps_order(individuals):
+    sets = sample_sets_of(individuals)
+    assert list(drop_empty(sets)) == [1, 0, -1]
+    assert drop_empty({}) == {}
+
+
+def test_individual_colors_are_of_selected_individuals_in_known_sets(
+    individuals, sample_sets
+):
+    colors = individual_colors(individuals, sample_sets)
+    # Individual 2 is not selected, 3 has no sample set row, 4 is fine.
+    assert colors.to_dict() == {0: "#b", 1: "#a", 4: "#c"}
+
+
+def test_node_colors_cover_unselected_individuals_not_unknown_sets(
+    individuals, sample_sets
+):
+    colors = node_colors(individuals, sample_sets)
+    assert colors == {
+        0: "#b",
+        1: "#b",
+        2: "#a",
+        3: "#a",
+        4: "#b",
+        5: "#b",
+    }
+    assert all(type(n) is int for n in colors)

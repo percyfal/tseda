@@ -108,6 +108,272 @@ def individual_nodes(individuals: pd.DataFrame) -> dict[int, list[int]]:
     return {int(key): list(nodes) for key, nodes in individuals.nodes.items()}
 
 
+def sample_sets_of(
+    individuals: pd.DataFrame, only_selected: bool = True
+) -> dict[int, list[int]]:
+    """Group the sample nodes of the individuals by sample set.
+
+    Args:
+        individuals: One row per individual, with the columns
+            `sample_set_id`, `selected` and `nodes` (the node ids of the
+            individual).
+        only_selected: Leave out the individuals that are not selected.
+
+    Returns:
+        Sample set id mapped to the node ids of its individuals. The keys
+        come in the order in which the sample sets first appear among the
+        individuals, not sorted: this order sets the order of legends and
+        colours. A set whose individuals have no nodes maps to an empty
+        list.
+
+    Examples:
+        >>> table = pd.DataFrame(
+        ...     {
+        ...         "sample_set_id": [1, 0, 1],
+        ...         "selected": [True, True, False],
+        ...         "nodes": [[0, 1], [2, 3], [4, 5]],
+        ...     }
+        ... )
+        >>> sample_sets_of(table)
+        {1: [0, 1], 0: [2, 3]}
+        >>> sample_sets_of(table, only_selected=False)
+        {1: [0, 1, 4, 5], 0: [2, 3]}
+    """
+    sample_sets: dict[int, list[int]] = {}
+    rows = zip(
+        individuals.sample_set_id,
+        individuals.selected,
+        individuals.nodes,
+        strict=True,
+    )
+    for sample_set_id, selected, nodes in rows:
+        if only_selected and not selected:
+            continue
+        sample_sets.setdefault(sample_set_id, []).extend(nodes)
+    return sample_sets
+
+
+def sample_to_individual(individuals: pd.DataFrame) -> dict[int, int]:
+    """Map each sample node to the id of the individual that owns it.
+
+    Args:
+        individuals: One row per individual, indexed by individual id,
+            with a column `nodes`.
+
+    Returns:
+        Node id mapped to individual id, for every individual whether it
+        is selected or not.
+
+    Examples:
+        >>> table = pd.DataFrame({"nodes": [[0, 1], [2]]}, index=[4, 7])
+        >>> sample_to_individual(table)
+        {0: 4, 1: 4, 2: 7}
+    """
+    owner: dict[int, int] = {}
+    for individual, nodes in individuals.nodes.items():
+        for node in nodes:
+            owner[node] = individual
+    return owner
+
+
+def all_nodes(individuals: pd.DataFrame) -> list[int]:
+    """Return the sample nodes of all individuals.
+
+    Args:
+        individuals: One row per individual, with a column `nodes`.
+
+    Returns:
+        Node ids, grouped by individual in table order.
+
+    Examples:
+        >>> all_nodes(pd.DataFrame({"nodes": [[0, 1], [], [2]]}))
+        [0, 1, 2]
+    """
+    return [node for nodes in individuals.nodes for node in nodes]
+
+
+def selected_individual_nodes(individuals: pd.DataFrame) -> list[int]:
+    """Return the sample nodes of the selected individuals.
+
+    Args:
+        individuals: One row per individual, with the columns `selected`
+            and `nodes`.
+
+    Returns:
+        Node ids, grouped by individual in table order.
+
+    Examples:
+        >>> table = pd.DataFrame(
+        ...     {"selected": [True, False, True], "nodes": [[0], [1], [2]]}
+        ... )
+        >>> selected_individual_nodes(table)
+        [0, 2]
+    """
+    chosen = individuals.loc[individuals.selected]
+    return [int(node) for nodes in chosen.nodes for node in nodes]
+
+
+def sample_set_names(sample_sets: pd.DataFrame) -> dict[int, str]:
+    """Return the name of each sample set.
+
+    Args:
+        sample_sets: One row per sample set, indexed by sample set id,
+            with a column `name`.
+
+    Returns:
+        Sample set id mapped to its name.
+
+    Examples:
+        >>> table = pd.DataFrame({"name": ["A", "B"]}, index=[0, 3])
+        >>> sample_set_names(table)
+        {0: 'A', 3: 'B'}
+    """
+    return dict(zip(sample_sets.index, sample_sets["name"], strict=True))
+
+
+def colors_by_name(sample_sets: pd.DataFrame) -> dict[str, str]:
+    """Return the colour of each sample set, keyed by its name.
+
+    Names are not guaranteed to be unique: of two sets with the same
+    name only the last is kept. Look colours up by id where that matters
+    (see `colors_of`).
+
+    Args:
+        sample_sets: One row per sample set, with the columns `name` and
+            `color`.
+
+    Returns:
+        Sample set name mapped to colour.
+
+    Examples:
+        >>> table = pd.DataFrame(
+        ...     {"name": ["A", "B"], "color": ["red", "blue"]}
+        ... )
+        >>> colors_by_name(table)
+        {'A': 'red', 'B': 'blue'}
+    """
+    return dict(zip(sample_sets["name"], sample_sets["color"], strict=True))
+
+
+def colors_of(
+    sample_set_ids: Iterable[int], sample_sets: pd.DataFrame
+) -> dict[str, str]:
+    """Return the colour of the given sample sets, keyed by name.
+
+    Colours are looked up by id, so sets with the same name keep their own
+    colour (the later one wins the key).
+
+    Args:
+        sample_set_ids: Ids of the sample sets, in the order wanted.
+        sample_sets: One row per sample set, indexed by sample set id,
+            with the columns `name` and `color`.
+
+    Returns:
+        Sample set name mapped to colour, in the order of the ids.
+
+    Raises:
+        KeyError: If an id has no row in `sample_sets`.
+
+    Examples:
+        >>> table = pd.DataFrame(
+        ...     {"name": ["A", "B"], "color": ["red", "blue"]}, index=[0, 1]
+        ... )
+        >>> colors_of([1, 0], table)
+        {'B': 'blue', 'A': 'red'}
+    """
+    names = sample_set_names(sample_sets)
+    return {names[key]: sample_sets.color[key] for key in sample_set_ids}
+
+
+def drop_empty(
+    sample_sets: dict[int, list[int]],
+) -> dict[int, list[int]]:
+    """Leave out the sample sets that have no nodes.
+
+    Args:
+        sample_sets: Sample set id mapped to node ids, as returned by
+            `sample_sets_of`.
+
+    Returns:
+        The sets with at least one node, in the same order.
+
+    Examples:
+        >>> drop_empty({1: [0, 1], 2: []})
+        {1: [0, 1]}
+    """
+    return {key: nodes for key, nodes in sample_sets.items() if nodes}
+
+
+def individual_colors(
+    individuals: pd.DataFrame, sample_sets: pd.DataFrame
+) -> pd.Series:
+    """Return the colour of the selected individuals.
+
+    Args:
+        individuals: One row per individual, indexed by individual id,
+            with the columns `sample_set_id` and `selected`.
+        sample_sets: One row per sample set, indexed by sample set id,
+            with a column `color`.
+
+    Returns:
+        Colour of each selected individual, indexed by individual id.
+        Individuals whose sample set has no row in `sample_sets` have no
+        colour and are left out.
+
+    Examples:
+        >>> people = pd.DataFrame(
+        ...     {"sample_set_id": [0, 1, 9], "selected": [True, False, True]}
+        ... )
+        >>> sets = pd.DataFrame({"color": ["red", "blue"]}, index=[0, 1])
+        >>> individual_colors(people, sets).to_dict()
+        {0: 'red'}
+    """
+    merged = pd.merge(
+        individuals,
+        sample_sets,
+        left_on="sample_set_id",
+        right_index=True,
+    )
+    return merged.loc[merged.selected].color
+
+
+def node_colors(
+    individuals: pd.DataFrame, sample_sets: pd.DataFrame
+) -> dict[int, str]:
+    """Return the colour of every sample node, by its sample set.
+
+    Args:
+        individuals: One row per individual, with the columns
+            `sample_set_id` and `nodes`.
+        sample_sets: One row per sample set, indexed by sample set id,
+            with a column `color`.
+
+    Returns:
+        Node id mapped to the colour of the sample set of its individual,
+        whether the individual is selected or not. Nodes of an individual
+        whose sample set has no row (for example an individual without a
+        population, -1) have no entry.
+
+    Examples:
+        >>> people = pd.DataFrame(
+        ...     {"sample_set_id": [0, -1], "nodes": [[0, 1], [2]]}
+        ... )
+        >>> sets = pd.DataFrame({"color": ["red"]}, index=[0])
+        >>> node_colors(people, sets)
+        {0: 'red', 1: 'red'}
+    """
+    palette = sample_sets.color
+    colors: dict[int, str] = {}
+    for sample_set_id, nodes in zip(
+        individuals.sample_set_id, individuals.nodes, strict=True
+    ):
+        if sample_set_id not in palette.index:
+            continue
+        for node in nodes:
+            colors[int(node)] = palette[sample_set_id]
+    return colors
+
+
 def link_highlight(
     highlight: Highlight,
     widget: param.Parameterized,
