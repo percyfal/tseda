@@ -9,7 +9,8 @@ This is a different thing from the `selected` column of the individuals
 table, which says which individuals are included in the analyses.
 """
 
-from collections.abc import Callable, Iterable
+import dataclasses
+from collections.abc import Callable, Iterable, Mapping
 
 import pandas as pd
 import param
@@ -372,6 +373,184 @@ def node_colors(
         for node in nodes:
             colors[int(node)] = palette[sample_set_id]
     return colors
+
+
+@dataclasses.dataclass(frozen=True)
+class SelectionDescription:
+    """What the user has chosen, as plain data.
+
+    The description is applied to the individuals table by `resolve`, which
+    leaves the table itself alone. It has four parts, applied in this
+    order: the population reassignments and then the individual
+    assignments decide the sample set of each individual, the excluded
+    sample sets decide which individuals are not selected, and the
+    overrides then force individuals in or out.
+
+    Attributes:
+        excluded_sets: Ids of the sample sets whose individuals are not
+            selected. The default, none, selects every sample set,
+            including sets that are created later and individuals
+            without a population (-1).
+        reassignments: Population id mapped to the sample set id that its
+            individuals are given instead of the population id. An empty
+            mapping keeps every individual in the sample set of its
+            population.
+        assignments: Individual id mapped to a sample set id. This moves
+            single individuals, after the reassignments, so it also moves
+            an individual out of a reassigned population. Ids that are
+            not in the table are ignored.
+        overrides: Individual id mapped to `True` (selected) or `False`
+            (not selected), whatever the excluded sample sets say. Ids
+            that are not in the table are ignored. One mapping cannot
+            hold an individual as both selected and not selected.
+
+    The arguments are copied, so later changes to the objects passed in do
+    not change the description. Use `dataclasses.replace` to derive a new
+    description.
+
+    Examples:
+        >>> description = SelectionDescription(excluded_sets=[0, 2])
+        >>> sorted(description.excluded_sets)
+        [0, 2]
+        >>> SelectionDescription().excluded_sets
+        frozenset()
+    """
+
+    excluded_sets: frozenset[int] = frozenset()
+    reassignments: Mapping[int, int] = dataclasses.field(default_factory=dict)
+    assignments: Mapping[int, int] = dataclasses.field(default_factory=dict)
+    overrides: Mapping[int, bool] = dataclasses.field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        """Copy the arguments into plain, unshared containers."""
+        excluded = frozenset(int(i) for i in self.excluded_sets)
+        object.__setattr__(self, "excluded_sets", excluded)
+        reassignments = {
+            int(population): int(sample_set)
+            for population, sample_set in self.reassignments.items()
+        }
+        object.__setattr__(self, "reassignments", reassignments)
+        assignments = {
+            int(individual): int(sample_set)
+            for individual, sample_set in self.assignments.items()
+        }
+        object.__setattr__(self, "assignments", assignments)
+        overrides = {
+            int(individual): bool(value)
+            for individual, value in self.overrides.items()
+        }
+        object.__setattr__(self, "overrides", overrides)
+
+
+def resolve(
+    description: SelectionDescription, individuals: pd.DataFrame
+) -> pd.DataFrame:
+    """Apply a selection description to the individuals table.
+
+    The `sample_set_id` and `selected` columns of the input are ignored:
+    the sample set starts as `population`. Nothing is written to `individuals`.
+
+    Args:
+        description: The choices to apply.
+        individuals: One row per individual, indexed by individual id,
+            with a column `population`.
+
+    Returns:
+        A copy of `individuals` in which `sample_set_id` and `selected`
+        are replaced (or added if missing); the other columns, the index
+        and the order of the rows are as in the input. It can be given to
+        `sample_sets_of`, `node_colors` and the other functions on the
+        individuals table.
+
+    Examples:
+        >>> table = pd.DataFrame(
+        ...     {"population": [0, 1, 1, 1]}, index=[10, 11, 12, 13]
+        ... )
+        >>> description = SelectionDescription(
+        ...     excluded_sets=[2],
+        ...     reassignments={1: 0},
+        ...     assignments={13: 2},
+        ...     overrides={12: False},
+        ... )
+        >>> resolve(description, table)[["sample_set_id", "selected"]]
+            sample_set_id  selected
+        10              0      True
+        11              0      True
+        12              0     False
+        13              2     False
+    """
+    sample_set_id = individuals["population"].replace(
+        dict(description.reassignments)
+    )
+    moved = pd.Series(dict(description.assignments), dtype=sample_set_id.dtype)
+    moved = moved[moved.index.isin(sample_set_id.index)]
+    sample_set_id.loc[moved.index] = moved
+    selected = ~sample_set_id.isin(description.excluded_sets)
+    forced = pd.Series(dict(description.overrides), dtype=bool)
+    forced = forced[forced.index.isin(selected.index)]
+    selected.loc[forced.index] = forced
+    resolved = individuals.copy()
+    resolved["sample_set_id"] = sample_set_id
+    resolved["selected"] = selected
+    return resolved
+
+
+def sample_set_problems(
+    individuals: pd.DataFrame, sample_sets: pd.DataFrame
+) -> list[str]:
+    """List what stops the sample sets in use from being named and coloured.
+
+    Only the sample sets that are in use are checked: those with at least
+    one selected individual that has nodes. Problems in other sets do not
+    matter for what is plotted.
+
+    Args:
+        individuals: One row per individual, with the columns
+            `sample_set_id`, `selected` and `nodes`, for example the result
+            of `resolve`.
+        sample_sets: One row per sample set, indexed by sample set id, with
+            a column `name`.
+
+    Returns:
+        One message per problem, empty if there is none: a sample set that
+        is not in `sample_sets` (for example individuals without a
+        population, -1) and sample sets that share a name.
+
+    Examples:
+        >>> people = pd.DataFrame(
+        ...     {
+        ...         "sample_set_id": [0, 1, -1],
+        ...         "selected": [True, True, True],
+        ...         "nodes": [[0], [1], [2]],
+        ...     }
+        ... )
+        >>> sets = pd.DataFrame({"name": ["A", "A"]}, index=[0, 1])
+        >>> for message in sample_set_problems(people, sets):
+        ...     print(message)
+        Sample set -1 has selected samples but is not in the sample sets table.
+        Sample sets 0, 1 share the name 'A'.
+    """
+    in_use = [
+        key
+        for key, nodes in sample_sets_of(individuals).items()
+        if len(nodes) > 0
+    ]
+    problems = [
+        f"Sample set {key} has selected samples but is not in the "
+        "sample sets table."
+        for key in in_use
+        if key not in sample_sets.index
+    ]
+    names = sample_set_names(sample_sets)
+    ids_by_name: dict[str, list[int]] = {}
+    for key in in_use:
+        if key in names:
+            ids_by_name.setdefault(names[key], []).append(key)
+    for name, keys in ids_by_name.items():
+        if len(keys) > 1:
+            ids = ", ".join(str(key) for key in sorted(keys))
+            problems.append(f"Sample sets {ids} share the name {name!r}.")
+    return problems
 
 
 def link_highlight(
