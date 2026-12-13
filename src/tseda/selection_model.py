@@ -40,19 +40,21 @@ from tseda.selection import (
 )
 
 
-def _copy_nodes(cell):
-    """Return a copy of the nodes of one individual (a list or an array)."""
+def _copy_cell(cell):
+    """Return a copy of a list, array or dict held in a table cell."""
     return cell.copy() if hasattr(cell, "copy") else cell
 
 
 def _copy_individuals(table: pd.DataFrame) -> pd.DataFrame:
     """Return a copy of an individuals table that shares no mutable cells.
 
-    `DataFrame.copy` does not copy the lists or arrays held in the `nodes`
-    column, so an edit of one of them would change both tables.
+    `DataFrame.copy` does not copy the lists and arrays held in object
+    columns (`nodes`, and `location` and `parents` of tskit individuals),
+    so an edit of one of them would change both tables.
     """
     copy = table.copy()
-    copy["nodes"] = table["nodes"].map(_copy_nodes)
+    for column in table.select_dtypes(include="object").columns:
+        copy[column] = table[column].map(_copy_cell)
     return copy
 
 

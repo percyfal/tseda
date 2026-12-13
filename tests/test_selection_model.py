@@ -662,3 +662,26 @@ def test_other_unknown_targets_are_still_refused_after_a_move(selection):
         selection.reassign(1, -1)
     with pytest.raises(ValueError, match="Unknown sample set"):
         selection.assign(10, -1)
+
+
+def test_the_other_mutable_cells_of_individuals_are_copied_too(
+    individuals, sample_sets
+):
+    individuals["parents"] = [[-1, -1] for _ in range(5)]
+    individuals["location"] = [np.array([1.0, 2.0]) for _ in range(5)]
+    selection = Selection(individuals, sample_sets, palette=PALETTE)
+    individuals.at[10, "location"][0] = 99.0
+    individuals.at[10, "parents"].append(7)
+    returned = selection.individuals
+    returned.at[11, "location"][0] = 98.0
+    returned.at[11, "parents"].append(6)
+    base = selection.base_individuals
+    base.at[12, "location"][0] = 97.0
+    other = Selection(individuals, sample_sets, palette=PALETTE)
+    again = selection.individuals
+    assert again.at[10, "location"].tolist() == [1.0, 2.0]
+    assert again.at[11, "location"].tolist() == [1.0, 2.0]
+    assert again.at[12, "location"].tolist() == [1.0, 2.0]
+    assert again.at[10, "parents"] == [-1, -1]
+    assert again.at[11, "parents"] == [-1, -1]
+    assert other.individuals.at[11, "parents"] == [-1, -1]
