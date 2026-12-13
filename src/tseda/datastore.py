@@ -36,7 +36,7 @@ import panel as pn
 import param
 from panel.viewable import Viewer
 
-from tseda import config, model
+from tseda import config, model, selection
 from tseda.logging import app_logger as logger
 from tseda.model import Individual, SampleSet
 
@@ -207,10 +207,7 @@ class SampleSetsTable(Viewer):
         Returns:
             Dict: dictionary of colors
         """
-        d = {}
-        for _, row in self.data.rx.value.iterrows():
-            d[row["name"]] = row.color
-        return d
+        return selection.colors_by_name(self.data.rx.value)
 
     @property
     def names(self) -> Dict[int, str]:
@@ -221,11 +218,7 @@ class SampleSetsTable(Viewer):
             Dict: dictionary of indices (int) as keys and
             names (str) as values
         """
-        d = {}
-        for index, row in self.data.rx.value.iterrows():
-            d[index] = row["name"]
-
-        return d
+        return selection.sample_set_names(self.data.rx.value)
 
     def loc(self, i: int) -> pd.core.series.Series:
         """Returns sample set pd.core.series.Series object (dataframe row) by
@@ -552,16 +545,9 @@ class IndividualsTable(Viewer):
             `only_selected` is True, only samples marked as selected are
             included in the lists.
         """
-        sample_sets = {}
-        inds = self.data.rx.value
-        for _, ind in inds.iterrows():
-            if not ind.selected and only_selected:
-                continue
-            sample_set = ind.sample_set_id
-            if sample_set not in sample_sets:
-                sample_sets[sample_set] = []
-            sample_sets[sample_set].extend(ind.nodes)
-        return sample_sets
+        return selection.sample_sets_of(
+            self.data.rx.value, bool(only_selected)
+        )
 
     def get_population_ids(self) -> List[int]:
         """Returns a sorted list of unique population IDs present in the data.
@@ -608,12 +594,7 @@ class IndividualsTable(Viewer):
             corresponding
             individual IDs.
         """
-        inds = self.data.rx.value
-        d = {}
-        for index, ind in inds.iterrows():
-            for node in ind.nodes:
-                d[node] = index
-        return d
+        return selection.sample_to_individual(self.data.rx.value)
 
     def samples(self):
         """Yields all sample (tskit node) IDs present in the data.
@@ -625,9 +606,7 @@ class IndividualsTable(Viewer):
             int: Sample (tskit node) ID from the data.
         """
 
-        for _, ind in self.data.rx.value.iterrows():
-            for node in ind.nodes:
-                yield node
+        yield from selection.all_nodes(self.data.rx.value)
 
     def loc(self, i: int) -> pd.core.series.Series:
         """Returns the individual data, pd.core.series.Series object, for a
@@ -863,13 +842,10 @@ class DataStore(param.Parameterized):
     @property
     def color(self) -> pd.core.series.Series:
         """Return colors of selected individuals."""
-        color = pd.merge(
+        return selection.individual_colors(
             self.individuals_table.data.rx.value,
             self.sample_sets_table.data.rx.value,
-            left_on="sample_set_id",
-            right_index=True,
         )
-        return color.loc[color.selected].color
 
 
 def make_individuals_table(tsm: model.TSModel) -> IndividualsTable:

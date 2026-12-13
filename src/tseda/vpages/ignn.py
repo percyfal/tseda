@@ -21,7 +21,7 @@ import pandas as pd
 import panel as pn
 import param
 
-from tseda import config
+from tseda import config, selection
 from tseda.compute import gnn_haplotypes, gnn_samples, windows_from_size
 from tseda.selection import Highlight, individual_nodes, link_highlight
 from tseda.widgets import StackedArea, StackedBar
@@ -43,8 +43,7 @@ def populated_sample_sets(datastore) -> dict:
     Returns:
         dict: Sample set id mapped to a non-empty list of sample node ids.
     """
-    selected = datastore.individuals_table.sample_sets()
-    return {key: nodes for key, nodes in selected.items() if nodes}
+    return selection.drop_empty(datastore.individuals_table.sample_sets())
 
 
 def sample_set_colors(datastore, sample_sets: dict) -> dict:
@@ -59,9 +58,9 @@ def sample_set_colors(datastore, sample_sets: dict) -> dict:
     Returns:
         dict: Sample set name mapped to colour.
     """
-    names = datastore.sample_sets_table.names
-    table = datastore.sample_sets_table.data.rx.value
-    return {names[key]: table.color[key] for key in sample_sets}
+    return selection.colors_of(
+        sample_sets, datastore.sample_sets_table.data.rx.value
+    )
 
 
 class GNNHaplotype(View):

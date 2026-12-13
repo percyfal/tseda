@@ -13,7 +13,7 @@ import numpy as np
 import panel as pn
 import param
 
-from tseda import config
+from tseda import config, selection
 from tseda.compute import sample_nodes, tree_index_at, tree_indices
 from tseda.widgets import TreeView
 
@@ -45,15 +45,10 @@ def node_colors(datastore) -> dict:
         of an individual whose sample set is not in the sample sets table
         have no entry and keep the default fill.
     """
-    inds = datastore.individuals_table.data.rx.value
-    palette = datastore.sample_sets_table.data.rx.value.color
-    colors = {}
-    for sample_set_id, nodes in zip(inds.sample_set_id, inds.nodes):
-        if sample_set_id not in palette.index:
-            continue  # e.g. an individual without a population (-1)
-        for node in nodes:
-            colors[int(node)] = palette[sample_set_id]
-    return colors
+    return selection.node_colors(
+        datastore.individuals_table.data.rx.value,
+        datastore.sample_sets_table.data.rx.value,
+    )
 
 
 def selected_nodes(datastore) -> list:
@@ -65,9 +60,9 @@ def selected_nodes(datastore) -> list:
     Returns:
         list: Sample node ids, to be tracked in the trees.
     """
-    inds = datastore.individuals_table.data.rx.value
-    chosen = inds.loc[inds.selected]
-    return [int(node) for nodes in chosen.nodes for node in nodes]
+    return selection.selected_individual_nodes(
+        datastore.individuals_table.data.rx.value
+    )
 
 
 OPTION_ERRORS = (ValueError, TypeError, AttributeError, KeyError, IndexError)
