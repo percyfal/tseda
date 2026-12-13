@@ -355,3 +355,95 @@ def test_a_reassignment_can_remove_a_problem(individuals, sample_sets):
     )
     resolved = resolve(description, individuals)
     assert sample_set_problems(resolved, sample_sets) == []
+
+
+def test_the_description_is_read_only():
+    description = SelectionDescription(
+        reassignments={1: 0},
+        assignments={2: 0},
+        overrides={3: True},
+        added_sets={4: ("new", "#4")},
+        renamed={4: "x"},
+        recolored={4: "#x"},
+    )
+    for mapping in (
+        description.reassignments,
+        description.assignments,
+        description.overrides,
+        description.added_sets,
+        description.renamed,
+        description.recolored,
+    ):
+        with pytest.raises(TypeError):
+            mapping[99] = 1  # type: ignore[index]
+
+
+def test_the_description_can_be_copied_and_pickled():
+    import copy
+    import pickle
+
+    description = SelectionDescription(
+        excluded_sets=[1],
+        reassignments={1: 0},
+        assignments={2: 0},
+        overrides={3: True},
+        added_sets={4: ("new", "#4")},
+        renamed={4: "x"},
+        recolored={4: "#x"},
+    )
+    for other in (
+        copy.copy(description),
+        copy.deepcopy(description),
+        pickle.loads(pickle.dumps(description)),
+    ):
+        assert other == description
+        with pytest.raises(TypeError):
+            other.overrides[1] = True  # type: ignore[index]
+
+
+def test_the_description_can_be_exported_with_asdict():
+    description = SelectionDescription(
+        excluded_sets=[1],
+        reassignments={1: 0},
+        added_sets={4: ("new", "#4")},
+    )
+    exported = dataclasses.asdict(description)
+    assert exported["reassignments"] == {1: 0}
+    assert exported["added_sets"] == {4: ("new", "#4")}
+    assert exported["excluded_sets"] == frozenset([1])
+
+
+def test_the_mappings_can_be_written_as_json():
+    import json
+
+    description = SelectionDescription(overrides={3: True})
+    assert json.loads(json.dumps(description.overrides)) == {"3": True}
+
+
+def test_no_method_of_a_mapping_of_the_description_changes_it():
+    mapping = SelectionDescription(overrides={3: True}).overrides
+    with pytest.raises(TypeError):
+        mapping.update({4: False})  # type: ignore[attr-defined]
+    with pytest.raises(TypeError):
+        mapping.pop(3)  # type: ignore[attr-defined]
+    with pytest.raises(TypeError):
+        mapping.setdefault(5, True)  # type: ignore[attr-defined]
+    with pytest.raises(TypeError):
+        mapping.clear()  # type: ignore[attr-defined]
+    with pytest.raises(TypeError):
+        del mapping[3]  # type: ignore[attr-defined]
+    with pytest.raises(TypeError):
+        mapping |= {4: False}  # type: ignore[assignment]
+    assert mapping == {3: True}
+    assert mapping.copy() == {3: True}
+
+
+def test_a_copy_of_a_mapping_of_the_description_can_be_edited():
+    description = SelectionDescription(overrides={3: True})
+    exported = dataclasses.asdict(description)["overrides"]
+    with pytest.raises(TypeError):
+        exported[4] = False
+    editable = exported.copy()
+    editable[4] = False
+    assert editable == {3: True, 4: False}
+    assert description.overrides == {3: True}

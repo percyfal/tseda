@@ -375,6 +375,31 @@ def node_colors(
     return colors
 
 
+class _FrozenDict(dict):
+    """A dictionary that cannot be changed after it is made.
+
+    It is a `dict` (so it compares equal to one, `json` can write it and
+    `dataclasses.asdict` can copy it) whose methods that change it raise
+    `TypeError`. `copy` gives an ordinary dictionary.
+    """
+
+    def _read_only(self, *args, **kwargs):
+        raise TypeError("This mapping is read-only.")
+
+    __setitem__ = _read_only
+    __delitem__ = _read_only
+    __ior__ = _read_only
+    clear = _read_only
+    pop = _read_only
+    popitem = _read_only
+    setdefault = _read_only
+    update = _read_only
+
+    def __reduce__(self):
+        """Rebuild from the items, for `copy` and `pickle`."""
+        return (_FrozenDict, (dict(self),))
+
+
 @dataclasses.dataclass(frozen=True)
 class SelectionDescription:
     """What the user has chosen, as plain data.
@@ -413,8 +438,11 @@ class SelectionDescription:
     derives from the table of the data (one sample set per population).
 
     The arguments are copied, so later changes to the objects passed in do
-    not change the description. Use `dataclasses.replace` to derive a new
-    description.
+    not change the description, and the mappings are read-only: a
+    description never changes after it is made. Use `dataclasses.replace`
+    to derive a new one. `dataclasses.asdict` keeps the read-only mappings;
+    call `.copy()` on one (or `dict(...)`) for an ordinary dictionary that
+    can be edited.
 
     Examples:
         >>> description = SelectionDescription(excluded_sets=[0, 2])
@@ -442,28 +470,28 @@ class SelectionDescription:
             int(population): int(sample_set)
             for population, sample_set in self.reassignments.items()
         }
-        object.__setattr__(self, "reassignments", reassignments)
+        object.__setattr__(self, "reassignments", _FrozenDict(reassignments))
         assignments = {
             int(individual): int(sample_set)
             for individual, sample_set in self.assignments.items()
         }
-        object.__setattr__(self, "assignments", assignments)
+        object.__setattr__(self, "assignments", _FrozenDict(assignments))
         overrides = {
             int(individual): bool(value)
             for individual, value in self.overrides.items()
         }
-        object.__setattr__(self, "overrides", overrides)
+        object.__setattr__(self, "overrides", _FrozenDict(overrides))
         added = {
             int(sample_set): (str(name), str(color))
             for sample_set, (name, color) in self.added_sets.items()
         }
-        object.__setattr__(self, "added_sets", added)
+        object.__setattr__(self, "added_sets", _FrozenDict(added))
         renamed = {int(key): str(name) for key, name in self.renamed.items()}
-        object.__setattr__(self, "renamed", renamed)
+        object.__setattr__(self, "renamed", _FrozenDict(renamed))
         recolored = {
             int(key): str(color) for key, color in self.recolored.items()
         }
-        object.__setattr__(self, "recolored", recolored)
+        object.__setattr__(self, "recolored", _FrozenDict(recolored))
 
 
 def resolve(
@@ -710,7 +738,7 @@ def remove_sample_set(
         ... )
         >>> base = pd.DataFrame({"name": ["A"]}, index=[0])
         >>> removed = remove_sample_set(description, 3, base)
-        >>> removed.assignments, sorted(removed.excluded_sets)
+        >>> dict(removed.assignments), sorted(removed.excluded_sets)
         ({11: 0}, [])
     """
     in_data = sample_set_id in {int(key) for key in base.index}
