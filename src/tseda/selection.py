@@ -10,7 +10,7 @@ table, which says which individuals are included in the analyses.
 """
 
 import dataclasses
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 
 import pandas as pd
 import param
@@ -380,8 +380,8 @@ class SelectionDescription:
     """What the user has chosen, as plain data.
 
     The description is applied to the individuals table by `resolve`, which
-    leaves the table itself alone. It has four parts, applied in this
-    order: the population reassignments and then the individual
+    leaves the table itself alone. It has four parts for the individuals,
+    applied in this order: the population reassignments and then the individual
     assignments decide the sample set of each individual, the excluded
     sample sets decide which individuals are not selected, and the
     overrides then force individuals in or out.
@@ -403,6 +403,14 @@ class SelectionDescription:
             (not selected), whatever the excluded sample sets say. Ids
             that are not in the table are ignored. One mapping cannot
             hold an individual as both selected and not selected.
+        added_sets: Sample sets created by the user: sample set id mapped
+            to `(name, color)`. Use `next_sample_set_id` for the id.
+        renamed: Sample set id mapped to a new name, for sample sets of
+            the data and added ones. Ids that do not exist are ignored.
+        recolored: Sample set id mapped to a new colour, like `renamed`.
+
+    The last three describe the sample sets table, which `resolve_sample_sets`
+    derives from the table of the data (one sample set per population).
 
     The arguments are copied, so later changes to the objects passed in do
     not change the description. Use `dataclasses.replace` to derive a new
@@ -420,6 +428,11 @@ class SelectionDescription:
     reassignments: Mapping[int, int] = dataclasses.field(default_factory=dict)
     assignments: Mapping[int, int] = dataclasses.field(default_factory=dict)
     overrides: Mapping[int, bool] = dataclasses.field(default_factory=dict)
+    added_sets: Mapping[int, tuple[str, str]] = dataclasses.field(
+        default_factory=dict
+    )
+    renamed: Mapping[int, str] = dataclasses.field(default_factory=dict)
+    recolored: Mapping[int, str] = dataclasses.field(default_factory=dict)
 
     def __post_init__(self) -> None:
         """Copy the arguments into plain, unshared containers."""
@@ -440,6 +453,17 @@ class SelectionDescription:
             for individual, value in self.overrides.items()
         }
         object.__setattr__(self, "overrides", overrides)
+        added = {
+            int(sample_set): (str(name), str(color))
+            for sample_set, (name, color) in self.added_sets.items()
+        }
+        object.__setattr__(self, "added_sets", added)
+        renamed = {int(key): str(name) for key, name in self.renamed.items()}
+        object.__setattr__(self, "renamed", renamed)
+        recolored = {
+            int(key): str(color) for key, color in self.recolored.items()
+        }
+        object.__setattr__(self, "recolored", recolored)
 
 
 def resolve(
@@ -493,6 +517,281 @@ def resolve(
     resolved["sample_set_id"] = sample_set_id
     resolved["selected"] = selected
     return resolved
+
+
+def resolve_sample_sets(
+    description: SelectionDescription, base: pd.DataFrame
+) -> pd.DataFrame:
+    """Apply the sample set edits of a description to the sample sets table.
+
+    Args:
+        description: The choices to apply; only `added_sets`, `renamed`
+            and `recolored` are used.
+        base: The sample sets of the data, one row per sample set, indexed
+            by sample set id, with the columns `name`, `color` and
+            `predefined`. It is never changed.
+
+    Returns:
+        A new table with the same columns and index name: the rows of
+        `base` in their order, then the added sets in order of their id,
+        with names and colours replaced where edited. `predefined` is
+        `True` for the rows of `base` and `False` for added ones. Edits of
+        ids that do not exist are ignored, and so are added sets whose id
+        is in `base` (the data wins).
+
+    Examples:
+        >>> base = pd.DataFrame(
+        ...     {"name": ["CEU"], "color": ["red"], "predefined": [True]},
+        ...     index=pd.Index([0], name="sample_set_id"),
+        ... )
+        >>> description = SelectionDescription(
+        ...     added_sets={1: ("mine", "blue")}, renamed={0: "Utah"}
+        ... )
+        >>> resolved = resolve_sample_sets(description, base)
+        >>> resolved.name.tolist(), resolved.predefined.tolist()
+        (['Utah', 'mine'], [True, False])
+    """
+    resolved: pd.DataFrame = base[["name", "color", "predefined"]].copy()
+    resolved["predefined"] = True
+    added = {
+        key: value
+        for key, value in sorted(description.added_sets.items())
+        if key not in base.index
+    }
+    if added:
+        rows = pd.DataFrame(
+            {
+                "name": [name for name, _ in added.values()],
+                "color": [color for _, color in added.values()],
+                "predefined": False,
+            },
+            index=pd.Index(list(added), name=base.index.name),
+        )
+        resolved = pd.concat([resolved, rows])
+    for column, edits in (
+        ("name", description.renamed),
+        ("color", description.recolored),
+    ):
+        known = {k: v for k, v in edits.items() if k in resolved.index}
+        if known:
+            resolved.loc[list(known), column] = list(known.values())
+    return resolved
+
+
+def next_sample_set_id(
+    base: pd.DataFrame, description: SelectionDescription
+) -> int:
+    """Return the id for a new sample set: one more than the largest.
+
+    Args:
+        base: The sample sets of the data, indexed by sample set id.
+        description: The description with the sets added so far.
+
+    Returns:
+        The largest id in `base` or in `description.added_sets` plus one,
+        or 0 if there are none.
+
+    Examples:
+        >>> base = pd.DataFrame({"name": ["A", "B"]}, index=[0, 1])
+        >>> next_sample_set_id(base, SelectionDescription())
+        2
+        >>> next_sample_set_id(
+        ...     base, SelectionDescription(added_sets={5: ("C", "red")})
+        ... )
+        6
+    """
+    ids = {int(key) for key in base.index} | set(description.added_sets)
+    return max(ids) + 1 if ids else 0
+
+
+def unused_color(used: Iterable[str], palette: Sequence[str]) -> str:
+    """Return the first colour of the palette that is not yet used.
+
+    Args:
+        used: Colours that sample sets have.
+        palette: Colours to choose from, in order of preference.
+
+    Returns:
+        The first colour of `palette` not in `used`. When all are used,
+        the palette is cycled: the colour at the position given by the
+        number of used colours.
+
+    Raises:
+        ValueError: If the palette is empty.
+
+    Examples:
+        >>> unused_color(["red"], ["red", "green", "blue"])
+        'green'
+        >>> palette = ["red", "green", "blue"]
+        >>> unused_color(["red", "green", "blue", "red"], palette)
+        'green'
+    """
+    if len(palette) == 0:
+        raise ValueError("The palette has no colours.")
+    taken = list(used)
+    for color in palette:
+        if color not in taken:
+            return color
+    return palette[len(taken) % len(palette)]
+
+
+def check_sample_set_name(
+    name: str, sample_sets: pd.DataFrame, ignoring: int | None = None
+) -> str:
+    """Check a name for a new or renamed sample set.
+
+    Args:
+        name: The name wanted.
+        sample_sets: The sample sets table (as from `resolve_sample_sets`),
+            indexed by sample set id, with a column `name`.
+        ignoring: Id of a sample set that is being renamed, which may keep
+            its own name.
+
+    Returns:
+        The name without leading and trailing spaces.
+
+    Raises:
+        ValueError: If the name is blank or another sample set has it.
+
+    Examples:
+        >>> sets = pd.DataFrame({"name": ["A", "B"]}, index=[0, 1])
+        >>> check_sample_set_name(" C ", sets)
+        'C'
+        >>> check_sample_set_name("A", sets, ignoring=0)
+        'A'
+    """
+    clean = name.strip()
+    if not clean:
+        raise ValueError("The sample set name is empty.")
+    names = sample_sets["name"]
+    others = (
+        names
+        if ignoring is None
+        else names.drop(labels=ignoring, errors="ignore")
+    )
+    if clean in others.to_numpy():
+        raise ValueError(f"The sample set name {clean!r} is already in use.")
+    return clean
+
+
+def remove_sample_set(
+    description: SelectionDescription,
+    sample_set_id: int,
+    base: pd.DataFrame,
+) -> SelectionDescription:
+    """Remove a sample set that the user added.
+
+    Every mention of the set is removed from the description, so its
+    individuals go back to the sample set of their population (or of the
+    reassignment of their population), and a set that later gets the same
+    id does not inherit an old choice.
+
+    Args:
+        description: The description to start from, which is not changed.
+        sample_set_id: Id of an added sample set.
+        base: The sample sets of the data, indexed by sample set id. A
+            description saved earlier may have an added set with the id
+            of a set of the data (see `edit_problems`); that id is the
+            data's, so removing it is refused.
+
+    Returns:
+        A new description without the sample set.
+
+    Raises:
+        ValueError: If the id is not that of an added sample set, or is
+            the id of a sample set of the data. Sample sets of the data
+            cannot be removed.
+
+    Examples:
+        >>> description = SelectionDescription(
+        ...     added_sets={3: ("mine", "red")},
+        ...     assignments={10: 3, 11: 0},
+        ...     excluded_sets=[3],
+        ... )
+        >>> base = pd.DataFrame({"name": ["A"]}, index=[0])
+        >>> removed = remove_sample_set(description, 3, base)
+        >>> removed.assignments, sorted(removed.excluded_sets)
+        ({11: 0}, [])
+    """
+    in_data = sample_set_id in {int(key) for key in base.index}
+    if in_data or sample_set_id not in description.added_sets:
+        raise ValueError(
+            f"Sample set {sample_set_id} was not added by the user and "
+            "cannot be removed."
+        )
+
+    def keep(edits: Mapping[int, str]) -> dict[int, str]:
+        return {k: v for k, v in edits.items() if k != sample_set_id}
+
+    return dataclasses.replace(
+        description,
+        excluded_sets=description.excluded_sets - {sample_set_id},
+        reassignments={
+            k: v
+            for k, v in description.reassignments.items()
+            if v != sample_set_id
+        },
+        assignments={
+            k: v
+            for k, v in description.assignments.items()
+            if v != sample_set_id
+        },
+        added_sets={
+            k: v
+            for k, v in description.added_sets.items()
+            if k != sample_set_id
+        },
+        renamed=keep(description.renamed),
+        recolored=keep(description.recolored),
+    )
+
+
+def edit_problems(
+    description: SelectionDescription, base: pd.DataFrame
+) -> list[str]:
+    """List the edits of a description that do not fit the data.
+
+    A description that was saved earlier may not fit the data it is
+    applied to. `resolve_sample_sets` ignores such edits; this says which.
+
+    Args:
+        description: The description to check.
+        base: The sample sets of the data, indexed by sample set id.
+
+    Returns:
+        One message per problem, empty if there is none: an added sample
+        set with the id of a sample set of the data, and a rename or
+        recolour of a sample set that does not exist.
+
+    Examples:
+        >>> base = pd.DataFrame({"name": ["A"]}, index=[0])
+        >>> description = SelectionDescription(
+        ...     added_sets={0: ("B", "red")}, renamed={7: "C"}
+        ... )
+        >>> for message in edit_problems(description, base):
+        ...     print(message)
+        Added sample set 0 has the id of a sample set of the data and is \
+ignored.
+        Rename of unknown sample set 7 is ignored.
+    """
+    in_data = {int(key) for key in base.index}
+    problems = [
+        f"Added sample set {key} has the id of a sample set of the data "
+        "and is ignored."
+        for key in sorted(description.added_sets)
+        if key in in_data
+    ]
+    known = in_data | set(description.added_sets)
+    for label, edits in (
+        ("Rename", description.renamed),
+        ("Recolour", description.recolored),
+    ):
+        problems.extend(
+            f"{label} of unknown sample set {key} is ignored."
+            for key in sorted(edits)
+            if key not in known
+        )
+    return problems
 
 
 def sample_set_problems(
