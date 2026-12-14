@@ -1,6 +1,7 @@
 """Tests of the sample sets table as a view of the `Selection` model."""
 
 import pandas as pd
+import panel as pn
 import pytest
 from panel.models.tabulator import TableEditEvent
 
@@ -446,7 +447,7 @@ def test_only_added_sets_can_be_chosen_for_removal(store):
     assert select.disabled is True
     assert table.remove_sample_set_button.disabled is True
     create(table, "D")
-    assert select.options == {"D (3)": 3}
+    assert select.options == {"Choose a set": None, "D (3)": 3}
     assert select.disabled is False
     assert select.value is None
     assert table.remove_sample_set_button.disabled is True
@@ -461,10 +462,14 @@ def test_the_options_follow_the_model_and_keep_the_choice(store):
     store.selection.add_sample_set("E")
     select.value = 4
     store.selection.rename_sample_set(3, "Delta")
-    assert select.options == {"Delta (3)": 3, "E (4)": 4}
+    assert select.options == {
+        "Choose a set": None,
+        "Delta (3)": 3,
+        "E (4)": 4,
+    }
     assert select.value == 4
     store.selection.remove_sample_set(4)  # not through the table
-    assert select.options == {"Delta (3)": 3}
+    assert select.options == {"Choose a set": None, "Delta (3)": 3}
     assert select.value is None
     assert table.remove_sample_set_button.disabled is True
 
@@ -502,7 +507,7 @@ def test_a_removal_that_is_refused_shows_why(store):
     create(table, "D")
     store.selection.remove_sample_set(3)
     # A page that was not updated yet still offers the set.
-    table.remove_sample_set_select.options = {"D (3)": 3}
+    table.remove_sample_set_select.options = {"Choose a set": None, "D (3)": 3}
     table.remove_sample_set_select.value = 3
     version = store.selection.version
     table.remove_sample_set_button.param.trigger("value")
@@ -529,3 +534,20 @@ def test_an_observer_that_fails_after_a_removal_is_not_a_refusal(store):
     assert store.selection.description.added_sets == {}
     assert not table.sample_set_warning.visible
     assert table.get_ids() == [0, 1, 2]
+
+
+def test_a_mounted_select_does_not_choose_a_set_by_itself(store):
+    # Panel selects the first option of a select that is shown, unless
+    # there is a placeholder: Remove would then remove an unchosen set.
+    table = store.sample_sets_table
+    create(table, "D")
+    create(table, "E")
+    select = table.remove_sample_set_select
+    select.value = 4
+    pn.Column(select).get_root()
+    store.selection.remove_sample_set(4)
+    assert select.value is None
+    assert table.remove_sample_set_button.disabled is True
+    create(table, "F")  # the first set to appear again
+    pn.Column(select).get_root()
+    assert select.value is None

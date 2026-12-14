@@ -286,6 +286,10 @@ class SampleSetsTable(Viewer):
         }
         select = self.remove_sample_set_select
         chosen = select.value if select.value in options.values() else None
+        if options:
+            # Without a placeholder Panel selects the first set, so Remove
+            # would remove a set that nobody chose.
+            options = {"Choose a set": None, **options}
         select.options = options
         select.value = chosen
         self._refresh_removal()
