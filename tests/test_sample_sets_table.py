@@ -397,3 +397,25 @@ def test_a_table_belongs_to_one_selection(store):
     with pytest.raises(ValueError, match="already shows another"):
         table.attach(other)
     assert table.selection is store.selection
+
+
+def test_a_table_made_with_a_selection_is_enabled_by_attach(store):
+    sample_sets = store.selection.base_sample_sets.reset_index()
+    table = datastore.SampleSetsTable(
+        table=sample_sets, selection=store.selection
+    )
+    assert table.create_sample_set_button.disabled is True
+    table.attach(store.selection)
+    assert table.create_sample_set_button.disabled is False
+    assert table.create_sample_set_input.disabled is False
+    store.selection.add_sample_set("Z")
+    assert isinstance(table.table, pd.DataFrame)
+    assert "Z" in table.table["name"].tolist()
+    table.attach(store.selection)  # again: no second watcher
+    other = Selection(
+        store.selection.base_individuals,
+        store.selection.base_sample_sets,
+        palette=config.COLORS,
+    )
+    with pytest.raises(ValueError, match="already shows another"):
+        table.attach(other)

@@ -121,6 +121,7 @@ class SampleSetsTable(Viewer):
 
     def __init__(self, **params):
         super().__init__(**params)
+        self._attached: Selection | None = None
         self.table.set_index(["sample_set_id"], inplace=True)
         self.data = self.param.table.rx()
         self.create_sample_set_button = pn.widgets.Button(
@@ -181,12 +182,13 @@ class SampleSetsTable(Viewer):
                 table belongs to one selection, so make one table for each
                 `DataStore`.
         """
-        if self.selection is selection:
+        if self._attached is selection:
             return
-        if self.selection is not None:
+        if self.selection is not None and self.selection is not selection:
             raise ValueError(
                 "This sample sets table already shows another selection."
             )
+        self._attached = selection
         self.selection = selection
         selection.param.watch(self._sync, "version")
         self.create_sample_set_button.disabled = False
