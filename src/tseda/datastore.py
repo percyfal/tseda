@@ -175,7 +175,18 @@ class SampleSetsTable(Viewer):
         Args:
             selection: The model; its sample sets replace `table`, now and
                 after every change.
+
+        Raises:
+            ValueError: If the table already shows another selection. A
+                table belongs to one selection, so make one table for each
+                `DataStore`.
         """
+        if self.selection is selection:
+            return
+        if self.selection is not None:
+            raise ValueError(
+                "This sample sets table already shows another selection."
+            )
         self.selection = selection
         selection.param.watch(self._sync, "version")
         self.create_sample_set_button.disabled = False
@@ -295,7 +306,8 @@ class SampleSetsTable(Viewer):
             margin=10,
             formatters=self.formatters,
             editors=self.editors,
-            disabled=self.selection is None,
+            # Follows the attachment, also for tables made before `attach`.
+            disabled=self.param.selection.rx.is_(None),
             **kwargs,
         )
         tabulator.on_edit(

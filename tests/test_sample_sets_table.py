@@ -224,9 +224,9 @@ def test_a_table_without_a_selection_cannot_be_edited():
 
 def test_an_attached_table_can_be_edited(store):
     table = store.sample_sets_table
-    assert not table.create_sample_set_button.disabled
-    assert not table.create_sample_set_input.disabled
-    assert not table._tabulator().disabled
+    assert table.create_sample_set_button.disabled is False
+    assert table.create_sample_set_input.disabled is False
+    assert table._tabulator().disabled is False
 
 
 def test_a_table_with_sets_that_are_not_predefined_is_refused():
@@ -337,9 +337,11 @@ def test_an_observer_that_fails_with_another_error_leaves_the_table_current(
     def fail(event):
         raise RuntimeError("observer failed")
 
-    table = store.sample_sets_table
     # An observer that is registered before the table is attached stops the
     # dispatch before the table's own watcher of `version` runs.
+    table = datastore.SampleSetsTable(
+        table=store.selection.base_sample_sets.reset_index()
+    )
     selection = Selection(
         store.selection.base_individuals,
         store.selection.base_sample_sets,
@@ -352,7 +354,7 @@ def test_an_observer_that_fails_with_another_error_leaves_the_table_current(
     assert selection.version == 1
     assert table.get_ids() == [0, 1, 2, 3]
     assert table.create_sample_set_textinput is None
-    assert not table.sample_set_warning.visible
+    assert table.sample_set_warning.visible is False
 
 
 def test_a_name_given_to_the_constructor_is_cleared_after_a_create():
@@ -371,3 +373,27 @@ def test_a_name_given_to_the_constructor_is_cleared_after_a_create():
     assert other.selection.description.added_sets[3][0] == "D"
     assert table.create_sample_set_input.value == ""
     assert table.create_sample_set_input.value_input == ""
+
+
+def test_a_tabulator_made_before_the_table_is_attached_becomes_editable():
+    store = make_store()
+    sample_sets = store.selection.base_sample_sets.reset_index()
+    table = datastore.SampleSetsTable(table=sample_sets)
+    tabulator = table._tabulator()
+    assert tabulator.disabled is True
+    table.attach(store.selection)
+    assert tabulator.disabled is False
+    assert table._tabulator().disabled is False
+
+
+def test_a_table_belongs_to_one_selection(store):
+    table = store.sample_sets_table
+    table.attach(store.selection)  # the same one again is fine
+    other = Selection(
+        store.selection.base_individuals,
+        store.selection.base_sample_sets,
+        palette=config.COLORS,
+    )
+    with pytest.raises(ValueError, match="already shows another"):
+        table.attach(other)
+    assert table.selection is store.selection
