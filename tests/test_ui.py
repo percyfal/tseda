@@ -76,8 +76,15 @@ def test_component(page, port, ds):
     )
     page.get_by_role("button", name="Reassign").click()
     wait_until(lambda: ds.selection.description.reassignments == {1: 0})
+    # The table is drawn again: wait for it before the next click, which
+    # would otherwise be lost while the page is redrawn.
+    set_names = page.locator(
+        ".tabulator-cell[tabulator-field='name_sample_set']"
+    )
+    expect(set_names.first).to_have_text("renamed_in_ui")
     page.get_by_role("button", name="Restore").click()
     wait_until(lambda: ds.selection.description.reassignments == {})
+    expect(set_names.first).to_have_text("CHB")
 
     page.get_by_role("button", name="Structure").click()
     time.sleep(10)

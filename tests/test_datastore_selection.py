@@ -226,6 +226,39 @@ def test_the_individuals_table_has_no_choices_of_its_own():
         )
 
 
+def test_the_ids_are_compared_by_value_not_by_type():
+    # The same ids stored as int32 and int64 are not a choice.
+    individuals = pd.DataFrame(
+        {
+            "id": [0, 1],
+            "nodes": [[0], [1]],
+            "population": pd.Series([0, 1], dtype="int32"),
+            "sample_set_id": pd.Series([0, 1], dtype="int64"),
+            "selected": [True, True],
+            "longitude": [None] * 2,
+            "latitude": [None] * 2,
+            "name": ["a", "b"],
+        }
+    )
+    sample_sets = pd.DataFrame(
+        {
+            "sample_set_id": [0, 1],
+            "name": ["A", "B"],
+            "color": ["#aa0000", "#00aa00"],
+            "predefined": [True, True],
+        }
+    )
+    sample_sets_table = datastore.SampleSetsTable(table=sample_sets)
+    store = datastore.DataStore(
+        tsm=None,
+        individuals_table=datastore.IndividualsTable(
+            table=individuals, sample_sets_table=sample_sets_table
+        ),
+        sample_sets_table=sample_sets_table,
+    )
+    assert store.selection.version == 0
+
+
 # The choosing of sample sets, the reassignment and the restore are done
 # through the selection since Step 5 C2c-1: `tests/test_individuals_table.py`.
 

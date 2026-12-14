@@ -31,6 +31,7 @@ TreeSequence.
 from collections.abc import Callable
 from typing import Dict, List, Optional, Tuple
 
+import numpy as np
 import pandas as pd
 import panel as pn
 import param
@@ -1075,7 +1076,10 @@ class DataStore(param.Parameterized):
             )
         frame = individuals_table.data.rx.value
         if not (
-            frame["sample_set_id"].equals(frame["population"])
+            np.array_equal(
+                frame["sample_set_id"].to_numpy(),
+                frame["population"].to_numpy(),
+            )
             and frame["selected"].astype(bool).all()
         ):
             raise ValueError(
