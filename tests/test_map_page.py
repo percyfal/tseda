@@ -4,8 +4,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from tseda import datastore
 from tseda.compute import lonlat_to_mercator
-from tseda.selection import Highlight
+from tseda.selection import NO_COLOR, Highlight
 from tseda.vpages.map import GeoMap, tiles_options
 from tseda.widgets import SampleMap
 
@@ -41,21 +42,86 @@ def test_map_colours_follow_the_sample_sets(ds, geomap):
 
 
 def test_unselected_individuals_are_not_on_the_map(ds, geomap):
-    inds = ds.individuals_table.data.rx.value
-    inds.loc[inds.index[:3], "selected"] = False
-    assert not set(inds.index[:3]) & set(geomap.points().index)
+    for individual in range(3):
+        ds.selection.override(individual, False)
+    assert not {0, 1, 2} & set(geomap.points().index)
 
 
 def test_map_details_are_aligned_with_the_points(ds, geomap):
     # Leave out the first individuals so that ids differ from positions.
-    inds = ds.individuals_table.data.rx.value
-    inds.loc[inds.index[:3], "selected"] = False
+    for individual in range(3):
+        ds.selection.override(individual, False)
+    inds = ds.selection.individuals
     points = geomap.points()
     details = geomap.details(points)
     expected = inds.loc[points.index, ["name", "population", "sample_set_id"]]
     pd.testing.assert_frame_equal(details, expected)
     # The rows are individuals, not positions: ids and names differ.
     assert details.index.tolist() != list(range(len(details)))
+
+
+def make_store():
+    """Return a store with an individual (3) in a set without a row."""
+    individuals = pd.DataFrame(
+        {
+            "id": range(4),
+            "nodes": [[0, 1], [2, 3], [4, 5], [6, 7]],
+            "population": [0, 1, 1, -1],
+            "sample_set_id": [0, 1, 1, -1],
+            "selected": [True] * 4,
+            "longitude": [10.0, 11.0, None, 12.0],
+            "latitude": [50.0, 51.0, None, 52.0],
+            "name": [f"ind{i}" for i in range(4)],
+        }
+    )
+    sample_sets = pd.DataFrame(
+        {
+            "sample_set_id": [0, 1],
+            "name": ["A", "B"],
+            "color": ["#aa0000", "#00aa00"],
+            "predefined": [True, True],
+        }
+    )
+    sample_sets_table = datastore.SampleSetsTable(table=sample_sets)
+    individuals_table = datastore.IndividualsTable(
+        table=individuals, sample_sets_table=sample_sets_table
+    )
+    return datastore.DataStore(
+        tsm=None,
+        individuals_table=individuals_table,
+        sample_sets_table=sample_sets_table,
+    )
+
+
+def test_an_individual_in_a_set_without_a_row_is_drawn_in_grey():
+    store = make_store()
+    points = GeoMap(datastore=store).points()
+    assert points.index.tolist() == [0, 1, 2, 3]
+    assert points.color.tolist() == [
+        "#aa0000",
+        "#00aa00",
+        "#00aa00",
+        NO_COLOR,
+    ]
+
+
+def test_the_map_draws_an_individual_moved_to_a_set_without_a_row():
+    # The table refuses such a move; the model does not.
+    store = make_store()
+    store.selection.assign(0, -1)
+    points = GeoMap(datastore=store).points()
+    assert points.color.tolist()[0] == NO_COLOR
+
+
+def test_the_map_survives_removing_the_set_that_gave_the_colour():
+    store = make_store()
+    new = store.selection.add_sample_set("D")
+    store.selection.assign(1, new)
+    geomap = GeoMap(datastore=store)
+    new_color = store.selection.sample_sets.color[new]
+    assert geomap.points().color.tolist()[1] == new_color
+    store.selection.remove_sample_set(new)
+    assert geomap.points().color.tolist()[1] == "#00aa00"  # set 1 again
 
 
 def test_map_uses_the_chosen_tiles(ds, geomap):

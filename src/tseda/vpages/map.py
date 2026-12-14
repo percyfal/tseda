@@ -73,7 +73,7 @@ class GeoMap(View):
             )
 
     def _selected_individuals(self) -> pd.DataFrame:
-        inds = self.datastore.individuals_table.data.rx.value
+        inds = self.datastore.selection.individuals
         return inds.loc[inds.selected]
 
     def points(self) -> pd.DataFrame:
@@ -87,7 +87,7 @@ class GeoMap(View):
         """
         inds = self._selected_individuals()
         x, y = lonlat_to_mercator(inds.longitude, inds.latitude)
-        color = self.datastore.color.loc[inds.index]
+        color = self.datastore.selection.individual_colors()
         return pd.DataFrame({"x": x, "y": y, "color": color}, index=inds.index)
 
     def details(self, points: pd.DataFrame) -> pd.DataFrame:
@@ -100,7 +100,7 @@ class GeoMap(View):
             pd.DataFrame: The name, population and sample set id of each
             row of `points`.
         """
-        inds = self.datastore.individuals_table.data.rx.value
+        inds = self.datastore.selection.individuals
         return inds.loc[points.index, ["name", "population", "sample_set_id"]]
 
     @pn.depends("individuals_table.version", "tiles_selector")

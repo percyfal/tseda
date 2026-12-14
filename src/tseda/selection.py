@@ -305,6 +305,10 @@ def drop_empty(
     return {key: nodes for key, nodes in sample_sets.items() if nodes}
 
 
+NO_COLOR = "#999999"
+"""Colour of an individual whose sample set has no row, a neutral grey."""
+
+
 def individual_colors(
     individuals: pd.DataFrame, sample_sets: pd.DataFrame
 ) -> pd.Series:
@@ -317,9 +321,10 @@ def individual_colors(
             with a column `color`.
 
     Returns:
-        Colour of each selected individual, indexed by individual id.
-        Individuals whose sample set has no row in `sample_sets` have no
-        colour and are left out.
+        Colour of each selected individual, indexed by individual id, in
+        the order of `individuals`. An individual whose sample set has no
+        row in `sample_sets` (for example one without a population, -1)
+        gets `NO_COLOR`, so that every selected individual can be drawn.
 
     Examples:
         >>> people = pd.DataFrame(
@@ -327,15 +332,11 @@ def individual_colors(
         ... )
         >>> sets = pd.DataFrame({"color": ["red", "blue"]}, index=[0, 1])
         >>> individual_colors(people, sets).to_dict()
-        {0: 'red'}
+        {0: 'red', 2: '#999999'}
     """
-    merged = pd.merge(
-        individuals,
-        sample_sets,
-        left_on="sample_set_id",
-        right_index=True,
-    )
-    return merged.loc[merged.selected].color
+    chosen = individuals.loc[individuals.selected]
+    colors = chosen.sample_set_id.map(sample_sets.color)
+    return colors.fillna(NO_COLOR).rename("color")
 
 
 def node_colors(
