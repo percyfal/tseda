@@ -30,9 +30,27 @@ def test_component(page, port, ds):
 
     # A new sample set shows up in the sample sets table.
     page.get_by_label("Create new sample set").first.fill("ui_new_set")
+    # The browser sends the typed text a moment after the key strokes; a
+    # person is slower to reach the button than this script is.
+    time.sleep(1)
     page.get_by_role("button", name="Create").first.click()
     time.sleep(5)
     expect(page.get_by_text("ui_new_set").nth(0)).to_be_visible()
+
+    # A cell of the table can be edited, and a taken name is refused.
+    names = page.locator(".tabulator-cell[tabulator-field='name']")
+    names.first.dblclick()
+    page.keyboard.press("Control+A")
+    page.keyboard.type("renamed_in_ui")
+    page.keyboard.press("Enter")
+    time.sleep(3)
+    expect(page.get_by_text("renamed_in_ui").nth(0)).to_be_visible()
+    names.nth(1).dblclick()
+    page.keyboard.press("Control+A")
+    page.keyboard.type("renamed_in_ui")
+    page.keyboard.press("Enter")
+    time.sleep(3)
+    expect(page.get_by_text("already in use").nth(0)).to_be_visible()
 
     page.get_by_role("button", name="Structure").click()
     time.sleep(10)

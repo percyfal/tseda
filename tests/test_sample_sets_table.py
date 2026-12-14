@@ -222,3 +222,36 @@ def test_an_edit_changes_the_set_of_that_row_not_the_set_with_that_number():
     store = make_store(ids=(10, 20, 30))
     edit(store.sample_sets_table._tabulator(), 1, "name", "Beta")
     assert store.selection.description.renamed == {20: "Beta"}
+
+
+def test_a_name_with_spaces_is_shown_as_the_model_holds_it(store):
+    table = store.sample_sets_table
+    tabulator = table._tabulator()
+    edit(tabulator, 0, "name", " A ")
+    assert store.selection.version == 0
+    assert list(tabulator.value.name) == ["A", "B", "C"]
+    assert not table.sample_set_warning.visible
+
+
+def test_the_name_typed_in_the_input_is_known_before_it_is_committed(store):
+    # The browser sends `value_input` at every key stroke but `value` only
+    # when the input is left, which can be after the button is handled.
+    table = store.sample_sets_table
+    table.create_sample_set_input.value_input = "typed"
+    table.create_sample_set_button.param.trigger("value")
+    assert store.selection.description.added_sets[3][0] == "typed"
+    assert table.create_sample_set_input.value_input == ""
+
+
+def test_the_input_is_emptied_when_the_name_is_cleared(store):
+    table = store.sample_sets_table
+    table.create_sample_set_input.value_input = "typed"
+    table.create_sample_set_textinput = None
+    assert table.create_sample_set_input.value == ""
+    assert table.create_sample_set_input.value_input == ""
+
+
+def test_the_quick_view_shows_the_warning(store):
+    table = store.sample_sets_table
+    card = table.sidebar_table()
+    assert table.sample_set_warning in card[0]

@@ -131,11 +131,33 @@ class SampleSetsTable(Viewer):
         self.sample_set_warning = pn.pane.Alert(
             "", alert_type="warning", visible=False
         )
+        # The browser sends the text of a text input when the input is left
+        # or Enter is pressed, and not always before a click on the button
+        # is handled. `value_input` is sent at every key stroke, so the
+        # name is up to date when the button is pressed.
+        self.create_sample_set_input = pn.widgets.TextInput(
+            name=self.param.create_sample_set_textinput.label,
+            description=self.param.create_sample_set_textinput.doc,
+        )
+        self.create_sample_set_input.param.watch(
+            self._typed, ["value", "value_input"]
+        )
+        self.param.watch(self._cleared, "create_sample_set_textinput")
         # Registered here, before anything that depends on the button, so
         # the set exists when the pages that list sample sets update.
         self.create_sample_set_button.param.watch(
             self._create_sample_set, "value"
         )
+
+    def _typed(self, *events) -> None:
+        """Keep the parameter equal to the text in the input."""
+        self.create_sample_set_textinput = events[-1].new
+
+    def _cleared(self, event) -> None:
+        """Empty the input when the parameter is set to nothing."""
+        if not event.new and self.create_sample_set_input.value_input:
+            self.create_sample_set_input.value = ""
+            self.create_sample_set_input.value_input = ""
 
     def attach(self, selection: Selection) -> None:
         """Show and edit the sample sets of a selection.
@@ -198,6 +220,7 @@ class SampleSetsTable(Viewer):
         if self.selection is None:
             return
         sample_set_id = int(tabulator.value.index[event.row])
+        version = self.selection.version
         try:
             if event.column == "name":
                 self.selection.rename_sample_set(sample_set_id, event.value)
@@ -210,6 +233,10 @@ class SampleSetsTable(Viewer):
             self._sync()
             return
         self.sample_set_warning.visible = False
+        if self.selection.version == version:
+            # Accepted, but nothing changed (for example a name with
+            # spaces around it): show what the model holds.
+            self._sync()
 
     def _tabulator(self, **kwargs) -> pn.widgets.Tabulator:
         """Return a table of the sample sets whose edits go to the model."""
@@ -301,7 +328,7 @@ class SampleSetsTable(Viewer):
         """
         table = self._tabulator(hidden_columns=["id"])
         return pn.Card(
-            pn.Column(self.tooltip, table),
+            pn.Column(self.tooltip, table, self.sample_set_warning),
             title="Sample sets table quick view",
             collapsed=True,
             header_background=config.SIDEBAR_BACKGROUND,
@@ -317,7 +344,7 @@ class SampleSetsTable(Viewer):
         """
         return pn.Column(
             pn.Card(
-                self.param.create_sample_set_textinput,
+                self.create_sample_set_input,
                 self.create_sample_set_button,
                 title="Sample sets table options",
                 collapsed=False,
