@@ -8,6 +8,23 @@ from tseda import app, datastore
 CLICKS = 2
 
 
+def click_until(button, condition, attempts=3):
+    """Click a button until the server has reacted to it.
+
+    A click made while the server still draws the page after the previous
+    change can be lost. The buttons used with this one can be clicked again
+    without harm.
+    """
+    for attempt in range(attempts):
+        button.click()
+        try:
+            wait_until(condition, timeout=5.0)
+            return
+        except AssertionError:
+            if attempt == attempts - 1:
+                raise
+
+
 def wait_until(condition, timeout=15.0):
     """Wait until the server thread has made `condition` true."""
     deadline = time.time() + timeout
@@ -82,9 +99,37 @@ def test_component(page, port, ds):
         ".tabulator-cell[tabulator-field='name_sample_set']"
     )
     expect(set_names.first).to_have_text("renamed_in_ui")
-    page.get_by_role("button", name="Restore").click()
-    wait_until(lambda: ds.selection.description.reassignments == {})
+    click_until(
+        page.get_by_role("button", name="Restore"),
+        lambda: ds.selection.description.reassignments == {},
+    )
     expect(set_names.first).to_have_text("CHB")
+
+    # Cells of the individuals table go to the selection.
+    table = page.locator(
+        ".tabulator", has=page.locator("[tabulator-field='name_individual']")
+    ).first
+    cell = table.locator(".tabulator-cell[tabulator-field='sample_set_id']")
+    cell.first.dblclick()
+    page.keyboard.press("Control+A")
+    page.keyboard.type("2")
+    page.keyboard.press("Enter")
+    wait_until(lambda: ds.selection.description.assignments == {0: 2})
+    expect(cell.first).to_have_text("2")
+    cell.nth(1).dblclick()
+    page.keyboard.press("Control+A")
+    page.keyboard.type("99")
+    page.keyboard.press("Enter")
+    expect(page.get_by_text("Unknown sample set 99").nth(0)).to_be_visible()
+    expect(cell.nth(1)).to_have_text("1")
+    ticks = table.locator(".tabulator-cell[tabulator-field='selected']")
+    ticks.nth(2).dblclick()
+    page.locator(".tabulator-edit-list-item").filter(has_text="false").click()
+    wait_until(lambda: ds.selection.description.overrides == {2: False})
+    click_until(
+        page.get_by_role("button", name="Clear manual choices"),
+        lambda: ds.selection.description.overrides == {},
+    )
 
     page.get_by_role("button", name="Structure").click()
     time.sleep(10)

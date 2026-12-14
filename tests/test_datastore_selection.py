@@ -275,14 +275,8 @@ def test_a_table_edit_does_not_notify_watchers(small):
     assert len(seen) == 1
 
 
-def test_editing_the_combined_table_does_not_reach_the_data(small):
-    # The Tabulator of the individuals page shows a merged copy, so a cell
-    # edit there (e.g. the `selected` tick) changes the copy only.
-    table = small.individuals_table
-    combined = table.combine_tables(table.data)
-    assert combined.value is not table.table
-    combined.value.loc[0, "selected"] = False
-    assert table.data.rx.value.loc[0, "selected"]
+# Cell edits of the page table go to the selection since Step 5 C2c-2:
+# `tests/test_individuals_table.py`.
 
 
 # ---------------------------------------------------------------------------
