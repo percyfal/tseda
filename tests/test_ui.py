@@ -120,7 +120,7 @@ def test_component(page, port, ds):
     page.keyboard.press("Control+A")
     page.keyboard.type("99")
     page.keyboard.press("Enter")
-    expect(page.get_by_text("Unknown sample set 99").nth(0)).to_be_visible()
+    expect(page.get_by_text("Sample set 99 has no row").nth(0)).to_be_visible()
     expect(cell.nth(1)).to_have_text("1")
     ticks = table.locator(".tabulator-cell[tabulator-field='selected']")
     ticks.nth(2).dblclick()
