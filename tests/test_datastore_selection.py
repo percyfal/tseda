@@ -15,6 +15,7 @@ import pandas as pd
 import pytest
 
 from tseda import datastore
+from tseda.selection import NO_COLOR
 from tseda.vpages import ignn, trees
 
 # ---------------------------------------------------------------------------
@@ -134,12 +135,13 @@ def test_names_and_colours_by_name(small):
     }
 
 
-def test_datastore_color_is_for_selected_individuals_in_known_sets(small):
-    # Individual 3 has no sample set in the sample sets table, so it has
-    # no colour; individuals 2, 4 are not selected.
+def test_datastore_color_is_for_selected_individuals(small):
+    # Individual 3 has no sample set in the sample sets table, so it gets
+    # the neutral colour; individuals 2, 4 are not selected.
     assert small.color.to_dict() == {
         0: "#00aa00",
         1: "#aa0000",
+        3: NO_COLOR,
         5: "#aa0000",
         6: "#0000aa",
     }

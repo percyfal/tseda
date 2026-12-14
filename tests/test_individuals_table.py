@@ -81,7 +81,7 @@ def test_a_change_of_the_model_reaches_the_table_and_its_users(store):
     assert table.sample_sets(only_selected=False)[0] == [0, 1, 2, 3, 4, 5, 10]
     store.selection.override(0, False)
     assert selected_ids(table) == [1, 2, 3, 4, 5, 6]
-    assert store.color.index.tolist() == [1, 2, 4, 5, 6]
+    assert store.color.index.tolist() == [1, 2, 3, 4, 5, 6]
 
 
 def test_the_version_follows_the_selection(store):
@@ -145,8 +145,7 @@ def test_the_page_table_leaves_out_individuals_without_a_set_row(store):
 
 def test_the_map_is_drawn_again_when_the_selection_changes(store, monkeypatch):
     # The map is on the page of the controls, so it follows the table.
-    # Individual 3 is in no sample set of the table, so it has no colour.
-    store.selection.override(3, False)
+    # Individual 3 is in no sample set of the table: it is drawn in grey.
     geomap = GeoMap(datastore=store)
     drawn = []
     original = geomap.points

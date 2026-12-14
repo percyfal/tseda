@@ -6,6 +6,7 @@ import param
 import pytest
 
 from tseda.selection import (
+    NO_COLOR,
     Highlight,
     all_nodes,
     colors_by_name,
@@ -290,12 +291,21 @@ def test_drop_empty_keeps_order(individuals):
     assert drop_empty({}) == {}
 
 
-def test_individual_colors_are_of_selected_individuals_in_known_sets(
+def test_individual_colors_are_of_selected_individuals(
     individuals, sample_sets
 ):
     colors = individual_colors(individuals, sample_sets)
-    # Individual 2 is not selected, 3 has no sample set row, 4 is fine.
-    assert colors.to_dict() == {0: "#b", 1: "#a", 4: "#c"}
+    # Individual 2 is not selected; 3 has no sample set row: neutral grey.
+    assert colors.to_dict() == {0: "#b", 1: "#a", 3: NO_COLOR, 4: "#c"}
+    assert colors.index.tolist() == [0, 1, 3, 4]  # the order of the people
+    assert colors.name == "color"
+
+
+def test_individual_colors_without_a_selected_individual_is_empty(
+    individuals, sample_sets
+):
+    individuals["selected"] = False
+    assert individual_colors(individuals, sample_sets).empty
 
 
 def test_node_colors_cover_unselected_individuals_not_unknown_sets(
