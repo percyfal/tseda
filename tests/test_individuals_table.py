@@ -6,6 +6,7 @@ import pytest
 
 from tseda import datastore
 from tseda.selection_model import Selection
+from tseda.vpages.map import GeoMap
 
 # Individuals 0 to 6 are in populations 1, 0, 1, -1, 2, 0 and 2; the sample
 # sets table has the sets 0, 1 and 2 (A, B and C). Individual 3 has no set.
@@ -107,7 +108,7 @@ def page_table(table):
 
 
 def test_the_page_table_is_drawn_again_on_a_change(store):
-    pane, tabulator = page_table(store.individuals_table)
+    _pane, tabulator = page_table(store.individuals_table)
     first = tabulator()
     assert first.value.selected.all()
     store.selection.override(0, False)
@@ -120,6 +121,26 @@ def test_the_page_table_shows_the_new_names_of_the_sets(store):
     _, tabulator = page_table(store.individuals_table)
     store.selection.rename_sample_set(1, "Beta")
     assert "Beta" in tabulator().value.name_sample_set.tolist()
+
+
+def test_the_map_is_drawn_again_when_the_selection_changes(store, monkeypatch):
+    # The map is on the page of the controls, so it follows the table.
+    # Individual 3 is in no sample set of the table, so it has no colour.
+    store.selection.override(3, False)
+    geomap = GeoMap(datastore=store)
+    drawn = []
+    original = geomap.points
+    monkeypatch.setattr(
+        geomap,
+        "points",
+        lambda: drawn.append(original().index.tolist()) or original(),
+    )
+    _ = pn.param.ParamMethod(geomap.__panel__)
+    assert len(drawn) == 1
+    assert 0 in drawn[0]
+    store.selection.override(0, False)
+    assert len(drawn) == 2
+    assert 0 not in drawn[1]
 
 
 def test_a_new_sample_set_is_offered_for_reassignment(store):
@@ -291,9 +312,7 @@ def test_attaching_tells_a_table_drawn_before(store):
 def failing_store():
     """Return a store whose selection has an observer that fails."""
     individuals_table, sample_sets_table = make_tables()
-    selection = Selection(
-        individuals_table.table, sample_sets_table.table
-    )
+    selection = Selection(individuals_table.table, sample_sets_table.table)
 
     def fail(event):
         raise RuntimeError("observer")

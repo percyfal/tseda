@@ -8,6 +8,14 @@ from tseda import app, datastore
 CLICKS = 2
 
 
+def wait_until(condition, timeout=15.0):
+    """Wait until the server thread has made `condition` true."""
+    deadline = time.time() + timeout
+    while not condition():
+        assert time.time() < deadline, "the server did not react in time"
+        time.sleep(0.1)
+
+
 def test_component(page, port, ds):
     url = f"http://localhost:{port}"
     component = app.DataStoreApp(
@@ -56,13 +64,20 @@ def test_component(page, port, ds):
     expect(page.get_by_role("button", name="Refresh")).to_have_count(0)
     page.get_by_label("Original population ID").select_option(label="1")
     page.get_by_label("New sample set ID").select_option(label="0")
-    time.sleep(1)
+    individuals = ds.individuals_table
+    wait_until(
+        lambda: (
+            (
+                individuals.population_from.value,
+                individuals.sample_set_to.value,
+            )
+            == (1, 0)
+        )
+    )
     page.get_by_role("button", name="Reassign").click()
-    time.sleep(3)
-    assert ds.selection.description.reassignments == {1: 0}
+    wait_until(lambda: ds.selection.description.reassignments == {1: 0})
     page.get_by_role("button", name="Restore").click()
-    time.sleep(3)
-    assert ds.selection.description.reassignments == {}
+    wait_until(lambda: ds.selection.description.reassignments == {})
 
     page.get_by_role("button", name="Structure").click()
     time.sleep(10)
