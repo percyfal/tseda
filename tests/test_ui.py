@@ -28,6 +28,12 @@ def test_component(page, port, ds):
     expect(page.get_by_text("Original population ID").nth(0)).to_be_visible()
     expect(page.get_by_text("Create new sample set").nth(0)).to_be_visible()
 
+    # A new sample set shows up in the sample sets table.
+    page.get_by_label("Create new sample set").first.fill("ui_new_set")
+    page.get_by_role("button", name="Create").first.click()
+    time.sleep(5)
+    expect(page.get_by_text("ui_new_set").nth(0)).to_be_visible()
+
     page.get_by_role("button", name="Structure").click()
     time.sleep(10)
     expect(page.get_by_text("GNN cluster plot").nth(0)).to_be_visible()

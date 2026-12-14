@@ -47,7 +47,6 @@ def widgets_reset():
     cls.restore_button.value = False
     cls.population_from.value = None
     cls.sample_set_to.value = None
-    datastore.SampleSetsTable.sample_set_warning.visible = False
 
 
 @pytest.fixture
@@ -312,33 +311,8 @@ def test_editing_the_combined_table_does_not_reach_the_data(small):
 # ---------------------------------------------------------------------------
 
 
-def test_a_new_sample_set_gets_the_next_id_and_is_not_predefined(small):
-    sample_sets = small.sample_sets_table
-    sample_sets.create_sample_set_textinput = "D"
-    sample_sets.create_new_sample_set()
-    table = sample_sets.data.rx.value
-    assert table.index.tolist() == [0, 1, 2, 3]
-    assert table.name[3] == "D"
-    assert not table.predefined[3]
-    assert sample_sets.names[3] == "D"
-    assert sample_sets.create_sample_set_textinput is None
-
-
-def test_a_duplicate_sample_set_name_is_refused_with_a_warning(small):
-    sample_sets = small.sample_sets_table
-    sample_sets.create_sample_set_textinput = "A"
-    sample_sets.create_new_sample_set()
-    assert len(sample_sets.data.rx.value) == 3
-    assert sample_sets.sample_set_warning.visible
-
-
-def test_sample_set_names_are_not_checked_for_duplicates_when_edited(small):
-    # Only creating a set checks the name; editing a cell does not, so two
-    # sets can share a name and `color_by_name` then keeps one of them.
-    sample_sets = small.sample_sets_table
-    sample_sets.data.rx.value.loc[1, "name"] = "A"
-    assert list(sample_sets.names.values()) == ["A", "A", "C"]
-    assert sample_sets.color_by_name == {"A": "#00aa00", "C": "#0000aa"}
+# The creation and editing of sample sets is a view of `Selection` since
+# Step 5 C2b and is tested in `tests/test_sample_sets_table.py`.
 
 
 # ---------------------------------------------------------------------------

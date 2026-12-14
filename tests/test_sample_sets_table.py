@@ -1,0 +1,224 @@
+"""Tests of the sample sets table as a view of the `Selection` model."""
+
+import pandas as pd
+import pytest
+from panel.models.tabulator import TableEditEvent
+
+from tseda import config, datastore
+
+
+def make_store(ids=(0, 1, 2)):
+    """Return a `DataStore` over sample sets with the given ids."""
+    individuals = pd.DataFrame(
+        {
+            "id": range(7),
+            "nodes": [[0, 1], [2, 3], [4, 5], [6, 7], [8, 9], [10], []],
+            "population": [ids[1], ids[0], ids[1], -1, ids[2], ids[0], ids[2]],
+            "sample_set_id": [
+                ids[1],
+                ids[0],
+                ids[1],
+                -1,
+                ids[2],
+                ids[0],
+                ids[2],
+            ],
+            "selected": [True] * 7,
+            "longitude": [None] * 7,
+            "latitude": [None] * 7,
+            "name": [f"ind{i}" for i in range(7)],
+        }
+    )
+    sample_sets = pd.DataFrame(
+        {
+            "sample_set_id": list(ids),
+            "name": ["A", "B", "C"],
+            "color": ["#aa0000", "#00aa00", "#0000aa"],
+            "predefined": [True, True, True],
+        }
+    )
+    sample_sets_table = datastore.SampleSetsTable(table=sample_sets)
+    individuals_table = datastore.IndividualsTable(
+        table=individuals, sample_sets_table=sample_sets_table
+    )
+    return datastore.DataStore(
+        tsm=None,
+        individuals_table=individuals_table,
+        sample_sets_table=sample_sets_table,
+    )
+
+
+@pytest.fixture
+def store():
+    """Return a `DataStore` over three sample sets and seven individuals."""
+    return make_store()
+
+
+def create(table, name):
+    """Type a name and click the Create button."""
+    table.create_sample_set_textinput = name
+    table.create_sample_set_button.param.trigger("value")
+
+
+def edit(tabulator, row, column, value):
+    """Edit a cell as the browser does: patch the value, send the event."""
+    # The browser sends the row within the page; Panel adds the offset.
+    position = row + (tabulator.page - 1) * tabulator.page_size
+    index = tabulator.value.index[position]
+    tabulator.value.at[index, column] = value
+    tabulator._process_event(TableEditEvent(None, column=column, row=row))
+
+
+def test_the_table_shows_the_sample_sets_of_the_selection(store):
+    table = store.sample_sets_table
+    assert table.selection is store.selection
+    pd.testing.assert_frame_equal(
+        table.data.rx.value, store.selection.sample_sets
+    )
+
+
+def test_a_new_set_gets_the_next_id_and_the_first_unused_colour(store):
+    table = store.sample_sets_table
+    create(table, "D")
+    row = table.data.rx.value.loc[3]
+    assert (row["name"], row["color"], row["predefined"]) == (
+        "D",
+        config.COLORS[0],
+        False,
+    )
+    assert store.selection.description.added_sets == {
+        3: ("D", config.COLORS[0])
+    }
+    assert store.selection.version == 1
+    assert table.names[3] == "D"
+    assert table.create_sample_set_textinput is None
+    assert not table.sample_set_warning.visible
+
+
+def test_a_second_set_gets_the_next_colour(store):
+    table = store.sample_sets_table
+    create(table, "D")
+    create(table, "E")
+    assert table.data.rx.value.color[4] == config.COLORS[1]
+
+
+def test_a_taken_or_blank_name_is_refused_with_a_message(store):
+    table = store.sample_sets_table
+    for name, word in (("A", "in use"), ("  ", "empty"), (None, "empty")):
+        table.sample_set_warning.visible = False
+        create(table, name)
+        assert table.sample_set_warning.visible
+        assert word in table.sample_set_warning.object.lower()
+    assert len(table.data.rx.value) == 3
+    assert store.selection.version == 0
+
+
+def test_a_good_name_hides_an_earlier_warning(store):
+    table = store.sample_sets_table
+    create(table, "A")
+    create(table, "D")
+    assert not table.sample_set_warning.visible
+
+
+def test_the_set_exists_when_others_react_to_the_button(store):
+    # The individuals table refreshes on the button, like this observer.
+    table = store.sample_sets_table
+    seen = []
+    table.create_sample_set_button.param.watch(
+        lambda event: seen.append(table.get_ids()), "value"
+    )
+    create(table, "D")
+    assert seen == [[0, 1, 2, 3]]
+
+
+def test_the_individuals_table_offers_the_new_set(store):
+    create(store.sample_sets_table, "D")
+    assert 3 in store.individuals_table.get_sample_set_ids()
+
+
+def test_a_rename_in_the_table_goes_to_the_model(store):
+    table = store.sample_sets_table
+    edit(table._tabulator(), 1, "name", "Beta")
+    assert store.selection.description.renamed == {1: "Beta"}
+    assert store.selection.version == 1
+    assert list(table.names.values()) == ["A", "Beta", "C"]
+    assert table.color_by_name["Beta"] == "#00aa00"
+
+
+def test_a_recolour_in_the_table_goes_to_the_model(store):
+    table = store.sample_sets_table
+    edit(table._tabulator(), 2, "color", "#123456")
+    assert store.selection.description.recolored == {2: "#123456"}
+    assert table.data.rx.value.color[2] == "#123456"
+
+
+def test_a_taken_name_is_refused_and_the_cell_goes_back(store):
+    table = store.sample_sets_table
+    tabulator = table._tabulator()
+    edit(tabulator, 1, "name", "A")
+    assert table.sample_set_warning.visible
+    assert store.selection.version == 0
+    assert list(table.names.values()) == ["A", "B", "C"]
+    assert list(tabulator.value.name) == ["A", "B", "C"]
+
+
+def test_predefined_cannot_be_edited(store):
+    table = store.sample_sets_table
+    tabulator = table._tabulator()
+    assert table.editors["predefined"] is None
+    edit(tabulator, 0, "predefined", False)
+    assert table.data.rx.value.predefined.tolist() == [True, True, True]
+    assert store.selection.version == 0
+
+
+def test_an_edit_on_a_later_page_changes_the_right_set(store):
+    table = store.sample_sets_table
+    for i in range(8):
+        create(table, f"new{i}")  # ids 3 to 10, in all 11 sets
+    tabulator = table._tabulator()
+    tabulator.page = 2
+    edit(tabulator, 0, "name", "tenth")  # the row at position 10
+    assert store.selection.description.renamed == {10: "tenth"}
+
+
+def test_two_tables_of_the_same_sets_stay_in_step(store):
+    table = store.sample_sets_table
+    first = table._tabulator()
+    second = table._tabulator()
+    edit(first, 0, "name", "Alpha")
+    assert list(second.value.name) == ["Alpha", "B", "C"]
+    create(table, "D")
+    assert list(first.value.name) == ["Alpha", "B", "C", "D"]
+    assert list(second.value.name) == ["Alpha", "B", "C", "D"]
+
+
+def test_a_change_made_in_the_model_reaches_the_table(store):
+    table = store.sample_sets_table
+    tabulator = table._tabulator()
+    store.selection.add_sample_set("D")
+    assert list(tabulator.value.name) == ["A", "B", "C", "D"]
+    store.selection.remove_sample_set(3)
+    assert list(tabulator.value.name) == ["A", "B", "C"]
+    store.selection.rename_sample_set(0, "Z")
+    assert table.names[0] == "Z"
+
+
+def test_a_table_without_a_selection_ignores_the_button():
+    table = datastore.SampleSetsTable(
+        table=pd.DataFrame(
+            {
+                "sample_set_id": [0],
+                "name": ["A"],
+                "color": ["#aa0000"],
+                "predefined": [True],
+            }
+        )
+    )
+    create(table, "D")
+    assert table.get_ids() == [0]
+
+
+def test_an_edit_changes_the_set_of_that_row_not_the_set_with_that_number():
+    store = make_store(ids=(10, 20, 30))
+    edit(store.sample_sets_table._tabulator(), 1, "name", "Beta")
+    assert store.selection.description.renamed == {20: "Beta"}
