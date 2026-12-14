@@ -28,6 +28,7 @@ TreeSequence.
 - `preprocess`: Calls `make_individuals_table`and `make_sample_sets_table`.
 """
 
+from collections.abc import Callable
 from typing import Dict, List, Optional, Tuple
 
 import pandas as pd
@@ -138,11 +139,12 @@ class SampleSetsTable(Viewer):
         self.create_sample_set_input = pn.widgets.TextInput(
             name=self.param.create_sample_set_textinput.label,
             description=self.param.create_sample_set_textinput.doc,
+            value=self.create_sample_set_textinput or "",
         )
         self.create_sample_set_input.param.watch(
             self._typed, ["value", "value_input"]
         )
-        self.param.watch(self._cleared, "create_sample_set_textinput")
+        self.param.watch(self._show_name, "create_sample_set_textinput")
         # Registered here, before anything that depends on the button, so
         # the set exists when the pages that list sample sets update.
         self.create_sample_set_button.param.watch(
@@ -151,13 +153,14 @@ class SampleSetsTable(Viewer):
 
     def _typed(self, *events) -> None:
         """Keep the parameter equal to the text in the input."""
-        self.create_sample_set_textinput = events[-1].new
+        self.create_sample_set_textinput = events[-1].new or None
 
-    def _cleared(self, event) -> None:
-        """Empty the input when the parameter is set to nothing."""
-        if not event.new and self.create_sample_set_input.value_input:
-            self.create_sample_set_input.value = ""
-            self.create_sample_set_input.value_input = ""
+    def _show_name(self, event) -> None:
+        """Show the name in the input when the parameter is set from code."""
+        text = event.new or ""
+        if text != self.create_sample_set_input.value_input:
+            self.create_sample_set_input.value = text
+            self.create_sample_set_input.value_input = text
 
     def attach(self, selection: Selection) -> None:
         """Show and edit the sample sets of a selection.
@@ -197,43 +200,72 @@ class SampleSetsTable(Viewer):
             ),
         )
 
+    def _apply(self, change: Callable[[], object]) -> bool:
+        """Run a change of the selection and show why it was refused.
+
+        Args:
+            change: Calls a method of the selection that changes it.
+
+        Returns:
+            True if the selection accepted the change.
+
+        Raises:
+            ValueError: If an observer of the selection raised it after the
+                change was made (the selection is then different, so it is
+                not a refusal); the table is up to date when it is raised.
+        """
+        assert self.selection is not None
+        version = self.selection.version
+        try:
+            change()
+        except ValueError as error:
+            if self.selection.version != version:
+                self.sample_set_warning.visible = False
+                self._sync()
+                raise
+            self._warn(str(error))
+            self._sync()
+            return False
+        self.sample_set_warning.visible = False
+        return True
+
     def _create_sample_set(self, event) -> None:
         """Add the sample set named in the text input to the selection."""
         if self.selection is None:
             return
+        version = self.selection.version
+        name = self.create_sample_set_textinput or ""
         try:
-            self.selection.add_sample_set(
-                self.create_sample_set_textinput or ""
-            )
-        except ValueError as error:
-            self._warn(str(error))
-            return
-        self.sample_set_warning.visible = False
-        self.create_sample_set_textinput = None
+            self._apply(lambda: self.selection.add_sample_set(name))
+        finally:
+            if self.selection.version != version:
+                self.create_sample_set_textinput = None
 
     def _edit_sample_set(self, tabulator: pn.widgets.Tabulator, event) -> None:
         """Pass an edit of a cell of a table to the selection.
 
-        The table is replaced afterwards when the edit is refused, so the
-        cell goes back to what the selection holds.
+        The table is replaced afterwards when the edit is refused or changes
+        nothing, so the cell shows what the selection holds.
         """
         if self.selection is None:
             return
+        selection = self.selection
         sample_set_id = int(tabulator.value.index[event.row])
-        version = self.selection.version
-        try:
-            if event.column == "name":
-                self.selection.rename_sample_set(sample_set_id, event.value)
-            elif event.column == "color":
-                self.selection.recolor_sample_set(sample_set_id, event.value)
-            else:
+        version = selection.version
+        if event.column == "name":
+            change = lambda: selection.rename_sample_set(  # noqa: E731
+                sample_set_id, event.value
+            )
+        elif event.column == "color":
+            change = lambda: selection.recolor_sample_set(  # noqa: E731
+                sample_set_id, event.value
+            )
+        else:
+
+            def change():
                 raise ValueError(f"The column {event.column} is read-only.")
-        except ValueError as error:
-            self._warn(str(error))
-            self._sync()
-            return
-        self.sample_set_warning.visible = False
-        if self.selection.version == version:
+
+        if self._apply(change) and selection.version == version:
             # Accepted, but nothing changed (for example a name with
             # spaces around it): show what the model holds.
             self._sync()

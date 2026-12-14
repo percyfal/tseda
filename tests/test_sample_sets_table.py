@@ -255,3 +255,59 @@ def test_the_quick_view_shows_the_warning(store):
     table = store.sample_sets_table
     card = table.sidebar_table()
     assert table.sample_set_warning in card[0]
+
+
+def fail_with_value_error(event):
+    raise ValueError("observer failed")
+
+
+def test_an_observer_that_fails_after_a_create_is_not_a_refusal(store):
+    table = store.sample_sets_table
+    store.selection.param.watch(fail_with_value_error, "version")
+    with pytest.raises(ValueError, match="observer failed"):
+        create(table, "D")
+    assert store.selection.description.added_sets[3][0] == "D"
+    assert not table.sample_set_warning.visible
+    assert table.create_sample_set_textinput is None
+    assert table.get_ids() == [0, 1, 2, 3]
+
+
+def test_an_observer_that_fails_after_an_edit_is_not_a_refusal(store):
+    table = store.sample_sets_table
+    tabulator = table._tabulator()
+    store.selection.param.watch(fail_with_value_error, "version")
+    with pytest.raises(ValueError, match="observer failed"):
+        edit(tabulator, 1, "name", "Beta")
+    assert not table.sample_set_warning.visible
+    assert list(tabulator.value.name) == ["A", "Beta", "C"]
+
+
+def test_a_refused_create_keeps_the_name_for_another_try(store):
+    table = store.sample_sets_table
+    create(table, "A")
+    assert table.create_sample_set_textinput == "A"
+
+
+def test_the_input_starts_with_the_name_of_the_parameter():
+    table = datastore.SampleSetsTable(
+        table=pd.DataFrame(
+            {
+                "sample_set_id": [0],
+                "name": ["A"],
+                "color": ["#aa0000"],
+                "predefined": [True],
+            }
+        ),
+        create_sample_set_textinput="preset",
+    )
+    assert table.create_sample_set_input.value == "preset"
+
+
+def test_a_name_set_from_code_is_shown_in_the_input(store):
+    table = store.sample_sets_table
+    table.create_sample_set_textinput = "preset"
+    assert table.create_sample_set_input.value == "preset"
+    assert table.create_sample_set_input.value_input == "preset"
+    table.create_sample_set_button.param.trigger("value")
+    assert store.selection.description.added_sets[3][0] == "preset"
+    assert table.create_sample_set_input.value_input == ""
