@@ -423,3 +423,109 @@ def test_a_table_made_with_a_selection_is_enabled_by_attach(store):
     )
     with pytest.raises(ValueError, match="already shows another"):
         table.attach(other)
+
+
+def remove(table, sample_set_id):
+    """Choose a sample set in the select and click Remove."""
+    table.remove_sample_set_select.value = sample_set_id
+    table.remove_sample_set_button.param.trigger("value")
+
+
+def test_the_removal_controls_are_disabled_until_attached():
+    store = make_store()
+    sample_sets = store.selection.base_sample_sets.reset_index()
+    table = datastore.SampleSetsTable(table=sample_sets)
+    assert table.remove_sample_set_select.disabled is True
+    assert table.remove_sample_set_button.disabled is True
+
+
+def test_only_added_sets_can_be_chosen_for_removal(store):
+    table = store.sample_sets_table
+    select = table.remove_sample_set_select
+    assert select.options == {}
+    assert select.disabled is True
+    assert table.remove_sample_set_button.disabled is True
+    create(table, "D")
+    assert select.options == {"D (3)": 3}
+    assert select.disabled is False
+    assert select.value is None
+    assert table.remove_sample_set_button.disabled is True
+    select.value = 3
+    assert table.remove_sample_set_button.disabled is False
+
+
+def test_the_options_follow_the_model_and_keep_the_choice(store):
+    table = store.sample_sets_table
+    select = table.remove_sample_set_select
+    store.selection.add_sample_set("D")
+    store.selection.add_sample_set("E")
+    select.value = 4
+    store.selection.rename_sample_set(3, "Delta")
+    assert select.options == {"Delta (3)": 3, "E (4)": 4}
+    assert select.value == 4
+    store.selection.remove_sample_set(4)  # not through the table
+    assert select.options == {"Delta (3)": 3}
+    assert select.value is None
+    assert table.remove_sample_set_button.disabled is True
+
+
+def test_remove_takes_the_set_and_its_choices_out_of_the_model(store):
+    table = store.sample_sets_table
+    selection = store.selection
+    create(table, "D")
+    selection.assign(0, 3)
+    selection.choose_sets([0, 1, 2])  # excludes the new set
+    assert selection.description.assignments == {0: 3}
+    version = selection.version
+    remove(table, 3)
+    assert selection.version == version + 1
+    assert selection.description.added_sets == {}
+    assert selection.description.assignments == {}
+    assert 3 not in selection.description.excluded_sets
+    assert table.get_ids() == [0, 1, 2]
+    assert table.remove_sample_set_select.options == {}
+    assert not table.sample_set_warning.visible
+    # Its individual is back in the set of its population.
+    assert selection.individuals.sample_set_id[0] == 1
+
+
+def test_remove_reaches_the_individuals_table(store):
+    create(store.sample_sets_table, "D")
+    table = store.individuals_table
+    assert 3 in table.sample_set_to.options
+    remove(store.sample_sets_table, 3)
+    assert 3 not in table.sample_set_to.options
+
+
+def test_a_removal_that_is_refused_shows_why(store):
+    table = store.sample_sets_table
+    create(table, "D")
+    store.selection.remove_sample_set(3)
+    # A page that was not updated yet still offers the set.
+    table.remove_sample_set_select.options = {"D (3)": 3}
+    table.remove_sample_set_select.value = 3
+    version = store.selection.version
+    table.remove_sample_set_button.param.trigger("value")
+    assert store.selection.version == version
+    assert table.sample_set_warning.visible is True
+    assert "cannot be removed" in table.sample_set_warning.object
+
+
+def test_nothing_is_removed_when_no_set_is_chosen(store):
+    table = store.sample_sets_table
+    create(table, "D")
+    version = store.selection.version
+    table.remove_sample_set_button.param.trigger("value")
+    assert store.selection.version == version
+    assert 3 in store.selection.description.added_sets
+
+
+def test_an_observer_that_fails_after_a_removal_is_not_a_refusal(store):
+    table = store.sample_sets_table
+    create(table, "D")
+    store.selection.param.watch(fail_with_value_error, "version")
+    with pytest.raises(ValueError, match="observer failed"):
+        remove(table, 3)
+    assert store.selection.description.added_sets == {}
+    assert not table.sample_set_warning.visible
+    assert table.get_ids() == [0, 1, 2]

@@ -60,7 +60,9 @@ def test_component(page, port, ds):
     time.sleep(1)
     page.get_by_role("button", name="Create").first.click()
     time.sleep(5)
-    expect(page.get_by_text("ui_new_set").nth(0)).to_be_visible()
+    # (The name is also an option of the select for removals: not visible.)
+    new_cell = page.locator(".tabulator-cell", has_text="ui_new_set")
+    expect(new_cell.first).to_be_visible()
 
     # A cell of the table can be edited, and a taken name is refused.
     names = page.locator(".tabulator-cell[tabulator-field='name']")
@@ -130,6 +132,24 @@ def test_component(page, port, ds):
         page.get_by_role("button", name="Clear manual choices"),
         lambda: ds.selection.description.overrides == {},
     )
+
+    # An added set can be removed again; its individuals go back.
+    (added_id,) = ds.selection.description.added_sets
+    cell.first.dblclick()
+    page.keyboard.press("Control+A")
+    page.keyboard.type(str(added_id))
+    page.keyboard.press("Enter")
+    wait_until(lambda: ds.selection.description.assignments == {0: added_id})
+    page.get_by_label("Remove sample set").select_option(
+        label=f"ui_new_set ({added_id})"
+    )
+    wait_until(
+        lambda: ds.sample_sets_table.remove_sample_set_select.value == added_id
+    )
+    page.get_by_role("button", name="Remove", exact=True).click()
+    wait_until(lambda: ds.selection.description.added_sets == {})
+    assert ds.selection.description.assignments == {}
+    expect(cell.first).to_have_text("1")
 
     page.get_by_role("button", name="Structure").click()
     time.sleep(10)
