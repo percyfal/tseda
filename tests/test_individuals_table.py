@@ -1,8 +1,10 @@
 """Tests of the individuals table as a view of the `Selection` model."""
 
+import numpy as np
 import pandas as pd
 import panel as pn
 import pytest
+from panel.models.tabulator import TableEditEvent
 
 from tseda import datastore
 from tseda.selection_model import Selection
@@ -102,25 +104,43 @@ def test_the_version_event_comes_when_the_table_is_ready(store):
 
 
 def page_table(table):
-    """Return the Tabulator that the page shows now."""
+    """Return the Tabulator that the page shows."""
     pane = pn.param.ParamMethod(table.__panel__)
-    return pane, lambda: pane._inner_layout[0].objects[1]
+    layout = pane._inner_layout[0]
+    return layout.objects[-1]
 
 
-def test_the_page_table_is_drawn_again_on_a_change(store):
-    _pane, tabulator = page_table(store.individuals_table)
-    first = tabulator()
-    assert first.value.selected.all()
+def edit(tabulator, row, column, value):
+    """Edit a cell as the browser does: patch the value, send the event."""
+    # The browser sends the row within the page; Panel adds the offset.
+    position = row + (tabulator.page - 1) * tabulator.page_size
+    index = tabulator.value.index[position]
+    # The browser can send a value of another type than the column has.
+    tabulator.value[column] = tabulator.value[column].astype(object)
+    tabulator.value.at[index, column] = value
+    tabulator._process_event(TableEditEvent(None, column=column, row=row))
+
+
+def test_the_page_table_follows_a_change_in_place(store):
+    tabulator = page_table(store.individuals_table)
+    assert tabulator.value.selected.all()
+    tabulator.page_size = 2
+    tabulator.page = 2
     store.selection.override(0, False)
-    assert tabulator() is not first
-    assert not tabulator().value.selected.all()
+    assert not tabulator.value.selected.all()
+    assert tabulator.page == 2  # the table was not made again
 
 
 def test_the_page_table_shows_the_new_names_of_the_sets(store):
     # It joins the sample sets, which must be in step by then.
-    _, tabulator = page_table(store.individuals_table)
+    tabulator = page_table(store.individuals_table)
     store.selection.rename_sample_set(1, "Beta")
-    assert "Beta" in tabulator().value.name_sample_set.tolist()
+    assert "Beta" in tabulator.value.name_sample_set.tolist()
+
+
+def test_the_page_table_leaves_out_individuals_without_a_set_row(store):
+    tabulator = page_table(store.individuals_table)
+    assert tabulator.value.index.tolist() == [0, 1, 2, 4, 5, 6]
 
 
 def test_the_map_is_drawn_again_when_the_selection_changes(store, monkeypatch):
@@ -350,3 +370,162 @@ def test_a_failing_observer_leaves_reassign_and_restore_in_step():
         click(table.restore_button)
     assert selection.description.reassignments == {}
     assert table.data.rx.value.sample_set_id.tolist()[0] == 1
+
+
+# ---------------------------------------------------------------------------
+# Edits of the cells
+# ---------------------------------------------------------------------------
+
+
+def test_a_sample_set_id_typed_in_a_cell_moves_the_individual(store):
+    table = store.individuals_table
+    tabulator = page_table(table)
+    edit(tabulator, 0, "sample_set_id", 2)  # individual 0 was in set 1
+    assert store.selection.description.assignments == {0: 2}
+    assert store.selection.version == 1
+    assert table.data.rx.value.sample_set_id.tolist() == [2, 0, 1, -1, 2, 0, 2]
+    assert tabulator.value.sample_set_id.tolist()[0] == 2
+    assert table.data_mod_warning.visible is False
+
+
+def test_a_tick_in_a_cell_is_a_choice_that_stays(store):
+    table = store.individuals_table
+    tabulator = page_table(table)
+    edit(tabulator, 1, "selected", False)  # individual 1
+    assert store.selection.description.overrides == {1: False}
+    table.sample_select.value = [-1, 0, 1, 2]
+    assert 1 not in selected_ids(table)
+    table.sample_select.value = [1]
+    assert 1 not in selected_ids(table)
+    edit(tabulator, 1, "selected", True)
+    assert store.selection.description.overrides == {1: True}
+
+
+def test_the_rows_of_a_later_page_and_odd_ids_are_found(store):
+    # Individual 3 has no row, so the row numbers are not the ids.
+    tabulator = page_table(store.individuals_table)
+    tabulator.page_size = 2
+    tabulator.page = 3
+    edit(tabulator, 0, "sample_set_id", 0)  # row 4 of 6: individual 5
+    edit(tabulator, 1, "selected", False)  # row 5: individual 6
+    assert store.selection.description.assignments == {}  # 5 is in set 0
+    assert store.selection.description.overrides == {6: False}
+    tabulator.page = 2
+    edit(tabulator, 1, "sample_set_id", 1)  # row 3: individual 4
+    assert store.selection.description.assignments == {4: 1}
+
+
+def test_an_unknown_sample_set_in_a_cell_is_refused_and_shown_again(store):
+    table = store.individuals_table
+    tabulator = page_table(table)
+    edit(tabulator, 0, "sample_set_id", 99)
+    assert store.selection.version == 0
+    assert "Sample set 99 has no row" in table.data_mod_warning.object
+    assert table.data_mod_warning.visible is True
+    assert tabulator.value.sample_set_id.tolist()[0] == 1  # as it was
+
+
+def test_a_move_to_a_set_without_a_row_is_refused_and_shown_again(store):
+    # Set -1 is in use (individual 3) but has no row in the sample sets
+    # table; the individual would vanish from the table.
+    table = store.individuals_table
+    tabulator = page_table(table)
+    edit(tabulator, 0, "sample_set_id", -1)
+    assert store.selection.version == 0
+    assert store.selection.description.assignments == {}
+    assert "no row in the sample sets table" in table.data_mod_warning.object
+    assert tabulator.value.sample_set_id.tolist()[0] == 1
+    assert 0 in tabulator.value.index
+
+
+@pytest.mark.parametrize("value", [1.5, None, float("nan"), "x", float("inf")])
+def test_a_value_that_is_not_a_set_id_is_refused(store, value):
+    table = store.individuals_table
+    tabulator = page_table(table)
+    edit(tabulator, 0, "sample_set_id", value)
+    assert store.selection.version == 0
+    assert "whole number" in table.data_mod_warning.object
+    assert tabulator.value.sample_set_id.tolist()[0] == 1
+
+
+def test_a_value_that_is_not_a_tick_is_refused(store):
+    table = store.individuals_table
+    tabulator = page_table(table)
+    edit(tabulator, 0, "selected", "maybe")
+    assert store.selection.version == 0
+    assert "tick" in table.data_mod_warning.object
+    assert tabulator.value.selected.all()
+
+
+def test_the_browser_sends_numpy_values(store):
+    # Panel hands over the numpy types of the column it patched.
+    tabulator = page_table(store.individuals_table)
+    edit(tabulator, 0, "sample_set_id", np.int64(2))
+    edit(tabulator, 1, "selected", np.False_)
+    assert store.selection.description.assignments == {0: 2}
+    assert store.selection.description.overrides == {1: False}
+
+
+def test_a_tick_may_come_as_text(store):
+    tabulator = page_table(store.individuals_table)
+    edit(tabulator, 0, "selected", "false")
+    assert store.selection.description.overrides == {0: False}
+
+
+def test_a_column_that_is_read_only_is_refused(store):
+    table = store.individuals_table
+    tabulator = page_table(table)
+    edit(tabulator, 0, "population", 2)
+    assert store.selection.version == 0
+    assert "read-only" in table.data_mod_warning.object
+    assert tabulator.value.population.tolist()[0] == 1
+
+
+def test_an_edit_that_changes_nothing_shows_the_model_again(store):
+    tabulator = page_table(store.individuals_table)
+    edit(tabulator, 0, "sample_set_id", "1.0")  # it is in set 1 already
+    assert store.selection.version == 0
+    assert tabulator.value.sample_set_id.tolist()[0] == 1
+
+
+def test_a_good_edit_hides_the_warning_of_a_bad_one(store):
+    table = store.individuals_table
+    tabulator = page_table(table)
+    edit(tabulator, 0, "sample_set_id", 99)
+    assert table.data_mod_warning.visible is True
+    edit(tabulator, 0, "sample_set_id", 2)
+    assert table.data_mod_warning.visible is False
+
+
+def test_the_warning_is_also_above_the_table(store):
+    layout = pn.param.ParamMethod(
+        store.individuals_table.__panel__
+    )._inner_layout[0]
+    assert store.individuals_table.data_mod_warning in layout.objects
+
+
+def test_the_table_cannot_be_edited_before_it_is_attached():
+    table, sample_sets = make_tables()
+    tabulator = table._tabulator()
+    assert tabulator.disabled is True
+    table.attach(Selection(table.table, sample_sets.table))
+    assert tabulator.disabled is False
+
+
+def test_clear_manual_choices_forgets_the_ticks_only(store):
+    table = store.individuals_table
+    store.selection.override(0, False)
+    store.selection.assign(1, 2)
+    click(table.clear_overrides_button)
+    assert store.selection.description.overrides == {}
+    assert store.selection.description.assignments == {1: 2}
+    assert 0 in selected_ids(table)
+
+
+def test_a_failing_observer_after_a_cell_edit_leaves_the_table_in_step():
+    selection, table = failing_store()
+    tabulator = page_table(table)
+    with pytest.raises(RuntimeError, match="observer"):
+        edit(tabulator, 0, "sample_set_id", 2)
+    assert selection.description.assignments == {0: 2}
+    assert tabulator.value.sample_set_id.tolist()[0] == 2

@@ -28,6 +28,7 @@ TreeSequence.
 - `preprocess`: Calls `make_individuals_table`and `make_sample_sets_table`.
 """
 
+import math
 from collections.abc import Callable
 from typing import Dict, List, Optional, Tuple
 
@@ -511,16 +512,12 @@ class IndividualsTable(Viewer):
         loc(i: int) -> pd.core.series.Series:
             Returns the individual data (pd.Series) for a specific index (ID).
 
-        combine_tables(individuals_table: param.reactive.rx) ->
-        pn.widgets.Tabulator:
-            Combines individuals and sample set data into a single table using
-            pandas.merge.
-
         attach(selection):
             Show and change the individuals of a `Selection`.
 
         __panel__ -> pn.Column:
-            The table, drawn again when `version` changes.
+            The table; it follows the selection and is drawn again only
+            when the page size changes.
 
         options_sidebar() -> pn.Card:
             Creates a Panel card containing options for the individuals table:
@@ -652,6 +649,17 @@ class IndividualsTable(Viewer):
             description="Restore sample sets to their original state.",
             disabled=unattached,
         )
+        self.clear_overrides_button = pn.widgets.Button(
+            name="Clear manual choices",
+            button_type="warning",
+            margin=(10, 10),
+            description=(
+                "Forget the individuals that were selected or deselected "
+                "by hand, so that their sample sets decide again. Restore "
+                "undoes moves between sample sets."
+            ),
+            disabled=unattached,
+        )
         self.data_mod_warning = pn.pane.Alert(
             self.MISSING_REASSIGNMENT,
             alert_type="warning",
@@ -660,6 +668,7 @@ class IndividualsTable(Viewer):
         self.sample_select.param.watch(self._choose_sets, "value")
         self.mod_update_button.param.watch(self._reassign, "value")
         self.restore_button.param.watch(self._restore, "value")
+        self.clear_overrides_button.param.watch(self._clear_overrides, "value")
 
     def attach(self, selection: Selection) -> None:
         """Show and change the individuals of a selection.
@@ -700,6 +709,7 @@ class IndividualsTable(Viewer):
             self.sample_set_to,
             self.mod_update_button,
             self.restore_button,
+            self.clear_overrides_button,
         )
 
     def _sync(self, *events) -> None:
@@ -777,6 +787,13 @@ class IndividualsTable(Viewer):
             return
         self._apply(selection.restore)
 
+    def _clear_overrides(self, event) -> None:
+        """Let the sample sets decide which individuals are selected."""
+        selection = self.selection
+        if selection is None:
+            return
+        self._apply(selection.clear_overrides)
+
     @property
     def tooltip(self) -> pn.widgets.TooltipIcon:
         """Returns a TooltipIcon widget containing information about the
@@ -789,16 +806,17 @@ class IndividualsTable(Viewer):
         return pn.widgets.TooltipIcon(
             value=(
                 "Individuals table with columns relevant for modifying plots. "
-                "The `population_id` column is immutable and displays the  "
+                "The `population` column is immutable and displays the "
                 "population id of the individual, as assigned during "
-                "inference. The `sample_set_id` column is editable and can "
-                "be assigned to a sample set id from the sample set table "
-                "through a drop-down list by clicking on a cell. "
-                "The `selected` column indicates whether an individual is  "
-                "included in the analyses or not, and can be toggled to  "
-                "exclude/include individuals of choice. Individuals lacking "
-                "geolocation coordinates (`longitude`/`latitude`) are not  "
-                "displayed in the GeoMap plots."
+                "inference. The `sample_set_id` column is editable: click a "
+                "cell and enter the id of a sample set to move the "
+                "individual. The `selected` column indicates whether an "
+                "individual is included in the analyses, and can be "
+                "toggled to include or exclude individuals of choice; such "
+                "a choice stays when sample sets are selected, until "
+                "`Clear manual choices`. Individuals lacking geolocation "
+                "coordinates (`longitude`/`latitude`) are not displayed in "
+                "the GeoMap plots."
             ),
         )
 
@@ -891,50 +909,46 @@ class IndividualsTable(Viewer):
         """
         return self.data.rx.value.loc[i]
 
-    def combine_tables(
-        self, individuals_table: param.reactive.rx
-    ) -> pn.widgets.Tabulator:
-        """Combines individuals data and sample set data into a single table.
+    def _combined(
+        self, individuals: pd.DataFrame, sample_sets: pd.DataFrame
+    ) -> pd.DataFrame:
+        """Join the individuals with the sample sets they are in.
 
-        This method merges the data from two sources:
-
-        1. The individuals data (`individuals_table.rx.value`) from the
-        provided
-           `individuals_table` argument.
-        2. The sample set data (`self.sample_sets_table.data.rx.value`)
-           from the `SampleSetsTable` object (accessed through
-           `self.sample_sets_table`)
-           if it's defined.
-
-        The merge is performed using pandas.merge based on the
-        "sample_set_id" column.
-        The resulting table includes additional columns with suffixes
-        indicating their
-        origin (e.g., "_individual" for data from `individuals_table`).
-
-        Arguments:
-            individuals_table (aram.reactive.rx object):
-                An object containing the individuals data table.
+        Args:
+            individuals: The individuals, indexed by individual id.
+            sample_sets: The sample sets, indexed by sample set id.
 
         Returns:
-            pn.widgets.Tabulator:
-                A Tabulator widget representing the combined individuals and
-                sample set data.
+            One row for each individual in a sample set of `sample_sets`
+            (the others are left out), indexed by individual id, with the
+            columns of `columns`. Columns that both tables have get the
+            suffix `_individual` or `_sample_set`.
         """
-
-        combined_df = pd.merge(
-            individuals_table.rx.value,
-            self.sample_sets_table.data.rx.value,
+        combined = pd.merge(
+            individuals,
+            sample_sets,
             left_on="sample_set_id",
             right_index=True,
             suffixes=("_individual", "_sample_set"),
         )
+        combined["id"] = combined.index
+        return pd.DataFrame(combined[self.columns])
 
-        combined_df["id"] = combined_df.index
-        combined_df = combined_df[self.columns]
+    def _tabulator(self) -> pn.widgets.Tabulator:
+        """Return the table of the individuals and their sample sets.
 
-        combined_table = pn.widgets.Tabulator(
-            combined_df,
+        Its value follows the two tables, so it is not made again when the
+        selection changes and keeps its page and sorting. Edits of cells go
+        to the selection.
+        """
+        assert self.sample_sets_table is not None
+        value = pn.bind(
+            self._combined,
+            self.param.table,
+            self.sample_sets_table.param.table,
+        )
+        tabulator = pn.widgets.Tabulator(
+            value,
             pagination="remote",
             layout="fit_columns",
             selectable=True,
@@ -949,19 +963,91 @@ class IndividualsTable(Viewer):
             sizing_mode="stretch_both",
             text_align={col: "right" for col in self.columns},
             header_filters=self.filters,
+            # Follows the attachment, also for tables made before `attach`.
+            disabled=self.param.selection.rx.is_(None),
         )
-        return combined_table
+        tabulator.on_edit(
+            lambda event: self._edit_individual(tabulator, event)
+        )
+        return tabulator
 
-    @pn.depends("page_size", "version")
+    @staticmethod
+    def _whole_number(value: object) -> int:
+        """Return a cell value as a sample set id.
+
+        Raises:
+            ValueError: If it is empty or not a whole number.
+        """
+        try:
+            number = float(value)  # pyright: ignore[reportArgumentType]
+        except (TypeError, ValueError):
+            number = float("nan")
+        if not math.isfinite(number) or number != int(number):
+            raise ValueError(
+                f"Enter the id of a sample set, a whole number, not {value!r}."
+            )
+        return int(number)
+
+    @staticmethod
+    def _tick(value: object) -> bool:
+        """Return the value of a `selected` cell.
+
+        Raises:
+            ValueError: If it is neither a boolean nor "true" or "false".
+        """
+        if isinstance(value, str) and value.lower() in {"true", "false"}:
+            return value.lower() == "true"
+        if isinstance(value, (bool, np.bool_)):
+            return bool(value)
+        raise ValueError(f"Select or deselect with a tick (not {value!r}).")
+
+    def _edit_individual(self, tabulator: pn.widgets.Tabulator, event) -> None:
+        """Pass an edit of a cell of the table to the selection.
+
+        The table is made to show the selection again when the edit is
+        refused or changes nothing, so the cell shows what the selection
+        holds.
+        """
+        selection = self.selection
+        if selection is None:
+            return
+        individual = int(tabulator.value.index[event.row])
+        version = selection.version
+
+        def change():
+            if event.column == "sample_set_id":
+                target = self._whole_number(event.value)
+                if target not in self.sample_sets_table.table.index:
+                    # The table joins the sample sets, so it would lose the
+                    # individual, and the map has no colour for it.
+                    raise ValueError(
+                        f"Sample set {target} has no row in the sample "
+                        "sets table; add it there first."
+                    )
+                selection.assign(individual, target)
+            elif event.column == "selected":
+                selection.override(individual, self._tick(event.value))
+            else:
+                raise ValueError(f"The column {event.column} is read-only.")
+
+        if self._apply(change) and selection.version == version:
+            self._sync()
+
+    @pn.depends("page_size")
     def __panel__(self) -> pn.Column:
-        """Returns the table of the individuals, drawn again when the
-        selection changes.
+        """Returns the table of the individuals.
+
+        The table follows the selection by itself; this is drawn again only
+        when the page size changes.
 
         Returns:
             pn.Column: The layout for the main content area.
         """
-        table = self.combine_tables(self.data)
-        return pn.Column(pn.Row(self.tooltip, align=("start", "end")), table)
+        return pn.Column(
+            pn.Row(self.tooltip, align=("start", "end")),
+            self.data_mod_warning,
+            self._tabulator(),
+        )
 
     def options_sidebar(self) -> pn.Card:
         """Creates a Panel card containing options for the individuals table.
@@ -994,6 +1080,8 @@ class IndividualsTable(Viewer):
                     - Sample set to selector: Allows the user to select the
                       new sample set ID.
                     - Restore button: Resets modifications.
+                    - Clear manual choices button: Forgets the individuals
+                      selected or deselected by hand.
                     - Update button: Applies the modifications.
                 - A warning message (`self.data_mod_warning`) that is displayed
                   when invalid data is entered.
@@ -1011,6 +1099,7 @@ class IndividualsTable(Viewer):
                     self.mod_update_button,
                     align="end",
                 ),
+                pn.Row(self.clear_overrides_button, align="end"),
                 collapsed=False,
                 title="Data modification",
                 header_background=config.SIDEBAR_BACKGROUND,
