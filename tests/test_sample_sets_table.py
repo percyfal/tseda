@@ -548,6 +548,9 @@ def test_a_mounted_select_does_not_choose_a_set_by_itself(store):
     store.selection.remove_sample_set(4)
     assert select.value is None
     assert table.remove_sample_set_button.disabled is True
+    pn.Column(select).get_root()  # shown while it has no options
     create(table, "F")  # the first set to appear again
+    assert select.value is None
+    assert table.remove_sample_set_button.disabled is True
     pn.Column(select).get_root()
     assert select.value is None
