@@ -34,23 +34,7 @@ from tseda.vpages import ignn, trees
 
 
 @pytest.fixture
-def widgets_reset():
-    """Undo what tests do to the widgets that all table instances share.
-
-    `sample_select`, the buttons and the warnings are class attributes, so
-    a change in one test would otherwise show up in the next.
-    """
-    cls = datastore.IndividualsTable
-    yield
-    cls.sample_select.value = []
-    cls.mod_update_button.value = False
-    cls.restore_button.value = False
-    cls.population_from.value = None
-    cls.sample_set_to.value = None
-
-
-@pytest.fixture
-def small(widgets_reset):
+def small():
     """Return a `DataStore` over the small synthetic tables."""
     individuals = pd.DataFrame(
         {
@@ -58,7 +42,7 @@ def small(widgets_reset):
             "nodes": [[0, 1], [2, 3], [4, 5], [6, 7], [8, 9], [10], []],
             "population": [1, 0, 1, -1, 2, 0, 2],
             "sample_set_id": [1, 0, 1, -1, 2, 0, 2],
-            "selected": [True, True, False, True, False, True, True],
+            "selected": [True] * 7,
             "longitude": [None] * 7,
             "latitude": [None] * 7,
             "name": [f"ind{i}" for i in range(7)],
@@ -76,11 +60,16 @@ def small(widgets_reset):
     individuals_table = datastore.IndividualsTable(
         table=individuals, sample_sets_table=sample_sets_table
     )
-    return datastore.DataStore(
+    store = datastore.DataStore(
         tsm=None,
         individuals_table=individuals_table,
         sample_sets_table=sample_sets_table,
     )
+    # Individuals 2 and 4 are off, as the table above says; the table
+    # itself holds no choices, they are made in the selection.
+    store.selection.override(2, False)
+    store.selection.override(4, False)
+    return store
 
 
 def test_sample_sets_keeps_selected_individuals_in_table_order(small):
@@ -203,85 +192,42 @@ def test_sample_set_colors_by_name_in_selection_order(small):
 # ---------------------------------------------------------------------------
 
 
-def selected_ids(table):
-    data = table.data.rx.value
-    return data.index[data.selected].tolist()
+def test_the_individuals_table_has_no_choices_of_its_own():
+    # The tables are the data; what the user chose is made in the
+    # selection. A frame with choices would be dropped without a word.
+    individuals = pd.DataFrame(
+        {
+            "id": [0, 1],
+            "nodes": [[0], [1]],
+            "population": [0, 1],
+            "sample_set_id": [1, 1],
+            "selected": [True, True],
+            "longitude": [None] * 2,
+            "latitude": [None] * 2,
+            "name": ["a", "b"],
+        }
+    )
+    sample_sets = pd.DataFrame(
+        {
+            "sample_set_id": [0, 1],
+            "name": ["A", "B"],
+            "color": ["#aa0000", "#00aa00"],
+            "predefined": [True, True],
+        }
+    )
+    sample_sets_table = datastore.SampleSetsTable(table=sample_sets)
+    with pytest.raises(ValueError, match="choices of its own"):
+        datastore.DataStore(
+            tsm=None,
+            individuals_table=datastore.IndividualsTable(
+                table=individuals, sample_sets_table=sample_sets_table
+            ),
+            sample_sets_table=sample_sets_table,
+        )
 
 
-def test_choosing_sample_sets_overwrites_the_selected_column(small):
-    table = small.individuals_table
-    table.sample_select.value = [1]
-    table.__panel__()
-    # Per-individual choices are lost: individual 2 was off and is now on,
-    # and the others are off. Rendering the page is what writes this.
-    assert selected_ids(table) == [0, 2]
-
-
-def test_choosing_no_sample_sets_deselects_everyone(small):
-    table = small.individuals_table
-    table.sample_select.value = []
-    table.__panel__()
-    assert selected_ids(table) == []
-
-
-def test_the_selection_is_not_touched_until_the_table_is_rendered(small):
-    table = small.individuals_table
-    table.sample_select.value = [1]
-    assert selected_ids(table) == [0, 1, 3, 5, 6]
-
-
-def press(table, button):
-    """Click a button while the page renders, as the app does.
-
-    A button's `value` is an event: it is `True` only while the click is
-    handled and the page is rendered by that very event, so calling
-    `__panel__` afterwards would see `False`.
-    """
-    watcher = button.param.watch(lambda event: table.__panel__(), "value")
-    try:
-        button.value = True
-    finally:
-        button.param.unwatch(watcher)
-
-
-def test_reassigning_a_population_changes_the_sample_set_id(small):
-    table = small.individuals_table
-    table.__panel__()  # fills the selectors, as rendering does
-    table.sample_select.value = [-1, 0, 1, 2]
-    table.population_from.value = 1
-    table.sample_set_to.value = 0
-    press(table, table.mod_update_button)
-    data = table.data.rx.value
-    assert data.sample_set_id.tolist() == [0, 0, 0, -1, 2, 0, 2]
-    assert data.population.tolist() == [1, 0, 1, -1, 2, 0, 2]
-    # sample_sets() follows the new ids; the key 1 is gone.
-    assert table.sample_sets(only_selected=False) == {
-        0: [0, 1, 2, 3, 4, 5, 10],
-        -1: [6, 7],
-        2: [8, 9],
-    }
-
-
-def test_restoring_resets_sample_set_ids_to_the_populations(small):
-    table = small.individuals_table
-    table.__panel__()  # fills the selectors, as rendering does
-    table.data.rx.value.sample_set_id = 0
-    table.sample_select.value = [0]
-    press(table, table.restore_button)
-    data = table.data.rx.value
-    assert data.sample_set_id.tolist() == data.population.tolist()
-    # The sets are chosen before the ids are restored, so the choice was
-    # applied to the old ids: everyone had set 0.
-    assert selected_ids(table) == list(range(7))
-
-
-def test_the_reassignment_offers_known_sample_set_ids_only(small):
-    # The selector offers the ids of the individuals and of the sample
-    # sets table, so the page does not offer a set without a row there.
-    table = small.individuals_table
-    table.__panel__()  # fills the selectors, as rendering does
-    assert table.sample_set_to.options == [-1, 0, 1, 2]
-    assert table.population_from.options == [-1, 0, 1, 2]
+# The choosing of sample sets, the reassignment and the restore are done
+# through the selection since Step 5 C2c-1: `tests/test_individuals_table.py`.
 
 
 def test_a_table_edit_does_not_notify_watchers(small):

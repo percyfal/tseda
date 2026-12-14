@@ -52,6 +52,18 @@ def test_component(page, port, ds):
     time.sleep(3)
     expect(page.get_by_text("already in use").nth(0)).to_be_visible()
 
+    # The controls change the selection; there is no Refresh button.
+    expect(page.get_by_role("button", name="Refresh")).to_have_count(0)
+    page.get_by_label("Original population ID").select_option(label="1")
+    page.get_by_label("New sample set ID").select_option(label="0")
+    time.sleep(1)
+    page.get_by_role("button", name="Reassign").click()
+    time.sleep(3)
+    assert ds.selection.description.reassignments == {1: 0}
+    page.get_by_role("button", name="Restore").click()
+    time.sleep(3)
+    assert ds.selection.description.reassignments == {}
+
     page.get_by_role("button", name="Structure").click()
     time.sleep(10)
     expect(page.get_by_text("GNN cluster plot").nth(0)).to_be_visible()

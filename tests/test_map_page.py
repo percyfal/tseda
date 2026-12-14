@@ -2,6 +2,7 @@
 
 import numpy as np
 import pandas as pd
+import panel as pn
 import pytest
 
 from tseda.compute import lonlat_to_mercator
@@ -90,3 +91,22 @@ def test_a_rebuilt_map_keeps_the_highlight_and_replaces_the_old_link(ds):
     highlight.set([int(old.data.index[1])])
     assert new.highlighted == highlight.individuals
     assert old.highlighted != highlight.individuals  # no longer linked
+
+
+def test_the_map_is_drawn_again_when_the_selection_changes(
+    ds, geomap, monkeypatch
+):
+    # The map is on the page of the controls, so it follows the table.
+    drawn = []
+    original = geomap.points
+    monkeypatch.setattr(
+        geomap,
+        "points",
+        lambda: drawn.append(original().index.tolist()) or original(),
+    )
+    _ = pn.param.ParamMethod(geomap.__panel__)
+    assert len(drawn) == 1
+    assert 0 in drawn[0]
+    ds.selection.override(0, False)
+    assert len(drawn) == 2
+    assert 0 not in drawn[1]
