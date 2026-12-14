@@ -420,9 +420,22 @@ def test_an_unknown_sample_set_in_a_cell_is_refused_and_shown_again(store):
     tabulator = page_table(table)
     edit(tabulator, 0, "sample_set_id", 99)
     assert store.selection.version == 0
-    assert "Unknown sample set 99" in table.data_mod_warning.object
+    assert "Sample set 99 has no row" in table.data_mod_warning.object
     assert table.data_mod_warning.visible is True
     assert tabulator.value.sample_set_id.tolist()[0] == 1  # as it was
+
+
+def test_a_move_to_a_set_without_a_row_is_refused_and_shown_again(store):
+    # Set -1 is in use (individual 3) but has no row in the sample sets
+    # table; the individual would vanish from the table.
+    table = store.individuals_table
+    tabulator = page_table(table)
+    edit(tabulator, 0, "sample_set_id", -1)
+    assert store.selection.version == 0
+    assert store.selection.description.assignments == {}
+    assert "no row in the sample sets table" in table.data_mod_warning.object
+    assert tabulator.value.sample_set_id.tolist()[0] == 1
+    assert 0 in tabulator.value.index
 
 
 @pytest.mark.parametrize("value", [1.5, None, float("nan"), "x", float("inf")])

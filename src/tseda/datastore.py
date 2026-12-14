@@ -1016,7 +1016,15 @@ class IndividualsTable(Viewer):
 
         def change():
             if event.column == "sample_set_id":
-                selection.assign(individual, self._whole_number(event.value))
+                target = self._whole_number(event.value)
+                if target not in self.sample_sets_table.table.index:
+                    # The table joins the sample sets, so it would lose the
+                    # individual, and the map has no colour for it.
+                    raise ValueError(
+                        f"Sample set {target} has no row in the sample "
+                        "sets table; add it there first."
+                    )
+                selection.assign(individual, target)
             elif event.column == "selected":
                 selection.override(individual, self._tick(event.value))
             else:
