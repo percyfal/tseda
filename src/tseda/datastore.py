@@ -105,6 +105,11 @@ class SampleSetsTable(Viewer):
             Parameter for entering a new sample set name (default=None).
         create_sample_set_button (pn.widget.Button):
             Button to create sample set (one per table).
+        remove_sample_set_select (pn.widgets.Select):
+            The sample sets that were added and can be removed (one per
+            table).
+        remove_sample_set_button (pn.widgets.Button):
+            Button to remove the chosen sample set (one per table).
         sample_set_warning (pn.pane.Alert):
             Warning alert for refused sample set edits (one per table).
         table (param.DataFrame):
@@ -179,6 +184,25 @@ class SampleSetsTable(Viewer):
             align="end",
             disabled=True,
         )
+        self.remove_sample_set_select = pn.widgets.Select(
+            name="Remove sample set",
+            description=(
+                "Only sample sets that were added can be removed. Their "
+                "individuals go back to the sample set of their population."
+            ),
+            options={},
+            disabled=True,
+        )
+        self.remove_sample_set_button = pn.widgets.Button(
+            description="Remove the chosen sample set.",
+            name="Remove",
+            button_type="danger",
+            align="end",
+            disabled=True,
+        )
+        self.remove_sample_set_select.param.watch(
+            self._refresh_removal, "value"
+        )
         self.sample_set_warning = pn.pane.Alert(
             "", alert_type="warning", visible=False
         )
@@ -201,6 +225,9 @@ class SampleSetsTable(Viewer):
         # the set exists when the pages that list sample sets update.
         self.create_sample_set_button.param.watch(
             self._create_sample_set, "value"
+        )
+        self.remove_sample_set_button.param.watch(
+            self._remove_sample_set, "value"
         )
 
     def _typed(self, *events) -> None:
@@ -246,7 +273,35 @@ class SampleSetsTable(Viewer):
     def _sync(self, *events) -> None:
         """Replace `table` by the current sample sets of the selection."""
         if self.selection is not None:
-            self.table = self.selection.sample_sets
+            sample_sets = self.selection.sample_sets
+            self.table = sample_sets
+            self._offer_removable_sets(sample_sets)
+
+    def _offer_removable_sets(self, sample_sets: pd.DataFrame) -> None:
+        """Offer the sample sets that were added, keeping the choice."""
+        added = sample_sets[~sample_sets["predefined"].astype(bool)]
+        options = {
+            f"{name} ({int(set_id)})": int(set_id)
+            for set_id, name in added["name"].items()
+        }
+        select = self.remove_sample_set_select
+        chosen = select.value if select.value in options.values() else None
+        if options:
+            # Without a placeholder Panel selects the first set, so Remove
+            # would remove a set that nobody chose.
+            options = {"Choose a set": None, **options}
+        select.options = options
+        select.value = chosen
+        self._refresh_removal()
+
+    def _refresh_removal(self, *events) -> None:
+        """Enable the removal controls when there is a set to remove."""
+        select = self.remove_sample_set_select
+        attached = self._attached is not None
+        select.disabled = not attached or len(select.options) == 0
+        self.remove_sample_set_button.disabled = (
+            not attached or select.value is None
+        )
 
     def _warn(self, message: str) -> None:
         """Show a message about a refused edit."""
@@ -266,7 +321,9 @@ class SampleSetsTable(Viewer):
             value=(
                 "The name and color of each sample set are editable. In the "
                 "color column, select a color from the dropdown list. In the "
-                "individuals table, you can assign individuals to sample sets."
+                "individuals table, you can assign individuals to sample "
+                "sets. A sample set that was added can be removed; its "
+                "individuals go back to the sample set of their population."
             ),
         )
 
@@ -299,6 +356,14 @@ class SampleSetsTable(Viewer):
         finally:
             if self.selection.version != version:
                 self.create_sample_set_textinput = None
+
+    def _remove_sample_set(self, event) -> None:
+        """Remove the sample set chosen in the select from the selection."""
+        selection = self.selection
+        sample_set_id = self.remove_sample_set_select.value
+        if selection is None or sample_set_id is None:
+            return
+        self._apply(lambda: selection.remove_sample_set(sample_set_id))
 
     def _edit_sample_set(self, tabulator: pn.widgets.Tabulator, event) -> None:
         """Pass an edit of a cell of a table to the selection.
@@ -439,6 +504,10 @@ class SampleSetsTable(Viewer):
             pn.Card(
                 self.create_sample_set_input,
                 self.create_sample_set_button,
+                pn.Row(
+                    self.remove_sample_set_select,
+                    self.remove_sample_set_button,
+                ),
                 title="Sample sets table options",
                 collapsed=False,
                 header_background=config.SIDEBAR_BACKGROUND,
