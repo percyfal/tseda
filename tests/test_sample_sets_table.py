@@ -363,9 +363,13 @@ def test_a_name_given_to_the_constructor_is_cleared_after_a_create():
     table = datastore.SampleSetsTable(
         table=sample_sets, create_sample_set_textinput="D"
     )
+    individuals_table = datastore.IndividualsTable(
+        table=store.selection.base_individuals.reset_index(),
+        sample_sets_table=table,
+    )
     other = datastore.DataStore(
         tsm=None,
-        individuals_table=store.individuals_table,
+        individuals_table=individuals_table,
         sample_sets_table=table,
     )
     create_now = table.create_sample_set_button.param.trigger

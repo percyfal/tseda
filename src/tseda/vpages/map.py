@@ -103,7 +103,7 @@ class GeoMap(View):
         inds = self.datastore.individuals_table.data.rx.value
         return inds.loc[points.index, ["name", "population", "sample_set_id"]]
 
-    @pn.depends("individuals_table.refresh_button.value", "tiles_selector")
+    @pn.depends("individuals_table.version", "tiles_selector")
     def __panel__(self) -> SampleMap:
         """Returns the main content for the Geomap plot which is retrieved
         from the individuals table.
