@@ -128,6 +128,7 @@ class SampleSetsTable(Viewer):
             name="Create",
             button_type="success",
             align="end",
+            disabled=True,
         )
         self.sample_set_warning = pn.pane.Alert(
             "", alert_type="warning", visible=False
@@ -140,6 +141,8 @@ class SampleSetsTable(Viewer):
             name=self.param.create_sample_set_textinput.label,
             description=self.param.create_sample_set_textinput.doc,
             value=self.create_sample_set_textinput or "",
+            value_input=self.create_sample_set_textinput or "",
+            disabled=True,
         )
         self.create_sample_set_input.param.watch(
             self._typed, ["value", "value_input"]
@@ -158,12 +161,16 @@ class SampleSetsTable(Viewer):
     def _show_name(self, event) -> None:
         """Show the name in the input when the parameter is set from code."""
         text = event.new or ""
-        if text != self.create_sample_set_input.value_input:
+        widget = self.create_sample_set_input
+        if text != widget.value_input or text != widget.value:
             self.create_sample_set_input.value = text
             self.create_sample_set_input.value_input = text
 
     def attach(self, selection: Selection) -> None:
         """Show and edit the sample sets of a selection.
+
+        Until this is called the table cannot be edited: the Create button,
+        the name input and the cells are disabled.
 
         Args:
             selection: The model; its sample sets replace `table`, now and
@@ -171,6 +178,8 @@ class SampleSetsTable(Viewer):
         """
         self.selection = selection
         selection.param.watch(self._sync, "version")
+        self.create_sample_set_button.disabled = False
+        self.create_sample_set_input.disabled = False
         self._sync()
 
     def _sync(self, *events) -> None:
@@ -210,18 +219,23 @@ class SampleSetsTable(Viewer):
             True if the selection accepted the change.
 
         Raises:
-            ValueError: If an observer of the selection raised it after the
-                change was made (the selection is then different, so it is
-                not a refusal); the table is up to date when it is raised.
+            Exception: Whatever an observer of the selection raised after
+                the change was made (the selection is then different, so it
+                is not a refusal); the table is up to date when it is
+                raised. A `ValueError` that leaves the selection as it was
+                is a refusal and is not raised.
         """
         assert self.selection is not None
         version = self.selection.version
         try:
             change()
-        except ValueError as error:
+        except Exception as error:
             if self.selection.version != version:
+                # Made, then an observer failed: show what was made.
                 self.sample_set_warning.visible = False
                 self._sync()
+                raise
+            if not isinstance(error, ValueError):
                 raise
             self._warn(str(error))
             self._sync()
@@ -281,6 +295,7 @@ class SampleSetsTable(Viewer):
             margin=10,
             formatters=self.formatters,
             editors=self.editors,
+            disabled=self.selection is None,
             **kwargs,
         )
         tabulator.on_edit(
@@ -922,6 +937,13 @@ class DataStore(param.Parameterized):
         self.tsm = tsm
         self.sample_sets_table = sample_sets_table
         self.individuals_table = individuals_table
+        added = ~sample_sets_table.data.rx.value["predefined"].astype(bool)
+        if added.any():
+            raise ValueError(
+                "The sample sets table has sets that are not predefined "
+                f"(ids {added[added].index.tolist()}). Sets are added with "
+                "`DataStore.selection.add_sample_set`."
+            )
         self.selection = Selection(
             individuals_table.data.rx.value,
             sample_sets_table.data.rx.value,

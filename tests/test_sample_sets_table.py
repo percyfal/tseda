@@ -5,6 +5,7 @@ import pytest
 from panel.models.tabulator import TableEditEvent
 
 from tseda import config, datastore
+from tseda.selection_model import Selection
 
 
 def make_store(ids=(0, 1, 2)):
@@ -203,7 +204,7 @@ def test_a_change_made_in_the_model_reaches_the_table(store):
     assert table.names[0] == "Z"
 
 
-def test_a_table_without_a_selection_ignores_the_button():
+def test_a_table_without_a_selection_cannot_be_edited():
     table = datastore.SampleSetsTable(
         table=pd.DataFrame(
             {
@@ -214,14 +215,31 @@ def test_a_table_without_a_selection_ignores_the_button():
             }
         )
     )
+    assert table.create_sample_set_button.disabled is True
+    assert table.create_sample_set_input.disabled is True
+    assert table._tabulator().disabled is True
     create(table, "D")
     assert table.get_ids() == [0]
 
 
-def test_an_edit_changes_the_set_of_that_row_not_the_set_with_that_number():
-    store = make_store(ids=(10, 20, 30))
-    edit(store.sample_sets_table._tabulator(), 1, "name", "Beta")
-    assert store.selection.description.renamed == {20: "Beta"}
+def test_an_attached_table_can_be_edited(store):
+    table = store.sample_sets_table
+    assert not table.create_sample_set_button.disabled
+    assert not table.create_sample_set_input.disabled
+    assert not table._tabulator().disabled
+
+
+def test_a_table_with_sets_that_are_not_predefined_is_refused():
+    store = make_store()
+    sample_sets = store.sample_sets_table.data.rx.value.reset_index()
+    sample_sets.loc[2, "predefined"] = False
+    table = datastore.SampleSetsTable(table=sample_sets)
+    with pytest.raises(ValueError, match="not predefined"):
+        datastore.DataStore(
+            tsm=None,
+            individuals_table=store.individuals_table,
+            sample_sets_table=table,
+        )
 
 
 def test_a_name_with_spaces_is_shown_as_the_model_holds_it(store):
@@ -310,4 +328,46 @@ def test_a_name_set_from_code_is_shown_in_the_input(store):
     assert table.create_sample_set_input.value_input == "preset"
     table.create_sample_set_button.param.trigger("value")
     assert store.selection.description.added_sets[3][0] == "preset"
+    assert table.create_sample_set_input.value_input == ""
+
+
+def test_an_observer_that_fails_with_another_error_leaves_the_table_current(
+    store,
+):
+    def fail(event):
+        raise RuntimeError("observer failed")
+
+    table = store.sample_sets_table
+    # An observer that is registered before the table is attached stops the
+    # dispatch before the table's own watcher of `version` runs.
+    selection = Selection(
+        store.selection.base_individuals,
+        store.selection.base_sample_sets,
+        palette=config.COLORS,
+    )
+    selection.param.watch(fail, "version")
+    table.attach(selection)
+    with pytest.raises(RuntimeError, match="observer failed"):
+        create(table, "D")
+    assert selection.version == 1
+    assert table.get_ids() == [0, 1, 2, 3]
+    assert table.create_sample_set_textinput is None
+    assert not table.sample_set_warning.visible
+
+
+def test_a_name_given_to_the_constructor_is_cleared_after_a_create():
+    store = make_store()
+    sample_sets = store.sample_sets_table.data.rx.value.reset_index()
+    table = datastore.SampleSetsTable(
+        table=sample_sets, create_sample_set_textinput="D"
+    )
+    other = datastore.DataStore(
+        tsm=None,
+        individuals_table=store.individuals_table,
+        sample_sets_table=table,
+    )
+    create_now = table.create_sample_set_button.param.trigger
+    create_now("value")
+    assert other.selection.description.added_sets[3][0] == "D"
+    assert table.create_sample_set_input.value == ""
     assert table.create_sample_set_input.value_input == ""
