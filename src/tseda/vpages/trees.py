@@ -13,7 +13,7 @@ import numpy as np
 import panel as pn
 import param
 
-from tseda import config, selection
+from tseda import config
 from tseda.compute import sample_nodes, tree_index_at, tree_indices
 from tseda.widgets import TreeView
 
@@ -32,37 +32,6 @@ def eval_options(options: str) -> dict:
     dict: A dictionary containing the options.
     """
     return ast.literal_eval(options)
-
-
-def node_colors(datastore) -> dict:
-    """Return the colour of every sample node, by its sample set.
-
-    Args:
-        datastore: The application data store.
-
-    Returns:
-        dict: Sample node id mapped to the colour of its sample set. Nodes
-        of an individual whose sample set is not in the sample sets table
-        have no entry and keep the default fill.
-    """
-    return selection.node_colors(
-        datastore.individuals_table.data.rx.value,
-        datastore.sample_sets_table.data.rx.value,
-    )
-
-
-def selected_nodes(datastore) -> list:
-    """Return the sample nodes of the selected individuals.
-
-    Args:
-        datastore: The application data store.
-
-    Returns:
-        list: Sample node ids, to be tracked in the trees.
-    """
-    return selection.selected_individual_nodes(
-        datastore.individuals_table.data.rx.value
-    )
 
 
 OPTION_ERRORS = (ValueError, TypeError, AttributeError, KeyError, IndexError)
@@ -469,14 +438,14 @@ class Tree(View):
         self.position_index_warning.visible = False
         self._notice.visible = False
         self._trees.visible = True
-        tracked = selected_nodes(self.datastore)
+        tracked = self.datastore.selection.selected_nodes()
         self.pack_unselected.disabled = not tracked
         node_labels, extra_options = self._parse_options()
         settings = {
             "ts": ts,
             "first": first,
             "count": count,
-            "colors": node_colors(self.datastore),
+            "colors": self.datastore.selection.node_colors(),
             "tracked": tracked,
             "highlighted": highlighted,
             "node_labels": node_labels,

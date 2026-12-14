@@ -106,3 +106,27 @@ def three_tree_ts():
         tables.edges.add_row(0, 150, 6, child)
     tables.sort()
     return tables.tree_sequence()
+
+
+class _Forbidden:
+    """Stands in for a table's `data`: any use of it fails the test."""
+
+    def __init__(self, name):
+        self._name = name
+
+    def __getattr__(self, attribute):
+        raise AssertionError(
+            f"The page read {self._name}.data, a copy kept for the legacy "
+            "pages; it must read `datastore.selection`."
+        )
+
+
+@fixture
+def no_legacy_tables(ds):
+    """Return the `ds` whose tables' `data` cannot be read.
+
+    Pages that have moved onto `Selection` must work with this store.
+    """
+    ds.individuals_table.data = _Forbidden("individuals_table")
+    ds.sample_sets_table.data = _Forbidden("sample_sets_table")
+    return ds

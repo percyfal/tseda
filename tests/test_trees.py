@@ -2,6 +2,7 @@
 
 import pytest
 
+from tseda import datastore
 from tseda.compute import tree_index_at
 from tseda.selection import Highlight, individual_nodes
 from tseda.vpages import trees
@@ -31,7 +32,7 @@ def test_nothing_is_drawn_until_the_page_is_shown(ds, monkeypatch):
     # not hold up the others.
     calls = []
     monkeypatch.setattr(
-        trees, "node_colors", lambda datastore: calls.append(1) or {}
+        ds.selection, "node_colors", lambda: calls.append(1) or {}
     )
     page = trees.Tree(datastore=ds)
     page.tree_index = 3
@@ -45,9 +46,10 @@ def test_nothing_is_drawn_until_the_page_is_shown(ds, monkeypatch):
 
 
 def test_the_trees_are_drawn_again_when_the_page_is_shown_again(ds, tree):
-    inds = ds.individuals_table.data.rx.value
-    inds.loc[inds.index[:3], "selected"] = False
+    for individual in range(3):
+        ds.selection.override(individual, False)
     tree.__panel__()
+    inds = ds.selection.individuals
     assert not {n for nodes in inds.nodes[:3] for n in nodes} & set(
         tree.view.tracked
     )
@@ -61,9 +63,9 @@ def test_the_page_shows_the_first_tree_in_a_tree_view(tree):
 
 
 def test_nodes_are_coloured_by_their_sample_set(ds):
-    colors = trees.node_colors(ds)
-    inds = ds.individuals_table.data.rx.value
-    palette = ds.sample_sets_table.data.rx.value.color
+    colors = ds.selection.node_colors()
+    inds = ds.selection.individuals
+    palette = ds.selection.sample_sets.color
     for _, ind in inds.iterrows():
         for node in ind.nodes:
             assert colors[node] == palette[ind.sample_set_id]
@@ -71,18 +73,20 @@ def test_nodes_are_coloured_by_their_sample_set(ds):
 
 
 def test_selected_individuals_are_tracked(ds, tree):
-    inds = ds.individuals_table.data.rx.value
-    assert tree.view.tracked == trees.selected_nodes(ds)
-    inds.loc[inds.index[:3], "selected"] = False
+    inds = ds.selection.individuals
+    assert tree.view.tracked == ds.selection.selected_nodes()
+    for individual in range(3):
+        ds.selection.override(individual, False)
     dropped = {n for nodes in inds.nodes[:3] for n in nodes}
     tree._show()
     assert dropped
     assert not dropped & set(tree.view.tracked)
-    assert tree.view.colors == trees.node_colors(ds)  # all keep a colour
+    assert tree.view.colors == ds.selection.node_colors()  # all keep one
 
 
 def test_without_selected_samples_packing_is_disabled(ds, tree):
-    ds.individuals_table.data.rx.value["selected"] = False
+    for individual in ds.selection.individuals.index:
+        ds.selection.override(individual, False)
     tree._show()
     assert tree.view.tracked == []
     assert tree.pack_unselected.disabled
@@ -227,15 +231,20 @@ def test_the_page_lays_out_the_view_and_the_controls(tree):
     assert tree.slider in list(layout)
 
 
-def test_an_individual_without_a_population_does_not_stop_the_page(ds):
-    inds = ds.individuals_table.data.rx.value
-    first = inds.index[0]
-    nodes = list(inds.loc[first, "nodes"])
+def test_an_individual_without_a_population_does_not_stop_the_page(tsm):
+    individuals_table, sample_sets_table = datastore.make_tables(tsm)
+    first = individuals_table.table.index[0]
+    nodes = list(individuals_table.table.loc[first, "nodes"])
     assert nodes
-    inds.loc[first, "sample_set_id"] = -1
+    individuals_table.table.loc[first, ["population", "sample_set_id"]] = -1
+    ds = datastore.DataStore(
+        tsm=tsm,
+        individuals_table=individuals_table,
+        sample_sets_table=sample_sets_table,
+    )
     page = trees.Tree(datastore=ds)
     page.__panel__()
-    colors = trees.node_colors(ds)
+    colors = ds.selection.node_colors()
     assert not set(nodes) & set(colors)
     assert page.view.colors == colors
     assert page.view.tree_svg(0).startswith("<svg")
@@ -324,10 +333,48 @@ def test_a_selection_change_does_not_draw_the_hidden_page(
     assert redraws == []
 
 
+def test_the_page_reads_the_selection_not_the_legacy_tables(
+    no_legacy_tables,
+):
+    page = trees.Tree(datastore=no_legacy_tables)
+    page.__panel__()
+    assert page.view.tracked == no_legacy_tables.selection.selected_nodes()
+    assert page.view.colors == no_legacy_tables.selection.node_colors()
+
+
+def shown_again(page):
+    """Show the page again, as the app does when it is selected."""
+    page.__panel__()
+    return page.view
+
+
+def test_a_page_that_is_shown_again_follows_each_kind_of_change(ds, tree):
+    selection = ds.selection
+    assert shown_again(tree).colors == selection.node_colors()
+    selection.override(0, False)
+    assert 0 not in shown_again(tree).tracked
+    set_id = int(selection.individuals.sample_set_id[1])
+    selection.recolor_sample_set(set_id, "#123456")
+    colors = shown_again(tree).colors
+    assert colors == selection.node_colors()
+    assert "#123456" in colors.values()
+    selection.rename_sample_set(set_id, "Renamed")  # no effect on the trees
+    assert shown_again(tree).colors == colors
+    new = selection.add_sample_set("Added")
+    selection.assign(1, new)
+    new_color = selection.sample_sets.color[new]
+    nodes = list(selection.individuals.nodes[1])
+    assert {shown_again(tree).colors[n] for n in nodes} == {new_color}
+    selection.remove_sample_set(new)
+    assert {shown_again(tree).colors[n] for n in nodes} == {"#123456"}
+    selection.choose_sets([])
+    assert shown_again(tree).tracked == []
+
+
 @pytest.fixture
 def highlight(ds):
     return Highlight(
-        individual_nodes=individual_nodes(ds.individuals_table.data.rx.value)
+        individual_nodes=individual_nodes(ds.selection.individuals)
     )
 
 

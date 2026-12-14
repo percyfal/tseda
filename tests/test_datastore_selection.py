@@ -16,7 +16,7 @@ import pytest
 
 from tseda import datastore
 from tseda.selection import NO_COLOR
-from tseda.vpages import ignn, trees
+from tseda.vpages import ignn
 
 # ---------------------------------------------------------------------------
 # Small synthetic tables
@@ -149,7 +149,7 @@ def test_datastore_color_is_for_selected_individuals(small):
 
 def test_node_colors_cover_all_individuals_in_known_sets(small):
     # Selected or not; nodes of individual 3 (set -1) have no entry.
-    assert trees.node_colors(small) == {
+    assert small.selection.node_colors() == {
         0: "#00aa00",
         1: "#00aa00",
         2: "#aa0000",
@@ -163,7 +163,7 @@ def test_node_colors_cover_all_individuals_in_known_sets(small):
 
 
 def test_selected_nodes_are_those_of_selected_individuals(small):
-    assert trees.selected_nodes(small) == [0, 1, 2, 3, 6, 7, 10]
+    assert small.selection.selected_nodes() == [0, 1, 2, 3, 6, 7, 10]
 
 
 def test_populated_sample_sets_drops_sets_without_nodes(small):
@@ -343,11 +343,11 @@ def test_test_data_names_and_colours(ds):
 def test_test_data_colours_of_individuals_and_nodes(ds):
     assert len(ds.color) == 21
     assert ds.color[0] == "#fb4f2f"  # CHB
-    colors = trees.node_colors(ds)
+    colors = ds.selection.node_colors()
     assert len(colors) == 42
     assert colors[0] == colors[11] == "#fb4f2f"
     assert colors[12] == "#2fa1da"  # CEU
-    assert trees.selected_nodes(ds) == list(range(42))
+    assert ds.selection.selected_nodes() == list(range(42))
 
 
 def test_test_data_populated_sample_sets_and_their_colours(ds):
