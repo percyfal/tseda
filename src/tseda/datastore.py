@@ -28,7 +28,7 @@ TreeSequence.
 - `preprocess`: Calls `make_individuals_table`and `make_sample_sets_table`.
 """
 
-import random
+from collections.abc import Callable
 from typing import Dict, List, Optional, Tuple
 
 import pandas as pd
@@ -39,6 +39,7 @@ from panel.viewable import Viewer
 from tseda import config, model, selection
 from tseda.logging import app_logger as logger
 from tseda.model import Individual, SampleSet
+from tseda.selection_model import Selection
 
 
 class SampleSetsTable(Viewer):
@@ -55,11 +56,15 @@ class SampleSetsTable(Viewer):
         create_sample_set_textinput (String):
             Parameter for entering a new sample set name (default=None).
         create_sample_set_button (pn.widget.Button):
-            Button to create sample set.
+            Button to create sample set (one per table).
         sample_set_warning (pn.pane.Alert):
-            Warning alert for duplicate sample set names.
+            Warning alert for refused sample set edits (one per table).
         table (param.DataFrame):
-            Underlying DataFrame holding sample set data.
+            DataFrame holding the sample sets. Once the table is attached to
+            a `Selection` it is a copy of `selection.sample_sets`, replaced
+            after every change of the selection; never edit it in place.
+        selection (Selection):
+            The model that holds the edits (set by `attach`).
 
     Methods:
         tooltip() -> pn.widgets.TooltipIcon:
@@ -84,12 +89,6 @@ class SampleSetsTable(Viewer):
     """
 
     columns = ["name", "color", "predefined"]
-    editors = {k: None for k in columns}
-    editors["color"] = {
-        "type": "list",
-        "values": config.COLORS,
-        "valueLookup": True,
-    }
     editors = {
         "name": {"type": "input", "validator": "unique", "search": True},
         "color": {
@@ -105,8 +104,7 @@ class SampleSetsTable(Viewer):
                 for color in config.COLORS
             ],
         },
-        "predefined": {"type": "tickCross"},
-        "valueLookup": True,
+        "predefined": None,
     }
     formatters = {
         "color": {"type": "color"},
@@ -117,23 +115,95 @@ class SampleSetsTable(Viewer):
         default=None,
         label="Create new sample set",
     )
-    create_sample_set_button = pn.widgets.Button(
-        description="Create new sample set.",
-        name="Create",
-        button_type="success",
-        align="end",
-    )
-    sample_set_warning = pn.pane.Alert(
-        "This sample set name already exists, pick a unique name.",
-        alert_type="warning",
-        visible=False,
-    )
     table = param.DataFrame()
+
+    selection = param.ClassSelector(class_=Selection, allow_None=True)
 
     def __init__(self, **params):
         super().__init__(**params)
+        self._attached: Selection | None = None
         self.table.set_index(["sample_set_id"], inplace=True)
         self.data = self.param.table.rx()
+        self.create_sample_set_button = pn.widgets.Button(
+            description="Create new sample set.",
+            name="Create",
+            button_type="success",
+            align="end",
+            disabled=True,
+        )
+        self.sample_set_warning = pn.pane.Alert(
+            "", alert_type="warning", visible=False
+        )
+        # The browser sends the text of a text input when the input is left
+        # or Enter is pressed, and not always before a click on the button
+        # is handled. `value_input` is sent at every key stroke, so the
+        # name is up to date when the button is pressed.
+        self.create_sample_set_input = pn.widgets.TextInput(
+            name=self.param.create_sample_set_textinput.label,
+            description=self.param.create_sample_set_textinput.doc,
+            value=self.create_sample_set_textinput or "",
+            value_input=self.create_sample_set_textinput or "",
+            disabled=True,
+        )
+        self.create_sample_set_input.param.watch(
+            self._typed, ["value", "value_input"]
+        )
+        self.param.watch(self._show_name, "create_sample_set_textinput")
+        # Registered here, before anything that depends on the button, so
+        # the set exists when the pages that list sample sets update.
+        self.create_sample_set_button.param.watch(
+            self._create_sample_set, "value"
+        )
+
+    def _typed(self, *events) -> None:
+        """Keep the parameter equal to the text in the input."""
+        self.create_sample_set_textinput = events[-1].new or None
+
+    def _show_name(self, event) -> None:
+        """Show the name in the input when the parameter is set from code."""
+        text = event.new or ""
+        widget = self.create_sample_set_input
+        if text != widget.value_input or text != widget.value:
+            self.create_sample_set_input.value = text
+            self.create_sample_set_input.value_input = text
+
+    def attach(self, selection: Selection) -> None:
+        """Show and edit the sample sets of a selection.
+
+        Until this is called the table cannot be edited: the Create button,
+        the name input and the cells are disabled.
+
+        Args:
+            selection: The model; its sample sets replace `table`, now and
+                after every change.
+
+        Raises:
+            ValueError: If the table already shows another selection. A
+                table belongs to one selection, so make one table for each
+                `DataStore`.
+        """
+        if self._attached is selection:
+            return
+        if self.selection is not None and self.selection is not selection:
+            raise ValueError(
+                "This sample sets table already shows another selection."
+            )
+        self._attached = selection
+        self.selection = selection
+        selection.param.watch(self._sync, "version")
+        self.create_sample_set_button.disabled = False
+        self.create_sample_set_input.disabled = False
+        self._sync()
+
+    def _sync(self, *events) -> None:
+        """Replace `table` by the current sample sets of the selection."""
+        if self.selection is not None:
+            self.table = self.selection.sample_sets
+
+    def _warn(self, message: str) -> None:
+        """Show a message about a refused edit."""
+        self.sample_set_warning.object = message
+        self.sample_set_warning.visible = True
 
     @property
     def tooltip(self) -> pn.widgets.TooltipIcon:
@@ -152,37 +222,100 @@ class SampleSetsTable(Viewer):
             ),
         )
 
-    def create_new_sample_set(self):
-        """Creates a new sample set with the provided name in the
-        create_sample_set_textinput widget, if a name is entered and it's not
-        already in use."""
-        if self.create_sample_set_textinput is not None:
-            previous_names = [
-                self.table.name[i] for i in range(len(self.table))
-            ]
-            if self.create_sample_set_textinput in previous_names:
-                self.sample_set_warning.visible = True
-            else:
-                previous_colors = [
-                    self.table.color[i] for i in range(len(self.table))
-                ]
-                unused_colors = [
-                    color
-                    for color in config.COLORS
-                    if color not in previous_colors
-                ]
-                if len(unused_colors) != 0:
-                    colors = unused_colors
-                else:
-                    colors = config.COLORS
+    def _apply(self, change: Callable[[], object]) -> bool:
+        """Run a change of the selection and show why it was refused.
+
+        Args:
+            change: Calls a method of the selection that changes it.
+
+        Returns:
+            True if the selection accepted the change.
+
+        Raises:
+            Exception: Whatever an observer of the selection raised after
+                the change was made (the selection is then different, so it
+                is not a refusal); the table is up to date when it is
+                raised. A `ValueError` that leaves the selection as it was
+                is a refusal and is not raised.
+        """
+        assert self.selection is not None
+        version = self.selection.version
+        try:
+            change()
+        except Exception as error:
+            if self.selection.version != version:
+                # Made, then an observer failed: show what was made.
                 self.sample_set_warning.visible = False
-                i = max(self.param.table.rx.value.index) + 1
-                self.param.table.rx.value.loc[i] = [
-                    self.create_sample_set_textinput,
-                    colors[random.randint(0, len(colors) - 1)],
-                    False,
-                ]
+                self._sync()
+                raise
+            if not isinstance(error, ValueError):
+                raise
+            self._warn(str(error))
+            self._sync()
+            return False
+        self.sample_set_warning.visible = False
+        return True
+
+    def _create_sample_set(self, event) -> None:
+        """Add the sample set named in the text input to the selection."""
+        if self.selection is None:
+            return
+        version = self.selection.version
+        name = self.create_sample_set_textinput or ""
+        try:
+            self._apply(lambda: self.selection.add_sample_set(name))
+        finally:
+            if self.selection.version != version:
                 self.create_sample_set_textinput = None
+
+    def _edit_sample_set(self, tabulator: pn.widgets.Tabulator, event) -> None:
+        """Pass an edit of a cell of a table to the selection.
+
+        The table is replaced afterwards when the edit is refused or changes
+        nothing, so the cell shows what the selection holds.
+        """
+        if self.selection is None:
+            return
+        selection = self.selection
+        sample_set_id = int(tabulator.value.index[event.row])
+        version = selection.version
+        if event.column == "name":
+            change = lambda: selection.rename_sample_set(  # noqa: E731
+                sample_set_id, event.value
+            )
+        elif event.column == "color":
+            change = lambda: selection.recolor_sample_set(  # noqa: E731
+                sample_set_id, event.value
+            )
+        else:
+
+            def change():
+                raise ValueError(f"The column {event.column} is read-only.")
+
+        if self._apply(change) and selection.version == version:
+            # Accepted, but nothing changed (for example a name with
+            # spaces around it): show what the model holds.
+            self._sync()
+
+    def _tabulator(self, **kwargs) -> pn.widgets.Tabulator:
+        """Return a table of the sample sets whose edits go to the model."""
+        tabulator = pn.widgets.Tabulator(
+            self.data,
+            layout="fit_data_table",
+            selectable=True,
+            page_size=10,
+            pagination="remote",
+            margin=10,
+            formatters=self.formatters,
+            editors=self.editors,
+            # Follows the attachment, also for tables made before `attach`.
+            disabled=self.param.selection.rx.is_(None),
+            **kwargs,
+        )
+        tabulator.on_edit(
+            lambda event: self._edit_sample_set(tabulator, event)
+        )
+        return tabulator
 
     def get_ids(self) -> List:
         """Returns the sample set IDs.
@@ -233,28 +366,14 @@ class SampleSetsTable(Viewer):
         """
         return self.data.rx.value.loc[i]
 
-    @pn.depends("create_sample_set_button.value")
     def __panel__(self) -> pn.Column:
-        """Returns the main content of the page which is retrieved from the
-        `datastore.tsm.ts` attribute.
+        """Returns the main content of the page.
 
         Returns:
             pn.Column: The layout for the main content area.
         """
-        self.create_new_sample_set()
-
-        table = pn.widgets.Tabulator(
-            self.data,
-            layout="fit_data_table",
-            selectable=True,
-            page_size=10,
-            pagination="remote",
-            margin=10,
-            formatters=self.formatters,
-            editors=self.editors,
-            configuration={
-                "rowHeight": 40,
-            },
+        table = self._tabulator(
+            configuration={"rowHeight": 40},
             height=500,
         )
         return pn.Column(
@@ -268,19 +387,9 @@ class SampleSetsTable(Viewer):
         Returns:
             pn.Card: The layout for the sidebar.
         """
-        table = pn.widgets.Tabulator(
-            self.data,
-            layout="fit_data_table",
-            selectable=True,
-            page_size=10,
-            pagination="remote",
-            margin=10,
-            formatters=self.formatters,
-            editors=self.editors,
-            hidden_columns=["id"],
-        )
+        table = self._tabulator(hidden_columns=["id"])
         return pn.Card(
-            pn.Column(self.tooltip, table),
+            pn.Column(self.tooltip, table, self.sample_set_warning),
             title="Sample sets table quick view",
             collapsed=True,
             header_background=config.SIDEBAR_BACKGROUND,
@@ -296,7 +405,7 @@ class SampleSetsTable(Viewer):
         """
         return pn.Column(
             pn.Card(
-                self.param.create_sample_set_textinput,
+                self.create_sample_set_input,
                 self.create_sample_set_button,
                 title="Sample sets table options",
                 collapsed=False,
@@ -814,6 +923,10 @@ class DataStore(param.Parameterized):
         individuals_table (param.ClassSelector):
             ClassSelector for the IndividualsTable object handling individual
             data and filtering.
+        selection (Selection):
+            The model of the user's choices. Built from the two tables as
+            they are when the store is made; the sample sets table shows
+            and edits it. The individuals table does not use it yet.
         views (param.List, constant=True):
             A list of views to be displayed.
 
@@ -838,6 +951,19 @@ class DataStore(param.Parameterized):
         self.tsm = tsm
         self.sample_sets_table = sample_sets_table
         self.individuals_table = individuals_table
+        added = ~sample_sets_table.data.rx.value["predefined"].astype(bool)
+        if added.any():
+            raise ValueError(
+                "The sample sets table has sets that are not predefined "
+                f"(ids {added[added].index.tolist()}). Sets are added with "
+                "`DataStore.selection.add_sample_set`."
+            )
+        self.selection = Selection(
+            individuals_table.data.rx.value,
+            sample_sets_table.data.rx.value,
+            palette=config.COLORS,
+        )
+        sample_sets_table.attach(self.selection)
 
     @property
     def color(self) -> pd.core.series.Series:
