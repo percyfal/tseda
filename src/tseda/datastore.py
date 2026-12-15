@@ -1,31 +1,17 @@
-"""This module provides a collection of classes and functions for analyzing and
-visualizing population genetic data. It uses the `tsbrowse` library for working
-with TreeSequence data and the `panel` library for creating interactive
-visualizations.
+"""Tables and the data store of the app.
 
-Key Classes:
+The module holds the two tables the user works with and the store that
+ties them to the model of the choices:
 
-- `SampleSetsTable`: Manages and displays information about sample sets,
-including
-    their names, colors, and predefined status.
-- `IndividualsTable`: Handles individual data, including their population,
-sample set
-    assignments, and selection status. Enables filtering and modification of
-    individual
-    attributes.
-- `DataStore`: Provides access to the underlying TreeSequence data, sample
-sets,
-    and individuals data. Also includes methods for calculating haplotype
-    GNNs and
-    retrieving sample and population information.
-
-Methods:
-
-- `make_individuals_table`: Creates an `IndividualsTable` object from a given
-TreeSequence.
-- `make_sample_sets_table`: Creates a `SampleSetsTable` object from a given
-TreeSequence.
-- `preprocess`: Calls `make_individuals_table`and `make_sample_sets_table`.
+- `SampleSetsTable`: the sample sets (names, colours, whether they come
+  from the file) with the controls to add, rename, recolour and remove
+  sets.
+- `IndividualsTable`: the individuals, with the controls to choose sample
+  sets, move individuals between sets and select or deselect them.
+- `DataStore`: holds the tree sequence model (`tsm`), the two tables and the
+  `Selection` (`datastore.selection`) that every page reads.
+- `make_tables`: builds both tables from a `TSModel`; `make_individuals_table`
+  and `make_sample_sets_table` build one each.
 """
 
 import math
@@ -1048,17 +1034,7 @@ class DataStore(param.Parameterized):
             sidebar controls change it. Tables that have choices of their
             own (another sample set than the population, a deselected
             individual) are refused.
-        views (param.List, constant=True):
-            A list of views to be displayed.
-
-    Methods:
-        color(self) -> pd.core.series.Series:
-            Returns a pandas DataFrame containing the colors of selected
-            individuals
-            merged with their corresponding sample set names.
     """
-
-    views = param.List(constant=True)
 
     def __init__(
         self,

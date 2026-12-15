@@ -1,9 +1,6 @@
 """Tree page structure.
 
 This is a module to plot local trees.
-
-TODO:
-- fix bounds of position / treeid parameters
 """
 
 import ast
