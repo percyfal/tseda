@@ -182,8 +182,21 @@ def test_haplotype_page_headings_name_the_nodes(ds):
 
 def test_haplotype_page_shows_one_plot_pane_per_node(ds):
     page = GNNHaplotype(datastore=ds, individual_id=0, window_size=50000)
+    nodes = ds.selection.individuals["nodes"][0]
     panes = [w for w in page.__panel__() if isinstance(w, pn.pane.Bokeh)]
-    assert len(panes) == len(ds.selection.individuals["nodes"][0])
+    assert len(panes) == len(nodes)
+    # Each pane shows the data of its own node (not one plot twice).
+    data = page.gnn(nodes, populated_sample_sets(ds))
+    for pane, node in zip(panes, nodes, strict=True):
+        shown = pane.object.renderers[0].data_source.data
+        expected = data.xs(node, level="node")
+        for position, name in enumerate(expected.columns):
+            np.testing.assert_allclose(
+                shown[f"s{position}"],
+                np.repeat(expected[name].to_numpy(), 2),  # drawn as steps
+            )
+    first, second = (p.object.renderers[0].data_source.data for p in panes[:2])
+    assert not np.allclose(first["s0"], second["s0"])
 
 
 def test_haplotype_page_warns_if_no_sample_set_has_nodes(ds, monkeypatch):
