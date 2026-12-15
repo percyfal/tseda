@@ -90,32 +90,6 @@ class DataStoreApp(Viewer):
         )
         logger.info(f"Initialised pages in {time.time() - t:.2f}s")
 
-        updating = (
-            self.datastore.sample_sets_table.data.rx.updating()
-            | self.datastore.individuals_table.data.rx.updating()
-        )
-        updating.rx.watch(self._hold_while)
-
-    @staticmethod
-    def _hold_while(updating: bool) -> None:
-        """Hold the updates of the browser while the tables are replaced.
-
-        The updates reach the browser in one batch. Without a server
-        session (a script, a notebook, a test) there is no document to
-        hold, and nothing is done.
-
-        Args:
-            updating: True when the tables start to change, False when they
-                are done.
-        """
-        document = pn.state.curdoc
-        if document is None:
-            return
-        if updating:
-            document.hold()
-        else:
-            document.unhold()
-
     @param.depends("views")
     def view(self):
         """Creates the main application view. Main application view that

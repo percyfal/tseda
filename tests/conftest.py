@@ -1,6 +1,8 @@
 import os
+import sys
 
 import panel as pn
+import param
 import tskit
 from pytest import fixture
 
@@ -124,25 +126,27 @@ def three_tree_ts():
     return tables.tree_sequence()
 
 
-class _Forbidden:
-    """Stands in for a table's `data`: any use of it fails the test."""
-
-    def __init__(self, name):
-        self._name = name
-
-    def __getattr__(self, attribute):
-        raise AssertionError(
-            f"The page read {self._name}.data, a copy kept for the legacy "
-            "pages; it must read `datastore.selection`."
-        )
-
-
 @fixture
-def no_legacy_tables(ds):
-    """Return the `ds` whose tables' `data` cannot be read.
+def no_legacy_tables(ds, monkeypatch):
+    """Return the `ds` whose tables' `table` cannot be read by a page.
 
-    Pages that have moved onto `Selection` must work with this store.
+    Pages that have moved onto `Selection` must work with this store. The
+    tables keep reading their own `table`; code in `tseda.vpages` and
+    `tseda.app` that reads it gets an `AssertionError` instead.
     """
-    ds.individuals_table.data = _Forbidden("individuals_table")
-    ds.sample_sets_table.data = _Forbidden("sample_sets_table")
+    guarded = (datastore.IndividualsTable, datastore.SampleSetsTable)
+    read = param.DataFrame.__get__
+
+    def guarded_get(parameter, obj, objtype=None):
+        if parameter.name == "table" and isinstance(obj, guarded):
+            caller = sys._getframe(1).f_globals.get("__name__", "")
+            if caller == "tseda.app" or caller.startswith("tseda.vpages"):
+                raise AssertionError(
+                    f"{caller} read {type(obj).__name__}.table, a mirror "
+                    "kept for the table's own view; it must read "
+                    "`datastore.selection`."
+                )
+        return read(parameter, obj, objtype)
+
+    monkeypatch.setattr(param.DataFrame, "__get__", guarded_get)
     return ds

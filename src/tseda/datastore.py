@@ -169,7 +169,6 @@ class SampleSetsTable(Viewer):
         super().__init__(**params)
         self._attached: Selection | None = None
         self.table.set_index(["sample_set_id"], inplace=True)
-        self.data = self.param.table.rx()
         self.create_sample_set_button = pn.widgets.Button(
             description="Create new sample set.",
             name="Create",
@@ -390,7 +389,7 @@ class SampleSetsTable(Viewer):
     def _tabulator(self, **kwargs) -> pn.widgets.Tabulator:
         """Return a table of the sample sets whose edits go to the model."""
         tabulator = pn.widgets.Tabulator(
-            self.data,
+            self.param.table,
             layout="fit_data_table",
             selectable=True,
             page_size=10,
@@ -601,7 +600,6 @@ class IndividualsTable(Viewer):
         self._attached: Selection | None = None
         self._syncing = False
         self.table.set_index(["id"], inplace=True)
-        self.data = self.param.table.rx()
         # The controls act on the selection, so they wait for `attach`.
         unattached = True
         all_sample_set_ids = self._sample_set_ids()
@@ -1074,20 +1072,21 @@ class DataStore(param.Parameterized):
         self.tsm = tsm
         self.sample_sets_table = sample_sets_table
         self.individuals_table = individuals_table
-        added = ~sample_sets_table.data.rx.value["predefined"].astype(bool)
-        if added.any():
+        sample_sets = pd.DataFrame(sample_sets_table.table)
+        added = ~sample_sets["predefined"].astype(bool)
+        if bool(added.any()):
             raise ValueError(
                 "The sample sets table has sets that are not predefined "
                 f"(ids {added[added].index.tolist()}). Sets are added with "
                 "`DataStore.selection.add_sample_set`."
             )
-        frame = individuals_table.data.rx.value
+        frame = pd.DataFrame(individuals_table.table)
         if not (
             np.array_equal(
                 frame["sample_set_id"].to_numpy(),
                 frame["population"].to_numpy(),
             )
-            and frame["selected"].astype(bool).all()
+            and bool(frame["selected"].astype(bool).all())
         ):
             raise ValueError(
                 "The individuals table has choices of its own (a sample set "
