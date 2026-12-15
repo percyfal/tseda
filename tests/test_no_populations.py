@@ -44,6 +44,4 @@ def test_the_app_can_be_made(tseda_path_without_groups):
     session = app.create_app(tsm)
     selection = session.datastore.selection
     assert list(selection.sample_sets["name"]) == ["All samples"]
-    assert selection.sample_sets_of() == {
-        0: list(range(tsm.ts.num_samples))
-    }
+    assert selection.sample_sets_of() == {0: list(range(tsm.ts.num_samples))}

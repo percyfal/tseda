@@ -80,7 +80,9 @@ def test_only_sample_nodes_are_touched():
     assert np.all(new_ts.tables.nodes.individual[internal] == tskit.NULL)
     assert np.all(new_ts.tables.nodes.population[internal] == tskit.NULL)
     assert new_ts.tables.edges == ts.tables.edges
-    np.testing.assert_array_equal(new_ts.tables.nodes.time, ts.tables.nodes.time)
+    np.testing.assert_array_equal(
+        new_ts.tables.nodes.time, ts.tables.nodes.time
+    )
     assert new_ts.first().parent_dict == ts.first().parent_dict
 
 
