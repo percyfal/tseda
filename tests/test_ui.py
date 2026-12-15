@@ -14,14 +14,24 @@ def click_until(button, condition, attempts=3):
 
     A click made while the server still draws the page after the previous
     change can be lost. The buttons used with this one can be clicked again
-    without harm. Before a new attempt the condition is checked once more,
-    because a click that was only slow may have been handled by now and a
-    button can be disabled after it has done its work.
+    without harm. See `retry_until` for the rest.
+    """
+    retry_until(button.click, condition, attempts)
+
+
+def retry_until(action, condition, attempts=3):
+    """Repeat a browser action until the server has reacted to it.
+
+    An event sent while the server still draws the page after the previous
+    change can be lost, whether it is a click or a choice in a select. The
+    action must be harmless to repeat. Before a new attempt the condition
+    is checked once more, because an action that was only slow may have been
+    handled by now and a control can be disabled after it has done its work.
     """
     for attempt in range(attempts):
         if attempt > 0 and condition():
             return
-        button.click()
+        action()
         try:
             wait_until(condition, timeout=5.0)
             return
@@ -173,11 +183,12 @@ def test_component(page, port, tsm):
     page.keyboard.type(str(added_id))
     page.keyboard.press("Enter")
     wait_until(lambda: ds.selection.description.assignments == {0: added_id})
-    page.get_by_label("Remove sample set").select_option(
-        label=f"ui_new_set ({added_id})"
-    )
-    wait_until(
-        lambda: ds.sample_sets_table.remove_sample_set_select.value == added_id
+    removal = page.get_by_label("Remove sample set")
+    retry_until(
+        lambda: removal.select_option(label=f"ui_new_set ({added_id})"),
+        lambda: (
+            ds.sample_sets_table.remove_sample_set_select.value == added_id
+        ),
     )
     click_until(
         page.get_by_role("button", name="Remove", exact=True),
