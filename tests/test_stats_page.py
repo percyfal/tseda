@@ -12,18 +12,14 @@ def curve_names(layout):
 
 
 @pytest.fixture
-def multiway(monkeypatch):
-    """Return a function that shows the multiway plot of a store.
-
-    The comparison choice is a widget shared by all pages, so each test
-    gets it back as it was.
-    """
+def multiway():
+    """Return a function that shows the multiway plot of a store."""
 
     def show(ds, comparisons=None):
         page = MultiwayStats(datastore=ds)
         page.set_multichoice_options()
         chosen = comparisons or list(page.comparisons.options)[:1]
-        monkeypatch.setattr(page.comparisons, "value", chosen)
+        page.comparisons.value = chosen
         return page.__panel__()
 
     return show
@@ -76,3 +72,38 @@ def test_the_oneway_plot_shows_the_new_name_when_shown_again(ds):
     ds.selection.rename_sample_set(first, "Renamed")
     layout = OnewayStats(datastore=ds).__panel__()
     assert "Renamed" in curve_names(layout)
+
+
+def shown(page):
+    """Return the pane of a page, as the browser binds it."""
+    return pn.panel(page.__panel__)
+
+
+def options_of(page):
+    """Return the options offered by the comparisons of a page."""
+    return list(page.comparisons.param.values()["options"])
+
+
+def test_the_comparisons_of_a_page_are_its_own(ds):
+    first = MultiwayStats(datastore=ds)
+    second = MultiwayStats(datastore=ds)
+    first.set_multichoice_options()
+    assert first.comparisons is not second.comparisons
+    assert options_of(first)
+    assert options_of(second) == []
+    assert list(MultiwayStats.comparisons.param.values()["options"]) == []
+
+
+def test_a_choice_redraws_only_the_page_it_was_made_on(ds):
+    first = MultiwayStats(datastore=ds)
+    second = MultiwayStats(datastore=ds)
+    for page in (first, second):
+        page.set_multichoice_options()
+    first_pane, second_pane = shown(first), shown(second)
+    before = second_pane._pane
+    first.comparisons.value = options_of(first)[:1]
+    assert second.comparisons.value == []
+    assert len(curve_names(first_pane._pane)) == 1
+    assert second_pane._pane is before
+    second.comparisons.value = options_of(first)[1:2]
+    assert curve_names(second_pane._pane) != curve_names(first_pane._pane)
