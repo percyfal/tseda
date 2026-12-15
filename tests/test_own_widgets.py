@@ -5,6 +5,7 @@ would then share the text and visibility of an alert. The pages list such
 widgets in `own_widgets` and get their own copies.
 """
 
+import panel as pn
 import pytest
 
 from tseda.vpages.ignn import GNNHaplotype, VBar
@@ -64,4 +65,25 @@ def test_the_controls_of_the_trees_page_are_still_its_own(ds):
     assert second.num_trees.value == 1
     assert second.y_axis.value is True
     assert first.slider is not second.slider
-    assert first.search_by is second.search_by  # shared on purpose
+    assert first.search_by is not second.search_by
+
+
+def test_the_sidebar_follows_the_search_by_of_its_own_page(ds):
+    first = Tree(datastore=ds)
+    second = Tree(datastore=ds)
+    first_sidebar = pn.panel(first.sidebar)
+    second_sidebar = pn.panel(second.sidebar)
+    before = second_sidebar._pane
+    first.search_by.value = "Tree Index"
+    assert first.search_by.value == "Tree Index"
+    assert second.search_by.value != "Tree Index"
+    assert second_sidebar._pane is before
+    first_fields = {
+        widget.name for widget in first_sidebar._pane.select(pn.widgets.Widget)
+    }
+    second_fields = {
+        widget.name
+        for widget in second_sidebar._pane.select(pn.widgets.Widget)
+    }
+    assert "Tree index" in first_fields
+    assert "Tree index" not in second_fields

@@ -124,8 +124,8 @@ class Tree(View):
         method changes.
     """
 
-    # `search_by` stays shared: the sidebar is wired to it.
     own_widgets = (
+        "search_by",
         "num_trees",
         "y_axis",
         "y_ticks",

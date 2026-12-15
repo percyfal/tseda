@@ -1,9 +1,10 @@
+import socket
 import time
 
 import panel as pn
 from playwright.sync_api import expect
 
-from tseda import app, datastore
+from tseda import app
 
 CLICKS = 2
 
@@ -33,17 +34,45 @@ def wait_until(condition, timeout=15.0):
         time.sleep(0.1)
 
 
-def test_component(page, port, ds):
-    url = f"http://localhost:{port}"
-    component = app.DataStoreApp(
-        datastore=ds,
-        title="TSEda Datastore App",
-        views=[datastore.IndividualsTable],
-    )
+def serve_sessions(tsm, port):
+    """Serve the app with one app per browser session.
 
-    _ = pn.serve(component.view, port=port, threaded=True, show=False)
-    time.sleep(20)
+    Returns the list that collects the apps in the order the sessions
+    connect, so that a test can look at the data of a session.
+    """
+    sessions = []
+
+    def session():
+        component = app.create_app(tsm)
+        sessions.append(component)
+        return component.view()
+
+    pn.serve(session, port=port, threaded=True, show=False)
+    wait_for_server(port)
+    return sessions
+
+
+def wait_for_server(port, timeout=60.0):
+    """Wait until the server accepts connections on the port.
+
+    A request for the page would start a session, so only connect.
+    """
+    deadline = time.time() + timeout
+    while True:
+        try:
+            socket.create_connection(("localhost", port), timeout=2).close()
+            return
+        except OSError:
+            assert time.time() < deadline, "the server did not start"
+            time.sleep(0.5)
+
+
+def test_component(page, port, tsm):
+    url = f"http://localhost:{port}"
+    sessions = serve_sessions(tsm, port)
     page.goto(url)
+    wait_until(lambda: len(sessions) == 1)
+    ds = sessions[0].datastore
 
     page.set_viewport_size({"width": 1920, "height": 1080})
 
@@ -171,3 +200,33 @@ def test_component(page, port, ds):
     page.get_by_role("button", name="Trees").click()
     time.sleep(10)
     expect(page.get_by_text("Tree plotting options").nth(0)).to_be_visible()
+
+
+def open_individuals_page(page, url):
+    """Open the app in a browser page and go to the individuals page."""
+    page.goto(url)
+    page.set_viewport_size({"width": 1920, "height": 1080})
+    page.get_by_role("button", name="Individuals & sets").click()
+    expect(page.get_by_text("Create new sample set").nth(0)).to_be_visible()
+
+
+def test_sessions_do_not_share_their_choices(page, browser, port, tsm):
+    url = f"http://localhost:{port}"
+    sessions = serve_sessions(tsm, port)
+    open_individuals_page(page, url)
+    other_page = browser.new_context().new_page()
+    open_individuals_page(other_page, url)
+    wait_until(lambda: len(sessions) == 2)
+    first, second = (component.datastore for component in sessions)
+
+    page.get_by_label("Create new sample set").first.fill("only_here")
+    time.sleep(1)
+    page.get_by_role("button", name="Create").first.click()
+    wait_until(lambda: first.selection.description.added_sets != {})
+
+    new_cell = ".tabulator-cell"
+    expect(page.locator(new_cell, has_text="only_here").first).to_be_visible()
+    assert second.selection.description.added_sets == {}
+    assert second.selection.version == 0
+    time.sleep(2)
+    assert other_page.locator(new_cell, has_text="only_here").count() == 0

@@ -15,7 +15,6 @@ information.
 """
 
 from tseda import app  # noqa
-from tseda.datastore import DataStore, make_tables, IndividualsTable  # noqa
 from tseda.model import TSModel  # noqa
 import sys
 
@@ -31,18 +30,4 @@ if len(sys.argv) < 2:
 path = sys.argv.pop()
 
 tsm = TSModel(path)
-individuals_table, sample_sets_table = make_tables(tsm)
-
-ds = DataStore(
-    tsm=tsm,
-    sample_sets_table=sample_sets_table,
-    individuals_table=individuals_table,
-)
-
-app_ = app.DataStoreApp(
-    datastore=ds,
-    title="TSEda Datastore App",
-    views=[IndividualsTable],
-)
-
-app_.view().servable()
+app.create_app(tsm, title="TSEda Datastore App").view().servable()

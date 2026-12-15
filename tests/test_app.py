@@ -1,9 +1,14 @@
 """Tests for the application object."""
 
+import gc
+import weakref
+
+import pandas as pd
 import panel as pn
 
 from tseda import app, datastore
-from tseda.selection import Highlight
+from tseda.app import create_app
+from tseda.selection import Highlight, SelectionDescription
 
 
 def make_app(ds):
@@ -56,3 +61,45 @@ def test_a_change_of_the_model_works_without_a_server_session(ds):
     ds.selection.override(0, False)
     ds.selection.add_sample_set("New")
     assert not ds.selection.individuals.selected[0]
+
+
+def test_every_session_gets_its_own_app(tsm):
+    first = create_app(tsm)
+    second = create_app(tsm)
+    assert first.datastore is not second.datastore
+    assert first.datastore.selection is not second.datastore.selection
+    assert first.highlight is not second.highlight
+    assert first.datastore.tsm is second.datastore.tsm  # the model is shared
+    for title, page in first.pages.items():
+        assert page is not second.pages[title]
+
+
+def test_a_change_in_one_session_does_not_reach_another(tsm):
+    first = create_app(tsm)
+    second = create_app(tsm)
+    first_selection = first.datastore.selection
+    second_selection = second.datastore.selection
+    ids = list(first_selection.sample_sets_of())
+    first_selection.choose_sets(ids[:1])
+    first_selection.add_sample_set("only in the first")
+    assert second_selection.version == 0
+    assert second_selection.description == SelectionDescription()
+    assert list(second_selection.sample_sets_of()) == ids
+    assert "only in the first" not in second_selection.names().values()
+    sample_sets = pd.DataFrame(second.datastore.sample_sets_table.table)
+    assert "only in the first" not in sample_sets["name"].tolist()
+    individuals = pd.DataFrame(second.datastore.individuals_table.table)
+    assert bool(individuals["selected"].astype(bool).all())
+
+
+def test_a_session_is_freed_when_it_is_dropped(tsm):
+    session = create_app(tsm)
+    references = [
+        weakref.ref(session),
+        weakref.ref(session.datastore),
+        weakref.ref(session.datastore.selection),
+        weakref.ref(session.pages["Individuals & sets"]),
+    ]
+    del session
+    gc.collect()
+    assert [reference() is None for reference in references] == [True] * 4
