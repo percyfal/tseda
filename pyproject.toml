@@ -147,6 +147,7 @@ reportAssignmentType = false
 reportArgumentType = false
 
 [tool.pytest.ini_options]
+testpaths = ["tests", "src"]
 addopts = "--doctest-modules --ignore src/tseda/main.py"
 
 [tool.typos.files]
