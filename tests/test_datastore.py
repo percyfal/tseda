@@ -47,6 +47,10 @@ def test_individuals_table(ds):
 def test_datastore(ds):
     colors = ds.selection.individual_colors()
     assert len(colors) == 21
-    assert set(ds.selection.color_by_name()) == set(
-        ds.selection.names().values()
-    )
+    # Individuals 0 and 5 are in sample set 1 (CHB), individual 6 in CEU.
+    assert colors[0] == colors[5] == "#fb4f2f"
+    assert colors[6] == "#2fa1da"
+    by_name = ds.selection.color_by_name()
+    assert by_name["CHB"] == "#fb4f2f"
+    assert by_name["CEU"] == "#2fa1da"
+    assert set(by_name) == set(ds.selection.names().values())
