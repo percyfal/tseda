@@ -14,8 +14,9 @@ from holoviews import opts
 from panel.viewable import Viewer
 
 from tseda import config, vpages
-from tseda.datastore import DataStore
+from tseda.datastore import DataStore, IndividualsTable, make_tables
 from tseda.logging import app_logger as logger
+from tseda.model import TSModel
 from tseda.selection import Highlight, individual_nodes
 
 RAW_CSS = """
@@ -132,3 +133,32 @@ class DataStoreApp(Viewer):
             **DEFAULT_PARAMS,
         )
         return self._template
+
+
+def create_app(
+    tsm: TSModel,
+    title: str = "TSEda Datastore App",
+) -> DataStoreApp:
+    """Build the app of one browser session from a loaded model.
+
+    Every call makes its own tables, selection, highlight and pages, so
+    sessions do not see each other's choices. The model is only read, and
+    is shared. Serve a function that calls this, not one app object:
+    `pn.serve(lambda: create_app(tsm).view())`.
+
+    Args:
+        tsm: Model of the preprocessed tree sequence file.
+        title: Title of the app.
+
+    Returns:
+        A new app; call its `view` for the template to serve.
+    """
+    individuals_table, sample_sets_table = make_tables(tsm)
+    datastore = DataStore(
+        tsm=tsm,
+        sample_sets_table=sample_sets_table,
+        individuals_table=individuals_table,
+    )
+    return DataStoreApp(
+        datastore=datastore, title=title, views=[IndividualsTable]
+    )
