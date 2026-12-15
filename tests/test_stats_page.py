@@ -94,16 +94,40 @@ def test_the_comparisons_of_a_page_are_its_own(ds):
     assert list(MultiwayStats.comparisons.param.values()["options"]) == []
 
 
+def label_of(ds, comparison):
+    """Return the curve label of a comparison such as "1 & 0"."""
+    first, second = (int(key) for key in comparison.split(" & "))
+    names = ds.selection.names()
+    return f"{names[first]}-{names[second]}"
+
+
+def drawn(pane):
+    """Return the curve labels of a shown page, or its message.
+
+    `ParamMethod` keeps what it has drawn in `_pane`; it has no public
+    accessor for it.
+    """
+    inner = pane._pane
+    if isinstance(inner, pn.Column):
+        return curve_names(inner)
+    return inner.object
+
+
 def test_a_choice_redraws_only_the_page_it_was_made_on(ds):
     first = MultiwayStats(datastore=ds)
     second = MultiwayStats(datastore=ds)
     for page in (first, second):
         page.set_multichoice_options()
     first_pane, second_pane = shown(first), shown(second)
-    before = second_pane._pane
-    first.comparisons.value = options_of(first)[:1]
+    second_before = drawn(second_pane)
+    first_choice, second_choice = options_of(first)[:2]
+
+    first.comparisons.value = [first_choice]
     assert second.comparisons.value == []
-    assert len(curve_names(first_pane._pane)) == 1
-    assert second_pane._pane is before
-    second.comparisons.value = options_of(first)[1:2]
-    assert curve_names(second_pane._pane) != curve_names(first_pane._pane)
+    assert drawn(first_pane) == [label_of(ds, first_choice)]
+    assert drawn(second_pane) == second_before
+
+    second.comparisons.value = [second_choice]
+    assert first.comparisons.value == [first_choice]
+    assert drawn(second_pane) == [label_of(ds, second_choice)]
+    assert drawn(first_pane) == [label_of(ds, first_choice)]
