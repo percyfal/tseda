@@ -75,7 +75,7 @@ class DataStoreApp(Viewer):
         super().__init__(**params)
         t = time.time()
         logger.info("Initialising pages")
-        inds = self.datastore.individuals_table.data.rx.value
+        inds = self.datastore.selection.individuals
         # One highlight for the whole app: pages that link their plots
         # (iGNN, Trees) show the same individuals.
         self.highlight = Highlight(individual_nodes=individual_nodes(inds))
@@ -94,13 +94,27 @@ class DataStoreApp(Viewer):
             self.datastore.sample_sets_table.data.rx.updating()
             | self.datastore.individuals_table.data.rx.updating()
         )
-        updating.rx.watch(
-            lambda updating: (
-                pn.state.curdoc.hold()
-                if updating
-                else pn.state.curdoc.unhold()
-            )
-        )
+        updating.rx.watch(self._hold_while)
+
+    @staticmethod
+    def _hold_while(updating: bool) -> None:
+        """Hold the updates of the browser while the tables are replaced.
+
+        The updates reach the browser in one batch. Without a server
+        session (a script, a notebook, a test) there is no document to
+        hold, and nothing is done.
+
+        Args:
+            updating: True when the tables start to change, False when they
+                are done.
+        """
+        document = pn.state.curdoc
+        if document is None:
+            return
+        if updating:
+            document.hold()
+        else:
+            document.unhold()
 
     @param.depends("views")
     def view(self):
