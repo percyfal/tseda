@@ -14,9 +14,13 @@ def click_until(button, condition, attempts=3):
 
     A click made while the server still draws the page after the previous
     change can be lost. The buttons used with this one can be clicked again
-    without harm.
+    without harm. Before a new attempt the condition is checked once more,
+    because a click that was only slow may have been handled by now and a
+    button can be disabled after it has done its work.
     """
     for attempt in range(attempts):
+        if attempt > 0 and condition():
+            return
         button.click()
         try:
             wait_until(condition, timeout=5.0)
@@ -175,8 +179,10 @@ def test_component(page, port, tsm):
     wait_until(
         lambda: ds.sample_sets_table.remove_sample_set_select.value == added_id
     )
-    page.get_by_role("button", name="Remove", exact=True).click()
-    wait_until(lambda: ds.selection.description.added_sets == {})
+    click_until(
+        page.get_by_role("button", name="Remove", exact=True),
+        lambda: ds.selection.description.added_sets == {},
+    )
     assert ds.selection.description.assignments == {}
     expect(cell.first).to_have_text("1")
 
