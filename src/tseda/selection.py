@@ -245,15 +245,31 @@ def names_of(
     Returns:
         Sample set id mapped to its name, in the order of the ids. A set
         without a row (for example -1, individuals without a population)
-        is called "Set <id>", so that it can be labelled in a plot.
+        is called "Set <id>", so that it can be labelled in a plot. If a
+        set of the table already has that name, " (no row)" is added, so
+        that the labels of the sets stay different.
 
     Examples:
         >>> table = pd.DataFrame({"name": ["A", "B"]}, index=[0, 3])
         >>> names_of([3, -1], table)
         {3: 'B', -1: 'Set -1'}
+        >>> table = pd.DataFrame({"name": ["Set -1"]}, index=[0])
+        >>> names_of([0, -1], table)
+        {0: 'Set -1', -1: 'Set -1 (no row)'}
     """
     names = sample_set_names(sample_sets)
-    return {key: names.get(key, f"Set {key}") for key in sample_set_ids}
+    taken = set(names.values())
+    labels: dict[int, str] = {}
+    for key in sample_set_ids:
+        if key in names:
+            labels[key] = names[key]
+            continue
+        label = f"Set {key}"
+        while label in taken:
+            label += " (no row)"
+        taken.add(label)
+        labels[key] = label
+    return labels
 
 
 def colors_by_name(sample_sets: pd.DataFrame) -> dict[str, str]:

@@ -53,6 +53,16 @@ def test_a_set_without_a_row_is_labelled_with_its_id(ds_unnamed):
         assert "Set -1" in labels(page)
 
 
+def test_a_set_named_like_the_fallback_does_not_stop_the_plots(ds_unnamed):
+    first = next(
+        key for key in ds_unnamed.selection.sample_sets_of() if key != -1
+    )
+    ds_unnamed.selection.rename_sample_set(first, "Set -1")
+    for plot in (GNN, Fst):
+        page = plot(datastore=ds_unnamed).__panel__()
+        assert {"Set -1", "Set -1 (no row)"} <= labels(page)
+
+
 def test_the_plots_show_the_new_name_when_shown_again(ds):
     first = next(iter(ds.selection.sample_sets_of()))
     ds.selection.rename_sample_set(first, "Renamed")

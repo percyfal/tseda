@@ -287,6 +287,13 @@ def test_colors_of_an_id_without_a_row_is_grey_under_a_made_up_name(
     assert colors_of([0, -1], sample_sets) == {"A": "#a", "Set -1": NO_COLOR}
 
 
+def test_a_made_up_name_never_equals_the_name_of_another_set(sample_sets):
+    sample_sets.loc[0, "name"] = "Set -1"
+    names = names_of([0, -1, 2], sample_sets)
+    assert names == {0: "Set -1", -1: "Set -1 (no row)", 2: "C"}
+    assert len(set(names.values())) == 3
+
+
 def test_names_of_gives_sets_without_a_row_a_name(sample_sets):
     assert names_of([2, -1, 0], sample_sets) == {
         2: "C",
