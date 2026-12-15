@@ -26,6 +26,7 @@ from tseda.selection import (
     SelectionDescription,
     check_sample_set_name,
     colors_by_name,
+    colors_of,
     edit_problems,
     individual_colors,
     names_of,
@@ -218,6 +219,14 @@ class Selection(param.Parameterized):
         "Set <id>".
         """
         return names_of(sample_set_ids, self._sample_sets())
+
+    def colors_of(self, sample_set_ids: Iterable[int]) -> dict[str, str]:
+        """Return the colour of the given sample sets, keyed by name.
+
+        See `tseda.selection.colors_of`: a set without a row is called
+        "Set <id>" and gets `NO_COLOR`.
+        """
+        return colors_of(sample_set_ids, self._sample_sets())
 
     def color_by_name(self) -> dict[str, str]:
         """Return the colour of each sample set, keyed by name."""

@@ -176,14 +176,14 @@ def test_populated_sample_sets_drops_sets_without_nodes(small):
 
 def test_sample_set_colors_of_a_set_missing_from_the_table_is_grey(small):
     sample_sets = ignn.populated_sample_sets(small)
-    colors = ignn.sample_set_colors(small, sample_sets)
+    colors = small.selection.colors_of(sample_sets)
     assert colors["Set -1"] == NO_COLOR
     assert colors["A"] == "#aa0000"
 
 
 def test_sample_set_colors_by_name_in_selection_order(small):
     sample_sets = {1: [0, 1], 0: [2, 3, 10]}
-    colors = ignn.sample_set_colors(small, sample_sets)
+    colors = small.selection.colors_of(sample_sets)
     assert list(colors.items()) == [("B", "#00aa00"), ("A", "#aa0000")]
 
 
@@ -351,7 +351,7 @@ def test_test_data_colours_of_individuals_and_nodes(ds):
 def test_test_data_populated_sample_sets_and_their_colours(ds):
     sample_sets = ignn.populated_sample_sets(ds)
     assert list(sample_sets) == [1, 0, 2, 3, 4, 5]
-    colors = ignn.sample_set_colors(ds, sample_sets)
+    colors = ds.selection.colors_of(sample_sets)
     assert list(colors) == [
         "CHB",
         "CEU",
