@@ -30,7 +30,7 @@ TreeSequence.
 
 import math
 from collections.abc import Callable
-from typing import Dict, List, Optional, Tuple
+from typing import List, Tuple
 
 import numpy as np
 import pandas as pd
@@ -38,7 +38,7 @@ import panel as pn
 import param
 from panel.viewable import Viewer
 
-from tseda import config, model, selection
+from tseda import config, model
 from tseda.logging import app_logger as logger
 from tseda.model import Individual, SampleSet
 from tseda.selection_model import Selection
@@ -124,21 +124,14 @@ class SampleSetsTable(Viewer):
             Returns a tooltip for the table.
         def __panel__():
             Creates the main panel for the table with functionalities.
-        get_ids() -> List:
-            Returns a list of sample set IDs.
         sidebar_table() -> pn.Column:
             Generates a sidebar table with quick view functionalities.
         sidebar() - > pn.Column:
             Creates the sidebar with options for managing sample sets.
-        color_by_name (dict):
-            Returns a dictionary with sample set colors as key-value pairs
-            (name-color).
-        names (dict):
-            Returns a dictionary with sample set names as key-value pairs
-            (index-name).
-        loc(self, i: int) -> pd.core.series.Series:
-            Returns a pd.core.series.Series (row) of a dataframe for a
-            specific id
+        attach(selection):
+            Show and change the sample sets of a `Selection`. The names and
+            colours are read from the selection (`Selection.names`,
+            `Selection.color_by_name`).
     """
 
     columns = ["name", "color", "predefined"]
@@ -414,55 +407,6 @@ class SampleSetsTable(Viewer):
         )
         return tabulator
 
-    def get_ids(self) -> List:
-        """Returns the sample set IDs.
-
-        Returns:
-            List: A list of the sample set IDs as integers
-
-        Raises:
-            TypeError: If the sample set table is not a valid
-                Dataframe (not yet populated)
-        """
-        if isinstance(self.table, pd.DataFrame):
-            return self.table.index.values.tolist()
-        else:
-            raise TypeError("self.table is not a valid pandas DataFrame.")
-
-    @property
-    def color_by_name(self) -> Dict[str, str]:
-        """Return the color of all sample sets as a dictionary with sample set
-        names as keys.
-
-        Returns:
-            Dict: dictionary of colors
-        """
-        return selection.colors_by_name(self.data.rx.value)
-
-    @property
-    def names(self) -> Dict[int, str]:
-        # TODO: see why this is called 6 times in a row - unnecessary
-        """Return the names of all sample sets as a dictionary.
-
-        Returns:
-            Dict: dictionary of indices (int) as keys and
-            names (str) as values
-        """
-        return selection.sample_set_names(self.data.rx.value)
-
-    def loc(self, i: int) -> pd.core.series.Series:
-        """Returns sample set pd.core.series.Series object (dataframe row) by
-        index.
-
-        Arguments:
-            i: Index for the sample set wanted
-
-        Returns:
-            pd.core.series.Series object:
-                Containing name, color and predefined status.
-        """
-        return self.data.rx.value.loc[i]
-
     def __panel__(self) -> pn.Column:
         """Returns the main content of the page.
 
@@ -558,28 +502,6 @@ class IndividualsTable(Viewer):
             Returns a TooltipIcon widget containing information about the
             individuals
             table and how to edit it.
-
-        sample_sets(only_selected: Optional[bool] = True):
-            Returns a dictionary with a sample set id to samples list mapping.
-
-        get_population_ids() -> List[int]:
-            Returns a sorted list of unique population IDs present in the data.
-
-        get_sample_set_ids() -> List[int]:
-            Returns a sorted list of unique sample set IDs present in the data.
-            This method combines IDs from two sources:
-                1. Underlying data ("sample_set_id" column).
-                2. Optional SampleSetsTable object (if defined).
-
-        sample2ind -> Dict[int, int]:
-            Creates a dictionary mapping sample (tskit node) IDs to
-            individual IDs.
-
-        samples():
-            Yields all sample (tskit node) IDs present in the data.
-
-        loc(i: int) -> pd.core.series.Series:
-            Returns the individual data (pd.Series) for a specific index (ID).
 
         attach(selection):
             Show and change the individuals of a `Selection`.
@@ -682,7 +604,7 @@ class IndividualsTable(Viewer):
         self.data = self.param.table.rx()
         # The controls act on the selection, so they wait for `attach`.
         unattached = True
-        all_sample_set_ids = self.get_sample_set_ids()
+        all_sample_set_ids = self._sample_set_ids()
         self.sample_select = pn.widgets.MultiChoice(
             name="Select sample sets",
             description="Select samples based on the sample set ID.",
@@ -795,7 +717,7 @@ class IndividualsTable(Viewer):
             self.sample_select.value = [
                 i for i in offered if i not in excluded
             ]
-            self.population_from.options = self.get_population_ids()
+            self.population_from.options = self._population_ids()
             self.sample_set_to.options = sorted(
                 {int(i) for i in self.table["sample_set_id"]}
                 | {int(i) for i in selection.sample_sets.index}
@@ -889,94 +811,21 @@ class IndividualsTable(Viewer):
             ),
         )
 
-    def sample_sets(self, only_selected: Optional[bool] = True):
-        """Returns a dictionary with a sample set id to samples list mapping.
+    def _population_ids(self) -> List[int]:
+        """Return the sorted population ids of the individuals shown."""
+        frame = pd.DataFrame(self.table)
+        return sorted(frame["population"].unique().tolist())
 
-        Arguments:
-            only_selected (bool, optional): If True, only considers
-            individuals marked as selected in the table. Defaults to True.
+    def _sample_set_ids(self) -> List[int]:
+        """Return the sorted ids of the sets of the individuals and the table.
 
-        Returns:
-            dict: A dictionary where keys are sample set IDs and values are
-            lists of samples (tskit node IDs) belonging to that set. If
-            `only_selected` is True, only samples marked as selected are
-            included in the lists.
+        Used before the table is attached, to offer the sets in the first
+        selector; once attached the selector follows the selection.
         """
-        return selection.sample_sets_of(
-            self.data.rx.value, bool(only_selected)
-        )
-
-    def get_population_ids(self) -> List[int]:
-        """Returns a sorted list of unique population IDs present in the data.
-
-        Returns:
-            list: A list containing all unique population IDs in the table.
-        """
-        return sorted(self.data.rx.value["population"].unique().tolist())
-
-    def get_sample_set_ids(self) -> List[int]:
-        """Returns a sorted list of unique sample set IDs present in the data.
-
-        This method combines sample set IDs from two sources:
-
-        1. Unique IDs from the "sample_set_id" column of the underlying data
-           (self.data.rx.value).
-        2. (Optional) IDs retrieved from the SampleSetsTable object
-           (accessed through self.sample_sets_table) iff it is defined.
-
-        Returns:
-            list: A sorted list containing all unique sample set IDs found in
-            the data and potentially from the `SampleSetsTable`.
-        """
-        individuals_sets = sorted(self.data.rx.value["sample_set_id"].tolist())
-        if self.sample_sets_table is not None:  # Nonetype when not yet defined
-            individuals_sets = (
-                individuals_sets + self.sample_sets_table.get_ids()
-            )
-        return sorted(list(set(individuals_sets)))
-
-    @property
-    def sample2ind(self) -> Dict[int, int]:
-        """Creates a dictionary that maps sample (tskit node) IDs to individual
-        IDs.
-
-        This method iterates through the underlying data and builds a
-        dictionary where:
-        Keys are sample (tskit node) IDs. Values are the corresponding
-        individual IDs
-        (indices) in the data.
-
-        Returns:
-            dict: A dictionary mapping sample (tskit node) IDs to their
-            corresponding
-            individual IDs.
-        """
-        return selection.sample_to_individual(self.data.rx.value)
-
-    def samples(self):
-        """Yields all sample (tskit node) IDs present in the data.
-
-        This method iterates through the underlying data and yields each sample
-        (tskit node) ID.
-
-        Yields:
-            int: Sample (tskit node) ID from the data.
-        """
-
-        yield from selection.all_nodes(self.data.rx.value)
-
-    def loc(self, i: int) -> pd.core.series.Series:
-        """Returns the individual data, pd.core.series.Series object, for a
-        specific index (ID) i.
-
-        Arguments:
-            i (int): The index (ID) of the individual to retrieve.
-
-        Returns:
-            pd.core.series.Series: A pandas Series representing the individual
-            data corresponding to the provided index.
-        """
-        return self.data.rx.value.loc[i]
+        ids = set(pd.DataFrame(self.table)["sample_set_id"].tolist())
+        if self.sample_sets_table is not None:  # None when not yet defined
+            ids |= set(self.sample_sets_table.table.index.tolist())
+        return sorted(ids)
 
     def _combined(
         self, individuals: pd.DataFrame, sample_sets: pd.DataFrame
@@ -1246,21 +1095,13 @@ class DataStore(param.Parameterized):
                 "Make them with `DataStore.selection` instead."
             )
         self.selection = Selection(
-            individuals_table.data.rx.value,
-            sample_sets_table.data.rx.value,
+            individuals_table.table,
+            sample_sets_table.table,
             palette=config.COLORS,
         )
         # The sample sets first: the individuals table shows their names.
         sample_sets_table.attach(self.selection)
         individuals_table.attach(self.selection)
-
-    @property
-    def color(self) -> pd.core.series.Series:
-        """Return colors of selected individuals."""
-        return selection.individual_colors(
-            self.individuals_table.data.rx.value,
-            self.sample_sets_table.data.rx.value,
-        )
 
 
 def make_individuals_table(tsm: model.TSModel) -> IndividualsTable:

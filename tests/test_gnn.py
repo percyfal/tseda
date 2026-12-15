@@ -12,7 +12,7 @@ def vbar(ds):
 def test_gnn(vbar):
     sample_sets = vbar.populated_sample_sets()
     df = vbar.gnn(sample_sets)
-    names = vbar.datastore.sample_sets_table.names
+    names = vbar.datastore.selection.names()
     focal = [node for nodes in sample_sets.values() for node in nodes]
     expected = vbar.datastore.tsm.ts.genealogical_nearest_neighbours(
         focal, list(sample_sets.values())

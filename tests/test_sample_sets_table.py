@@ -74,15 +74,13 @@ def edit(tabulator, row, column, value):
 def test_the_table_shows_the_sample_sets_of_the_selection(store):
     table = store.sample_sets_table
     assert table.selection is store.selection
-    pd.testing.assert_frame_equal(
-        table.data.rx.value, store.selection.sample_sets
-    )
+    pd.testing.assert_frame_equal(table.table, store.selection.sample_sets)
 
 
 def test_a_new_set_gets_the_next_id_and_the_first_unused_colour(store):
     table = store.sample_sets_table
     create(table, "D")
-    row = table.data.rx.value.loc[3]
+    row = table.table.loc[3]
     assert (row["name"], row["color"], row["predefined"]) == (
         "D",
         config.COLORS[0],
@@ -92,7 +90,7 @@ def test_a_new_set_gets_the_next_id_and_the_first_unused_colour(store):
         3: ("D", config.COLORS[0])
     }
     assert store.selection.version == 1
-    assert table.names[3] == "D"
+    assert table.table.name[3] == "D"
     assert table.create_sample_set_textinput is None
     assert not table.sample_set_warning.visible
 
@@ -101,7 +99,7 @@ def test_a_second_set_gets_the_next_colour(store):
     table = store.sample_sets_table
     create(table, "D")
     create(table, "E")
-    assert table.data.rx.value.color[4] == config.COLORS[1]
+    assert table.table.color[4] == config.COLORS[1]
 
 
 def test_a_taken_or_blank_name_is_refused_with_a_message(store):
@@ -111,7 +109,7 @@ def test_a_taken_or_blank_name_is_refused_with_a_message(store):
         create(table, name)
         assert table.sample_set_warning.visible
         assert word in table.sample_set_warning.object.lower()
-    assert len(table.data.rx.value) == 3
+    assert len(table.table) == 3
     assert store.selection.version == 0
 
 
@@ -127,7 +125,7 @@ def test_the_set_exists_when_others_react_to_the_button(store):
     table = store.sample_sets_table
     seen = []
     table.create_sample_set_button.param.watch(
-        lambda event: seen.append(table.get_ids()), "value"
+        lambda event: seen.append(table.table.index.tolist()), "value"
     )
     create(table, "D")
     assert seen == [[0, 1, 2, 3]]
@@ -135,7 +133,7 @@ def test_the_set_exists_when_others_react_to_the_button(store):
 
 def test_the_individuals_table_offers_the_new_set(store):
     create(store.sample_sets_table, "D")
-    assert 3 in store.individuals_table.get_sample_set_ids()
+    assert 3 in store.individuals_table.sample_set_to.options
 
 
 def test_a_rename_in_the_table_goes_to_the_model(store):
@@ -143,15 +141,15 @@ def test_a_rename_in_the_table_goes_to_the_model(store):
     edit(table._tabulator(), 1, "name", "Beta")
     assert store.selection.description.renamed == {1: "Beta"}
     assert store.selection.version == 1
-    assert list(table.names.values()) == ["A", "Beta", "C"]
-    assert table.color_by_name["Beta"] == "#00aa00"
+    assert table.table.name.tolist() == ["A", "Beta", "C"]
+    assert table.table.color[1] == "#00aa00"
 
 
 def test_a_recolour_in_the_table_goes_to_the_model(store):
     table = store.sample_sets_table
     edit(table._tabulator(), 2, "color", "#123456")
     assert store.selection.description.recolored == {2: "#123456"}
-    assert table.data.rx.value.color[2] == "#123456"
+    assert table.table.color[2] == "#123456"
 
 
 def test_a_taken_name_is_refused_and_the_cell_goes_back(store):
@@ -160,7 +158,7 @@ def test_a_taken_name_is_refused_and_the_cell_goes_back(store):
     edit(tabulator, 1, "name", "A")
     assert table.sample_set_warning.visible
     assert store.selection.version == 0
-    assert list(table.names.values()) == ["A", "B", "C"]
+    assert table.table.name.tolist() == ["A", "B", "C"]
     assert list(tabulator.value.name) == ["A", "B", "C"]
 
 
@@ -169,7 +167,7 @@ def test_predefined_cannot_be_edited(store):
     tabulator = table._tabulator()
     assert table.editors["predefined"] is None
     edit(tabulator, 0, "predefined", False)
-    assert table.data.rx.value.predefined.tolist() == [True, True, True]
+    assert table.table.predefined.tolist() == [True, True, True]
     assert store.selection.version == 0
 
 
@@ -202,7 +200,8 @@ def test_a_change_made_in_the_model_reaches_the_table(store):
     store.selection.remove_sample_set(3)
     assert list(tabulator.value.name) == ["A", "B", "C"]
     store.selection.rename_sample_set(0, "Z")
-    assert table.names[0] == "Z"
+    assert table.table.name[0] == "Z"
+    assert tabulator.value.name.tolist() == ["Z", "B", "C"]
 
 
 def test_a_table_without_a_selection_cannot_be_edited():
@@ -220,7 +219,7 @@ def test_a_table_without_a_selection_cannot_be_edited():
     assert table.create_sample_set_input.disabled is True
     assert table._tabulator().disabled is True
     create(table, "D")
-    assert table.get_ids() == [0]
+    assert table.table.index.tolist() == [0]
 
 
 def test_an_attached_table_can_be_edited(store):
@@ -232,7 +231,7 @@ def test_an_attached_table_can_be_edited(store):
 
 def test_a_table_with_sets_that_are_not_predefined_is_refused():
     store = make_store()
-    sample_sets = store.sample_sets_table.data.rx.value.reset_index()
+    sample_sets = store.sample_sets_table.table.reset_index()
     sample_sets.loc[2, "predefined"] = False
     table = datastore.SampleSetsTable(table=sample_sets)
     with pytest.raises(ValueError, match="not predefined"):
@@ -288,7 +287,7 @@ def test_an_observer_that_fails_after_a_create_is_not_a_refusal(store):
     assert store.selection.description.added_sets[3][0] == "D"
     assert not table.sample_set_warning.visible
     assert table.create_sample_set_textinput is None
-    assert table.get_ids() == [0, 1, 2, 3]
+    assert table.table.index.tolist() == [0, 1, 2, 3]
 
 
 def test_an_observer_that_fails_after_an_edit_is_not_a_refusal(store):
@@ -353,14 +352,14 @@ def test_an_observer_that_fails_with_another_error_leaves_the_table_current(
     with pytest.raises(RuntimeError, match="observer failed"):
         create(table, "D")
     assert selection.version == 1
-    assert table.get_ids() == [0, 1, 2, 3]
+    assert table.table.index.tolist() == [0, 1, 2, 3]
     assert table.create_sample_set_textinput is None
     assert table.sample_set_warning.visible is False
 
 
 def test_a_name_given_to_the_constructor_is_cleared_after_a_create():
     store = make_store()
-    sample_sets = store.sample_sets_table.data.rx.value.reset_index()
+    sample_sets = store.sample_sets_table.table.reset_index()
     table = datastore.SampleSetsTable(
         table=sample_sets, create_sample_set_textinput="D"
     )
@@ -487,7 +486,7 @@ def test_remove_takes_the_set_and_its_choices_out_of_the_model(store):
     assert selection.description.added_sets == {}
     assert selection.description.assignments == {}
     assert 3 not in selection.description.excluded_sets
-    assert table.get_ids() == [0, 1, 2]
+    assert table.table.index.tolist() == [0, 1, 2]
     assert table.remove_sample_set_select.options == {}
     assert not table.sample_set_warning.visible
     # Its individual is back in the set of its population.
@@ -533,7 +532,7 @@ def test_an_observer_that_fails_after_a_removal_is_not_a_refusal(store):
         remove(table, 3)
     assert store.selection.description.added_sets == {}
     assert not table.sample_set_warning.visible
-    assert table.get_ids() == [0, 1, 2]
+    assert table.table.index.tolist() == [0, 1, 2]
 
 
 def test_a_mounted_select_does_not_choose_a_set_by_itself(store):

@@ -7,6 +7,7 @@ import pytest
 from panel.models.tabulator import TableEditEvent
 
 from tseda import datastore
+from tseda.selection import individual_colors, sample_sets_of
 from tseda.selection_model import Selection
 from tseda.vpages.map import GeoMap
 
@@ -59,7 +60,7 @@ def click(button):
 
 
 def selected_ids(table):
-    data = table.data.rx.value
+    data = table.table
     return data.index[data.selected].tolist()
 
 
@@ -77,11 +78,27 @@ def test_the_table_shows_the_individuals_of_the_selection(store):
 def test_a_change_of_the_model_reaches_the_table_and_its_users(store):
     store.selection.reassign(1, 0)
     table = store.individuals_table
-    assert table.data.rx.value.sample_set_id.tolist() == [0, 0, 0, -1, 2, 0, 2]
-    assert table.sample_sets(only_selected=False)[0] == [0, 1, 2, 3, 4, 5, 10]
+    assert table.table.sample_set_id.tolist() == [0, 0, 0, -1, 2, 0, 2]
+    assert sample_sets_of(table.table, only_selected=False)[0] == [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        10,
+    ]
     store.selection.override(0, False)
     assert selected_ids(table) == [1, 2, 3, 4, 5, 6]
-    assert store.color.index.tolist() == [1, 2, 3, 4, 5, 6]
+    colors = individual_colors(table.table, store.sample_sets_table.table)
+    assert colors.index.tolist() == [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+    ]
 
 
 def test_the_version_follows_the_selection(store):
@@ -210,7 +227,7 @@ def test_choosing_sample_sets_changes_the_model(store):
     table.sample_select.value = [1]
     assert store.selection.description.excluded_sets == {-1, 0, 2}
     assert selected_ids(table) == [0, 2]
-    assert table.sample_sets() == {1: [0, 1, 4, 5]}
+    assert sample_sets_of(table.table) == {1: [0, 1, 4, 5]}
 
 
 def test_choosing_keeps_the_choices_of_single_individuals(store):
@@ -241,10 +258,10 @@ def test_the_reassign_button_changes_the_model(store):
     table = store.individuals_table
     reassign(table, 1, 0)
     assert store.selection.description.reassignments == {1: 0}
-    data = table.data.rx.value
+    data = table.table
     assert data.sample_set_id.tolist() == [0, 0, 0, -1, 2, 0, 2]
     assert data.population.tolist() == [1, 0, 1, -1, 2, 0, 2]
-    assert table.sample_sets(only_selected=False) == {
+    assert sample_sets_of(table.table, only_selected=False) == {
         0: [0, 1, 2, 3, 4, 5, 10],
         -1: [6, 7],
         2: [8, 9],
@@ -267,7 +284,7 @@ def test_a_refused_reassignment_warns_with_the_reason(store):
     assert table.data_mod_warning.visible is True
     assert "Unknown sample set 99" in table.data_mod_warning.object
     assert store.selection.version == 0
-    assert table.data.rx.value.sample_set_id.tolist()[0] == 1
+    assert table.table.sample_set_id.tolist()[0] == 1
 
 
 def test_a_reassignment_that_works_hides_an_earlier_warning(store):
@@ -284,8 +301,8 @@ def test_the_restore_button_undoes_reassignments_only(store):
     reassign(table, 1, 0)
     click(table.restore_button)
     assert store.selection.description.reassignments == {}
-    assert table.data.rx.value.sample_set_id.tolist() == (
-        table.data.rx.value.population.tolist()
+    assert table.table.sample_set_id.tolist() == (
+        table.table.population.tolist()
     )
     assert selected_ids(table) == [1, 2, 3, 4, 5, 6]  # 0 is still off
 
@@ -316,7 +333,7 @@ def test_a_table_made_with_a_selection_is_attached_by_attach(store):
     table.attach(store.selection)
     assert table.mod_update_button.disabled is False
     store.selection.override(0, False)
-    assert not table.data.rx.value.selected[0]
+    assert not table.table.selected[0]
 
 
 def test_attaching_tells_a_table_drawn_before(store):
@@ -364,11 +381,11 @@ def test_a_failing_observer_leaves_reassign_and_restore_in_step():
     selection, table = failing_store()
     with pytest.raises(RuntimeError, match="observer"):
         reassign(table, 1, 0)
-    assert table.data.rx.value.sample_set_id.tolist()[0] == 0
+    assert table.table.sample_set_id.tolist()[0] == 0
     with pytest.raises(RuntimeError, match="observer"):
         click(table.restore_button)
     assert selection.description.reassignments == {}
-    assert table.data.rx.value.sample_set_id.tolist()[0] == 1
+    assert table.table.sample_set_id.tolist()[0] == 1
 
 
 # ---------------------------------------------------------------------------
@@ -382,7 +399,7 @@ def test_a_sample_set_id_typed_in_a_cell_moves_the_individual(store):
     edit(tabulator, 0, "sample_set_id", 2)  # individual 0 was in set 1
     assert store.selection.description.assignments == {0: 2}
     assert store.selection.version == 1
-    assert table.data.rx.value.sample_set_id.tolist() == [2, 0, 1, -1, 2, 0, 2]
+    assert table.table.sample_set_id.tolist() == [2, 0, 1, -1, 2, 0, 2]
     assert tabulator.value.sample_set_id.tolist()[0] == 2
     assert table.data_mod_warning.visible is False
 

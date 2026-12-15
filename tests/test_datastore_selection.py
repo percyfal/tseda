@@ -1,21 +1,19 @@
-"""Pin what the selection code does today (roadmap Step 5, PR A).
+"""Pin what a `DataStore` gives the pages (roadmap Step 5, PR A onwards).
 
-The `selected` and `sample_set_id` columns of the individuals table and
-the sample sets table are the application's selection. Many pages read
-them through `IndividualsTable.sample_sets()`, `sample2ind`, `names`,
-`color_by_name`, `DataStore.color` and the helpers in `vpages.trees` and
-`vpages.ignn`. These tests record the present outputs, including the
-order of dictionary keys (it sets legend and colour order) and a few
-defects, so that the rewrite to a `Selection` model can show where it
-changes behaviour on purpose. When a later step changes one of them, the
-test is changed in the same commit and the PR says so.
+The pages read the selected sample sets, their names and colours and the
+sample-to-individual map from `DataStore.selection`. These tests record
+the outputs for small synthetic tables and for the test data, including
+the order of dictionary keys (it sets legend and colour order), so that a
+change of behaviour shows up. They began as characterization tests of the
+legacy readers of the tables; those readers were removed once every page
+had moved onto `Selection`.
 """
 
 import pandas as pd
 import pytest
 
 from tseda import datastore
-from tseda.selection import NO_COLOR
+from tseda.selection import NO_COLOR, all_nodes
 from tseda.vpages import ignn
 
 # ---------------------------------------------------------------------------
@@ -76,13 +74,13 @@ def small():
 def test_sample_sets_keeps_selected_individuals_in_table_order(small):
     # Keys come in the order the sample sets first appear among the
     # individuals (1 before 0, -1 last), not sorted.
-    result = small.individuals_table.sample_sets()
+    result = small.selection.sample_sets_of()
     assert list(result) == [1, 0, -1, 2]
     assert result == {1: [0, 1], 0: [2, 3, 10], -1: [6, 7], 2: []}
 
 
 def test_sample_sets_of_everyone_also_has_unselected_individuals(small):
-    result = small.individuals_table.sample_sets(only_selected=False)
+    result = small.selection.sample_sets_of(only_selected=False)
     assert list(result) == [1, 0, -1, 2]
     assert result == {
         1: [0, 1, 4, 5],
@@ -93,11 +91,11 @@ def test_sample_sets_of_everyone_also_has_unselected_individuals(small):
 
 
 def test_a_selected_individual_without_nodes_leaves_an_empty_set(small):
-    assert small.individuals_table.sample_sets()[2] == []
+    assert small.selection.sample_sets_of()[2] == []
 
 
 def test_sample2ind_maps_every_node_also_of_unselected_individuals(small):
-    assert small.individuals_table.sample2ind == {
+    assert small.selection.sample2ind() == {
         0: 0,
         1: 0,
         2: 1,
@@ -113,22 +111,21 @@ def test_sample2ind_maps_every_node_also_of_unselected_individuals(small):
 
 
 def test_samples_lists_every_node_in_table_order(small):
-    nodes = list(small.individuals_table.samples())
+    nodes = list(all_nodes(small.selection.individuals))
     assert nodes == list(range(11))
 
 
 def test_population_and_sample_set_ids(small):
     table = small.individuals_table
-    assert table.get_population_ids() == [-1, 0, 1, 2]
+    assert table.population_from.options == [-1, 0, 1, 2]
     # The ids of the individuals and of the sample sets table, merged.
-    assert table.get_sample_set_ids() == [-1, 0, 1, 2]
-    assert small.sample_sets_table.get_ids() == [0, 1, 2]
+    assert table.sample_set_to.options == [-1, 0, 1, 2]
+    assert small.sample_sets_table.table.index.tolist() == [0, 1, 2]
 
 
 def test_names_and_colours_by_name(small):
-    sample_sets = small.sample_sets_table
-    assert sample_sets.names == {0: "A", 1: "B", 2: "C"}
-    assert sample_sets.color_by_name == {
+    assert small.selection.names() == {0: "A", 1: "B", 2: "C"}
+    assert small.selection.color_by_name() == {
         "A": "#aa0000",
         "B": "#00aa00",
         "C": "#0000aa",
@@ -138,7 +135,7 @@ def test_names_and_colours_by_name(small):
 def test_datastore_color_is_for_selected_individuals(small):
     # Individual 3 has no sample set in the sample sets table, so it gets
     # the neutral colour; individuals 2, 4 are not selected.
-    assert small.color.to_dict() == {
+    assert small.selection.individual_colors().to_dict() == {
         0: "#00aa00",
         1: "#aa0000",
         3: NO_COLOR,
@@ -294,8 +291,7 @@ def test_a_table_edit_does_not_notify_watchers(small):
 
 
 def test_test_data_sample_sets(ds):
-    inds = ds.individuals_table
-    result = inds.sample_sets()
+    result = ds.selection.sample_sets_of()
     # Order of first appearance among the individuals: 1 (CHB) is first.
     assert list(result) == [1, 0, 2, 3, 4, 5]
     assert {key: len(nodes) for key, nodes in result.items()} == {
@@ -307,20 +303,19 @@ def test_test_data_sample_sets(ds):
         5: 2,
     }
     assert result[1] == list(range(12))
-    assert inds.sample_sets(only_selected=False) == result
+    assert ds.selection.sample_sets_of(only_selected=False) == result
 
 
 def test_test_data_sample2ind_and_samples(ds):
-    inds = ds.individuals_table
-    assert len(inds.sample2ind) == 42
-    assert inds.sample2ind[0] == inds.sample2ind[1] == 0
-    assert inds.sample2ind[41] == 20
-    assert list(inds.samples()) == list(range(42))
+    sample2ind = ds.selection.sample2ind()
+    assert len(sample2ind) == 42
+    assert sample2ind[0] == sample2ind[1] == 0
+    assert sample2ind[41] == 20
+    assert list(all_nodes(ds.selection.individuals)) == list(range(42))
 
 
 def test_test_data_names_and_colours(ds):
-    sample_sets = ds.sample_sets_table
-    assert sample_sets.names == {
+    assert ds.selection.names() == {
         0: "CEU",
         1: "CHB",
         2: "YRI",
@@ -328,7 +323,7 @@ def test_test_data_names_and_colours(ds):
         4: "gorilla",
         5: "orangutan",
     }
-    assert sample_sets.color_by_name == {
+    assert ds.selection.color_by_name() == {
         "CEU": "#2fa1da",
         "CHB": "#fb4f2f",
         "YRI": "#e4ae38",
@@ -339,8 +334,9 @@ def test_test_data_names_and_colours(ds):
 
 
 def test_test_data_colours_of_individuals_and_nodes(ds):
-    assert len(ds.color) == 21
-    assert ds.color[0] == "#fb4f2f"  # CHB
+    colors = ds.selection.individual_colors()
+    assert len(colors) == 21
+    assert colors[0] == "#fb4f2f"  # CHB
     colors = ds.selection.node_colors()
     assert len(colors) == 42
     assert colors[0] == colors[11] == "#fb4f2f"

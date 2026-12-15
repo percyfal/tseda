@@ -17,14 +17,14 @@ def geomap(ds):
 
 
 def test_map_draws_the_selected_individuals_by_id(ds, geomap):
-    inds = ds.individuals_table.data.rx.value
+    inds = ds.selection.individuals
     widget = geomap.__panel__()
     assert isinstance(widget, SampleMap)
     assert widget.data.index.tolist() == inds.index[inds.selected].tolist()
 
 
 def test_map_points_are_the_projected_locations(ds, geomap):
-    inds = ds.individuals_table.data.rx.value
+    inds = ds.selection.individuals
     points = geomap.points()
     x, y = lonlat_to_mercator(
         inds.loc[points.index].longitude, inds.loc[points.index].latitude
@@ -34,8 +34,8 @@ def test_map_points_are_the_projected_locations(ds, geomap):
 
 
 def test_map_colours_follow_the_sample_sets(ds, geomap):
-    inds = ds.individuals_table.data.rx.value
-    table = ds.sample_sets_table.data.rx.value
+    inds = ds.selection.individuals
+    table = ds.selection.sample_sets
     points = geomap.points()
     expected = table.color[inds.loc[points.index].sample_set_id].tolist()
     assert points.color.tolist() == expected

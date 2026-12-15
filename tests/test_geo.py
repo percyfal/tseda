@@ -2,7 +2,7 @@ import geopandas
 
 
 def test_geo(ds):
-    df = ds.individuals_table.data.rx.value
+    df = ds.selection.individuals
     df = df.loc[df.selected]
     gdf = geopandas.GeoDataFrame(
         df.drop(["longitude", "latitude"], axis=1),
