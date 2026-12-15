@@ -193,8 +193,10 @@ class MultiwayStats(View):
         (default: 10000, bounds=(1, None))
     comparisons (pn.widgets.MultiChoice):
         A multi-choice widget for selecting sample set pairs to compare.
+        Each page object has its own (see `View.own_widgets`).
     sample_select_warning (pn.pane.Alert):
-        An alert panel displayed when no sample sets are selected.
+        An alert panel displayed when no sample sets are selected. Each
+        page object has its own.
     cmaps (dict):
         A dictionary containing available Holoviews colormaps.
     colormap (param.Selector):
@@ -204,7 +206,9 @@ class MultiwayStats(View):
     Methods:
     set_multichoice_options():
         Updates the options for the comparisons multi-choice widget based
-        on available sample sets.
+        on available sample sets. It runs each time the plot is drawn,
+        because the options follow the current selection and the page is
+        drawn each time it is shown.
     __panel__() -> pn.Column:
         Generates the view containing the multiway statistics plot.
         Raises a warning if no sample sets are selected.
@@ -226,7 +230,7 @@ class MultiwayStats(View):
     window_size = param.Integer(
         default=10000, bounds=(1, None), doc="Size of window"
     )
-    own_widgets = ("sample_select_warning",)
+    own_widgets = ("sample_select_warning", "comparisons")
 
     comparisons = pn.widgets.MultiChoice(
         name="Comparisons", description="Choose indexes to compare.", value=[]

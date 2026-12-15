@@ -301,7 +301,9 @@ class VBar(View):
 
         A sample set whose individuals have no nodes has nothing to plot.
         The sort options are set to the sample sets returned, and a sort
-        choice that is no longer among them is cleared.
+        choice that is no longer among them is cleared. This runs each time
+        the plot is drawn: the options follow the current selection, and the
+        page is drawn each time it is shown.
 
         Returns:
             dict: Sample set id mapped to a list of sample node ids.
