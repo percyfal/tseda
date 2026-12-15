@@ -2,13 +2,13 @@
 
 import tskit
 import tszip
-from pytest import fixture
+import pytest
 
 from tseda import app, model, preprocess
 from tseda.datastore import make_tables
 
 
-@fixture(scope="module")
+@pytest.fixture(scope="module")
 def tseda_path_without_groups(tmp_path_factory):
     """Preprocess the test data after removing populations and individuals."""
     ts = tskit.load("tests/data/test.trees")
