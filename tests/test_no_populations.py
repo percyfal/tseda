@@ -1,8 +1,8 @@
 """A file without populations and individuals can be opened (issue #21)."""
 
+import pytest
 import tskit
 import tszip
-import pytest
 
 from tseda import app, model, preprocess
 from tseda.datastore import make_tables
