@@ -48,14 +48,15 @@ class GNN(View):
             Union[pn.Column, pn.pane.Alert]: The layout for the GNN cluster
             plot with a descriptive markdown element or a warning message.
         """
-        selected = self.datastore.individuals_table.sample_sets()
+        selection = self.datastore.selection
+        selected = selection.sample_sets_of()
         # A sample set whose individuals have no nodes has nothing to plot.
         sample_sets = {k: nodes for k, nodes in selected.items() if nodes}
         if len(sample_sets) <= 1:
             return self.warning_pane
         else:
             ts = self.datastore.tsm.ts
-            names = self.datastore.sample_sets_table.names
+            names = selection.names_of(sample_sets)
             mean_gnn = gnn_mean(ts, sample_sets)
             mean_gnn.index = [names[key] for key in mean_gnn.index]
             mean_gnn.columns = [names[key] for key in mean_gnn.columns]
@@ -100,12 +101,13 @@ class Fst(View):
             Union[pn.Column, pn.pane.Alert]: The layout for the Fst
             plot with a descriptive markdown element or a warning message.
         """
-        sample_sets = self.datastore.individuals_table.sample_sets()
+        selection = self.datastore.selection
+        sample_sets = selection.sample_sets_of()
         if len(sample_sets) <= 1:
             return self.warning_pane
         else:
             ts = self.datastore.tsm.ts
-            names = self.datastore.sample_sets_table.names
+            names = selection.names_of(sample_sets)
             df = fst_matrix(ts, sample_sets)
             df.index = [names[key] for key in df.index]
             df.columns = [names[key] for key in df.columns]

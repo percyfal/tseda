@@ -28,6 +28,7 @@ from tseda.selection import (
     colors_by_name,
     edit_problems,
     individual_colors,
+    names_of,
     next_sample_set_id,
     node_colors,
     remove_sample_set,
@@ -209,6 +210,14 @@ class Selection(param.Parameterized):
     def names(self) -> dict[int, str]:
         """Return the name of each sample set."""
         return sample_set_names(self._sample_sets())
+
+    def names_of(self, sample_set_ids: Iterable[int]) -> dict[int, str]:
+        """Return the name of the given sample sets.
+
+        See `tseda.selection.names_of`: a set without a row is called
+        "Set <id>".
+        """
+        return names_of(sample_set_ids, self._sample_sets())
 
     def color_by_name(self) -> dict[str, str]:
         """Return the colour of each sample set, keyed by name."""

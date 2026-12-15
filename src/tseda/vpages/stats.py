@@ -132,7 +132,8 @@ class OnewayStats(View):
         Returns:
             pn.Column: The layout for the plot.
         """
-        sample_sets = self.datastore.individuals_table.sample_sets()
+        selection = self.datastore.selection
+        sample_sets = selection.sample_sets_of()
         if len(sample_sets) < 1:
             return self.sample_select_warning
         ts = self.datastore.tsm.ts
@@ -143,11 +144,11 @@ class OnewayStats(View):
             windows=windows_from_size(ts, self.window_size),
             mode=self.mode,
         )
-        names = self.datastore.sample_sets_table.names
+        names = selection.names_of(sample_sets)
         data.columns = [names[key] for key in data.columns]
         curves = WindowedCurves(
             data=data,
-            colors=self.datastore.sample_sets_table.color_by_name,
+            colors=selection.color_by_name(),
             ylabel=self.statistic,
         )
         return pn.Column(
@@ -268,8 +269,8 @@ class MultiwayStats(View):
     def set_multichoice_options(self):
         """This method dynamically populates the `comparisons` widget with a
         list of possible sample set pairs based on the currently selected
-        sample sets in the `individuals_table`."""
-        sample_sets = self.datastore.individuals_table.sample_sets()
+        sample sets of the selection."""
+        sample_sets = self.datastore.selection.sample_sets_of()
         all_comparisons = list(
             f"{x} & {y}"
             for x, y in itertools.combinations(
@@ -294,7 +295,8 @@ class MultiwayStats(View):
         windows = windows_from_size(tsm.ts, self.window_size)
         comparisons = eval_comparisons(self.comparisons.value)
 
-        selected_sample_sets = self.datastore.individuals_table.sample_sets()
+        selection = self.datastore.selection
+        selected_sample_sets = selection.sample_sets_of()
         selected_sample_sets_ids = list(selected_sample_sets.keys())
         if len(selected_sample_sets_ids) < 2:
             return self.sample_select_warning
@@ -302,9 +304,7 @@ class MultiwayStats(View):
             return pn.pane.Markdown(
                 "**Select which sample sets to compare to see this plot.**"
             )
-        all_sample_sets = self.datastore.individuals_table.sample_sets(
-            only_selected=False
-        )
+        all_sample_sets = selection.sample_sets_of(only_selected=False)
         pairs = [
             (x, y)
             for x, y in comparisons
@@ -322,7 +322,7 @@ class MultiwayStats(View):
             windows=windows,
             mode=self.mode,
         )
-        names = self.datastore.sample_sets_table.names
+        names = selection.names_of(all_sample_sets)
         data.columns = [f"{names[x]}-{names[y]}" for x, y in data.columns]
         cmap = self.cmaps[self.colormap]
         colormap_list = process_cmap(cmap.name, provider=cmap.provider)

@@ -174,13 +174,11 @@ def test_populated_sample_sets_drops_sets_without_nodes(small):
     }
 
 
-def test_sample_set_colors_fails_for_a_set_missing_from_the_table(small):
-    # Known defect (roadmap Step 5, name validation): `names[key]` is
-    # strict, so a selected individual without a population breaks the
-    # pages that colour by sample set. Change this test when it is fixed.
+def test_sample_set_colors_of_a_set_missing_from_the_table_is_grey(small):
     sample_sets = ignn.populated_sample_sets(small)
-    with pytest.raises(KeyError):
-        ignn.sample_set_colors(small, sample_sets)
+    colors = ignn.sample_set_colors(small, sample_sets)
+    assert colors["Set -1"] == NO_COLOR
+    assert colors["A"] == "#aa0000"
 
 
 def test_sample_set_colors_by_name_in_selection_order(small):
