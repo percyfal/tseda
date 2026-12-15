@@ -98,6 +98,8 @@ class OnewayStats(View):
     window_size = param.Integer(
         default=10000, bounds=(1, None), doc="Size of window"
     )
+    own_widgets = ("sample_select_warning",)
+
     sample_select_warning = pn.pane.Alert(
         """Select at least 1 sample set to see this plot.
         Sample sets are selected on the Individuals page""",
@@ -224,6 +226,8 @@ class MultiwayStats(View):
     window_size = param.Integer(
         default=10000, bounds=(1, None), doc="Size of window"
     )
+    own_widgets = ("sample_select_warning",)
+
     comparisons = pn.widgets.MultiChoice(
         name="Comparisons", description="Choose indexes to compare.", value=[]
     )

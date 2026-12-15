@@ -124,6 +124,19 @@ class Tree(View):
         method changes.
     """
 
+    # `search_by` stays shared: the sidebar is wired to it.
+    own_widgets = (
+        "num_trees",
+        "y_axis",
+        "y_ticks",
+        "x_axis",
+        "sites_mutations",
+        "pack_unselected",
+        "slider",
+        "position_index_warning",
+        "advanced_warning",
+    )
+
     search_by = pn.widgets.ToggleGroup(
         name="Search By",
         options=["Position", "Tree Index"],
@@ -226,7 +239,6 @@ class Tree(View):
 
     def __init__(self, **params):
         super().__init__(**params)
-        self._own_widgets()
         ts = self.datastore.tsm.ts
         self._breakpoints: np.ndarray = np.asarray(
             ts.breakpoints(as_array=True)
@@ -245,25 +257,6 @@ class Tree(View):
         # page is shown for the first time (see `__panel__`).
         self._shown = False
         self._watch_controls()
-
-    def _own_widgets(self) -> None:
-        """Give this page its own copy of the controls.
-
-        The controls are defined on the class, so every page object would
-        share them. `search_by` stays shared: the sidebar is wired to it.
-        """
-        for name in (
-            "num_trees",
-            "y_axis",
-            "y_ticks",
-            "x_axis",
-            "sites_mutations",
-            "pack_unselected",
-            "slider",
-            "position_index_warning",
-            "advanced_warning",
-        ):
-            setattr(self, name, getattr(self, name).clone())
 
     def _watch_controls(self) -> None:
         """Show the trees again when a control changes."""

@@ -34,6 +34,8 @@ class GNN(View):
         __panel__() -> Union[pn.Column, pn.pane.Alert]: Defines the GNN plot.
     """
 
+    own_widgets = ("warning_pane",)
+
     warning_pane = pn.pane.Alert(
         """Please select at least 2 samples to visualize this graph.
         Sample selection is done on the Individuals page.""",
@@ -86,6 +88,8 @@ class Fst(View):
     Methods:
         __panel__() -> Union[pn.Column, pn.pane.Alert]: Defines the Fst plot.
     """
+
+    own_widgets = ("warning_pane",)
 
     warning_pane = pn.pane.Alert(
         """Please select at least 2 samples to visualize this graph.
