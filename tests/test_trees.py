@@ -2,7 +2,6 @@
 
 import pytest
 
-from tseda import datastore
 from tseda.compute import tree_index_at
 from tseda.selection import Highlight, individual_nodes
 from tseda.vpages import trees
@@ -231,17 +230,12 @@ def test_the_page_lays_out_the_view_and_the_controls(tree):
     assert tree.slider in list(layout)
 
 
-def test_an_individual_without_a_population_does_not_stop_the_page(tsm):
-    individuals_table, sample_sets_table = datastore.make_tables(tsm)
-    first = individuals_table.table.index[0]
-    nodes = list(individuals_table.table.loc[first, "nodes"])
+def test_an_individual_without_a_population_does_not_stop_the_page(
+    ds_unnamed,
+):
+    ds = ds_unnamed
+    nodes = list(ds.selection.individuals.nodes.iloc[0])
     assert nodes
-    individuals_table.table.loc[first, ["population", "sample_set_id"]] = -1
-    ds = datastore.DataStore(
-        tsm=tsm,
-        individuals_table=individuals_table,
-        sample_sets_table=sample_sets_table,
-    )
     page = trees.Tree(datastore=ds)
     page.__panel__()
     colors = ds.selection.node_colors()

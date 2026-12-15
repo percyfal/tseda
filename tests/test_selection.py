@@ -15,6 +15,7 @@ from tseda.selection import (
     individual_colors,
     individual_nodes,
     link_highlight,
+    names_of,
     node_colors,
     sample_set_names,
     sample_sets_of,
@@ -280,9 +281,19 @@ def test_colors_of_looks_up_by_id_in_the_order_given(sample_sets):
     ]
 
 
-def test_colors_of_an_id_without_a_row_raises(sample_sets):
-    with pytest.raises(KeyError):
-        colors_of([0, -1], sample_sets)
+def test_colors_of_an_id_without_a_row_is_grey_under_a_made_up_name(
+    sample_sets,
+):
+    assert colors_of([0, -1], sample_sets) == {"A": "#a", "Set -1": NO_COLOR}
+
+
+def test_names_of_gives_sets_without_a_row_a_name(sample_sets):
+    assert names_of([2, -1, 0], sample_sets) == {
+        2: "C",
+        -1: "Set -1",
+        0: "A",
+    }
+    assert names_of([], sample_sets) == {}
 
 
 def test_drop_empty_keeps_order(individuals):

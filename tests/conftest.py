@@ -69,6 +69,22 @@ def ds(tsm):
 
 
 @fixture
+def ds_unnamed(tsm):
+    """Return a `DataStore` whose first individual is in set -1.
+
+    That set (no population) has no row in the sample sets table.
+    """
+    individuals_table, sample_sets_table = datastore.make_tables(tsm)
+    first = individuals_table.table.index[0]
+    individuals_table.table.loc[first, ["population", "sample_set_id"]] = -1
+    return datastore.DataStore(
+        tsm=tsm,
+        individuals_table=individuals_table,
+        sample_sets_table=sample_sets_table,
+    )
+
+
+@fixture
 def small_ts():
     """Balanced tree, 8 samples, length 100, with five mutations.
 

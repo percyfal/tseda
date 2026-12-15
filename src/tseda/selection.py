@@ -232,6 +232,30 @@ def sample_set_names(sample_sets: pd.DataFrame) -> dict[int, str]:
     return dict(zip(sample_sets.index, sample_sets["name"], strict=True))
 
 
+def names_of(
+    sample_set_ids: Iterable[int], sample_sets: pd.DataFrame
+) -> dict[int, str]:
+    """Return the name of the given sample sets, also those without a row.
+
+    Args:
+        sample_set_ids: Ids of the sample sets, in the order wanted.
+        sample_sets: One row per sample set, indexed by sample set id,
+            with a column `name`.
+
+    Returns:
+        Sample set id mapped to its name, in the order of the ids. A set
+        without a row (for example -1, individuals without a population)
+        is called "Set <id>", so that it can be labelled in a plot.
+
+    Examples:
+        >>> table = pd.DataFrame({"name": ["A", "B"]}, index=[0, 3])
+        >>> names_of([3, -1], table)
+        {3: 'B', -1: 'Set -1'}
+    """
+    names = sample_set_names(sample_sets)
+    return {key: names.get(key, f"Set {key}") for key in sample_set_ids}
+
+
 def colors_by_name(sample_sets: pd.DataFrame) -> dict[str, str]:
     """Return the colour of each sample set, keyed by its name.
 
@@ -270,10 +294,9 @@ def colors_of(
             with the columns `name` and `color`.
 
     Returns:
-        Sample set name mapped to colour, in the order of the ids.
-
-    Raises:
-        KeyError: If an id has no row in `sample_sets`.
+        Sample set name mapped to colour, in the order of the ids. A set
+        without a row is called "Set <id>" (see `names_of`) and gets
+        `NO_COLOR`.
 
     Examples:
         >>> table = pd.DataFrame(
@@ -282,8 +305,13 @@ def colors_of(
         >>> colors_of([1, 0], table)
         {'B': 'blue', 'A': 'red'}
     """
-    names = sample_set_names(sample_sets)
-    return {names[key]: sample_sets.color[key] for key in sample_set_ids}
+    ids = list(sample_set_ids)
+    names = names_of(ids, sample_sets)
+    palette = sample_sets.color
+    return {
+        names[key]: palette[key] if key in palette.index else NO_COLOR
+        for key in ids
+    }
 
 
 def drop_empty(
