@@ -1,6 +1,7 @@
 import numpy as np
 import tskit
 
+from tseda import model
 from tseda.compute import add_default_individuals_and_population
 from tseda.compute.defaults import DEFAULT_POPULATION_NAME
 
@@ -91,3 +92,21 @@ def test_the_input_is_not_changed():
     before = ts.dump_tables()
     add_default_individuals_and_population(ts)
     assert ts.tables == before
+
+
+def test_an_individual_with_a_non_sample_node_stays_in_one_population():
+    ts = tskit.Tree.generate_balanced(4).tree_sequence
+    tables = ts.dump_tables()
+    tables.individuals.add_row()
+    tables.individuals.add_row()
+    node_individual = tables.nodes.individual.copy()
+    node_individual[0] = 0  # a sample node
+    node_individual[4] = 0  # a non-sample node of the same individual
+    node_individual[5] = 1  # an individual with a non-sample node only
+    tables.nodes.individual = node_individual
+    new_ts, _ = add_default_individuals_and_population(tables.tree_sequence())
+    # tskit raises ValueError when the nodes of an individual differ
+    assert new_ts.individual(0).population == 0
+    assert model.Individual(individual=new_ts.individual(0)).population == 0
+    assert new_ts.individual(1).population == tskit.NULL
+    assert list(new_ts.tables.nodes.population) == [0, 0, 0, 0, 0, -1, -1]

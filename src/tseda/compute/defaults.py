@@ -16,14 +16,17 @@ def add_default_individuals_and_population(
 ) -> tuple[tskit.TreeSequence, list[str]]:
     """Add individuals and a population when the tree sequence has none.
 
-    Only the sample nodes are touched, so node ids, edges and trees stay the
-    same. A tree sequence that already has individuals and populations is
-    returned as it is.
+    Only the sample nodes, and the other nodes of individuals that own a
+    sample node, are touched, so node ids, edges and trees stay the same. A
+    tree sequence that already has individuals and populations is returned
+    as it is.
 
     - Without individuals, each sample node becomes one haploid individual
       named `sample-<node id>`.
     - Without populations, one population named "All samples" is added and
-      all sample nodes are assigned to it.
+      all sample nodes are assigned to it. The other nodes of an individual
+      that owns a sample node go into it too, because `tskit` refuses the
+      population of an individual whose nodes are in different populations.
 
     Args:
         ts: Tree sequence to check.
@@ -72,11 +75,29 @@ def _add_individuals(tables: tskit.TableCollection, samples: np.ndarray):
 
 
 def _add_population(tables: tskit.TableCollection, samples: np.ndarray):
-    """Add the default population and put all sample nodes in it."""
+    """Add the default population and put the sample nodes in it.
+
+    The other nodes of the individuals that own a sample node are put in it
+    too, so that the nodes of each individual stay in one population.
+    """
     tables.populations.metadata_schema = tskit.MetadataSchema.permissive_json()
     population_id = tables.populations.add_row(
         metadata={"name": DEFAULT_POPULATION_NAME}
     )
     node_population = tables.nodes.population.copy()
-    node_population[samples] = population_id
+    nodes = _sample_nodes_and_their_individuals_nodes(
+        tables.nodes.individual, samples
+    )
+    node_population[nodes] = population_id
     tables.nodes.population = node_population
+
+
+def _sample_nodes_and_their_individuals_nodes(
+    node_individual: np.ndarray, samples: np.ndarray
+) -> np.ndarray:
+    """Return the sample nodes and the other nodes of their individuals."""
+    individuals = np.unique(node_individual[samples])
+    individuals = individuals[individuals != tskit.NULL]
+    chosen = np.isin(node_individual, individuals)
+    chosen[samples] = True
+    return np.flatnonzero(chosen)
