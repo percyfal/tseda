@@ -126,6 +126,9 @@ def test_the_derived_values_agree_with_the_functions(selection):
     )
     assert selection.names() == functions.sample_set_names(sets)
     assert selection.color_by_name() == functions.colors_by_name(sets)
+    ids = list(selection.sample_sets_of())[:2]
+    assert selection.names_of(ids) == functions.names_of(ids, sets)
+    assert selection.colors_of(ids) == functions.colors_of(ids, sets)
     pd.testing.assert_series_equal(
         selection.individual_colors(),
         functions.individual_colors(individuals, sets),

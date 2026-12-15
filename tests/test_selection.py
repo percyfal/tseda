@@ -281,6 +281,15 @@ def test_colors_of_looks_up_by_id_in_the_order_given(sample_sets):
     ]
 
 
+def test_colors_of_looks_up_by_id_when_names_are_shared(sample_sets):
+    # Two sets with one name (a saved description could have them): the
+    # colour of a set is its own, not that of the other with the name.
+    sample_sets["name"] = ["A", "A", "C"]
+    sample_sets["color"] = ["#a", "#b", "#c"]
+    assert colors_of([0], sample_sets) == {"A": "#a"}
+    assert colors_of([1], sample_sets) == {"A": "#b"}
+
+
 def test_colors_of_an_id_without_a_row_is_grey_under_a_made_up_name(
     sample_sets,
 ):

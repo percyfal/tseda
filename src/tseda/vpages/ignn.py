@@ -43,24 +43,7 @@ def populated_sample_sets(datastore) -> dict:
     Returns:
         dict: Sample set id mapped to a non-empty list of sample node ids.
     """
-    return selection.drop_empty(datastore.individuals_table.sample_sets())
-
-
-def sample_set_colors(datastore, sample_sets: dict) -> dict:
-    """Return the colour of each sample set, keyed by sample set name.
-
-    Colours are looked up by id: names are not guaranteed to be unique.
-
-    Args:
-        datastore: The application data store.
-        sample_sets: Sample set id mapped to sample node ids.
-
-    Returns:
-        dict: Sample set name mapped to colour.
-    """
-    return selection.colors_of(
-        sample_sets, datastore.sample_sets_table.data.rx.value
-    )
+    return selection.drop_empty(datastore.selection.sample_sets_of())
 
 
 class GNNHaplotype(View):
@@ -120,7 +103,7 @@ class GNNHaplotype(View):
             start, end), with the GNN proportions of each sample set
             (labelled by name) as columns.
         """
-        names = self.datastore.sample_sets_table.names
+        names = self.datastore.selection.names_of(sample_sets)
         ts = self.datastore.tsm.ts
         windows = windows_from_size(ts, self.window_size)
         df = gnn_haplotypes(ts, nodes, sample_sets, windows)
@@ -140,7 +123,7 @@ class GNNHaplotype(View):
             `nodes`.
         """
         data = self.gnn(nodes, sample_sets)
-        colors = sample_set_colors(self.datastore, sample_sets)
+        colors = self.datastore.selection.colors_of(sample_sets)
         return [
             StackedArea(data=data.xs(node, level="node"), colors=colors)
             for node in nodes
@@ -203,7 +186,7 @@ class GNNHaplotype(View):
             or a warning message if the input isn't validated.
         """
 
-        inds = self.datastore.individuals_table.data.rx.value
+        inds = self.datastore.selection.individuals
         nodes, info_column = self.check_inputs(inds)
         if nodes is None:
             return info_column
@@ -320,7 +303,7 @@ class VBar(View):
             dict: Sample set id mapped to a list of sample node ids.
         """
         sample_sets = populated_sample_sets(self.datastore)
-        names = self.datastore.sample_sets_table.names
+        names = self.datastore.selection.names_of(sample_sets)
         plotted = [names[key] for key in sample_sets]
         self.param.sorting.objects = [""] + plotted
         if self.sorting not in (None, "", *plotted):
@@ -339,7 +322,7 @@ class VBar(View):
             name, sample node id), with the GNN proportions of each sample
             set (labelled by name) as columns.
         """
-        names = self.datastore.sample_sets_table.names
+        names = self.datastore.selection.names_of(sample_sets)
         df = gnn_samples(self.datastore.tsm.ts, sample_sets)
         groups = [
             names[key] for key, nodes in sample_sets.items() for _ in nodes
@@ -359,8 +342,8 @@ class VBar(View):
         Returns:
             pd.DataFrame: The individual id and name of each row of `df`.
         """
-        inds = self.datastore.individuals_table.data.rx.value
-        sample2ind = self.datastore.individuals_table.sample2ind
+        inds = self.datastore.selection.individuals
+        sample2ind = self.datastore.selection.sample2ind()
         individuals = [
             sample2ind[node] for node in df.index.get_level_values(1)
         ]
@@ -390,7 +373,7 @@ class VBar(View):
         widget = StackedBar(
             data=df,
             details=self.details(df),
-            colors=sample_set_colors(self.datastore, sample_sets),
+            colors=self.datastore.selection.colors_of(sample_sets),
             sort_by=self.sorting or None,
             sort_order=self.sort_order,
         )
@@ -449,7 +432,7 @@ class IGNNPage(View):
     def __init__(self, **params):
         super().__init__(**params)
         if self.highlight is None:  # the app gives every page one
-            inds = self.datastore.individuals_table.data.rx.value
+            inds = self.datastore.selection.individuals
             self.highlight = Highlight(individual_nodes=individual_nodes(inds))
         self.geomap = GeoMap(
             datastore=self.datastore, highlight=self.highlight
