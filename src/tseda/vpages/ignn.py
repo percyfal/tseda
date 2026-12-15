@@ -77,6 +77,8 @@ class GNNHaplotype(View):
         default=10000, bounds=(1, None), doc="Size of window"
     )
 
+    own_widgets = ("warning_pane", "individual_id_warning")
+
     warning_pane = pn.pane.Alert(
         """Please select at least 1 sample to visualize these graphs.
         Sample selection is done on the Individuals page.""",
@@ -264,6 +266,8 @@ class VBar(View):
         objects=["Ascending", "Descending"],
         default="Ascending",
     )
+
+    own_widgets = ("warning_pane",)
 
     warning_pane = pn.pane.Alert(
         """Please select at least 1 sample to visualize this graph.
