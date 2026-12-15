@@ -27,6 +27,8 @@ import zarr
 from bokeh.palettes import Set3
 
 from tseda import config
+from tseda.compute import add_default_individuals_and_population
+from tseda.logging import app_logger as logger
 
 from . import TSEDA_DATA_VERSION
 
@@ -162,7 +164,11 @@ class TSModel:
                 f"but this version of tseda expects version "
                 f"{TSEDA_DATA_VERSION} rerun tseda preprocess"
             )
-        self.ts = tszip.load(tseda_path)
+        self.ts, messages = add_default_individuals_and_population(
+            tszip.load(tseda_path)
+        )
+        for message in messages:
+            logger.warning(message)
         self.name = tseda_path.stem
         self.full_path = tseda_path
         ts_tables = self.ts.tables
