@@ -7,6 +7,7 @@ import pytest
 from panel.models.tabulator import TableEditEvent
 
 from tseda import datastore
+from tseda.selection import individual_colors, sample_sets_of
 from tseda.selection_model import Selection
 from tseda.vpages.map import GeoMap
 
@@ -78,7 +79,7 @@ def test_a_change_of_the_model_reaches_the_table_and_its_users(store):
     store.selection.reassign(1, 0)
     table = store.individuals_table
     assert table.table.sample_set_id.tolist() == [0, 0, 0, -1, 2, 0, 2]
-    assert store.selection.sample_sets_of(only_selected=False)[0] == [
+    assert sample_sets_of(table.table, only_selected=False)[0] == [
         0,
         1,
         2,
@@ -89,7 +90,8 @@ def test_a_change_of_the_model_reaches_the_table_and_its_users(store):
     ]
     store.selection.override(0, False)
     assert selected_ids(table) == [1, 2, 3, 4, 5, 6]
-    assert store.selection.individual_colors().index.tolist() == [
+    colors = individual_colors(table.table, store.sample_sets_table.table)
+    assert colors.index.tolist() == [
         1,
         2,
         3,
@@ -225,7 +227,7 @@ def test_choosing_sample_sets_changes_the_model(store):
     table.sample_select.value = [1]
     assert store.selection.description.excluded_sets == {-1, 0, 2}
     assert selected_ids(table) == [0, 2]
-    assert store.selection.sample_sets_of() == {1: [0, 1, 4, 5]}
+    assert sample_sets_of(table.table) == {1: [0, 1, 4, 5]}
 
 
 def test_choosing_keeps_the_choices_of_single_individuals(store):
@@ -259,7 +261,7 @@ def test_the_reassign_button_changes_the_model(store):
     data = table.table
     assert data.sample_set_id.tolist() == [0, 0, 0, -1, 2, 0, 2]
     assert data.population.tolist() == [1, 0, 1, -1, 2, 0, 2]
-    assert store.selection.sample_sets_of(only_selected=False) == {
+    assert sample_sets_of(table.table, only_selected=False) == {
         0: [0, 1, 2, 3, 4, 5, 10],
         -1: [6, 7],
         2: [8, 9],

@@ -90,7 +90,7 @@ def test_a_new_set_gets_the_next_id_and_the_first_unused_colour(store):
         3: ("D", config.COLORS[0])
     }
     assert store.selection.version == 1
-    assert store.selection.names()[3] == "D"
+    assert table.table.name[3] == "D"
     assert table.create_sample_set_textinput is None
     assert not table.sample_set_warning.visible
 
@@ -141,8 +141,8 @@ def test_a_rename_in_the_table_goes_to_the_model(store):
     edit(table._tabulator(), 1, "name", "Beta")
     assert store.selection.description.renamed == {1: "Beta"}
     assert store.selection.version == 1
-    assert list(store.selection.names().values()) == ["A", "Beta", "C"]
-    assert store.selection.color_by_name()["Beta"] == "#00aa00"
+    assert table.table.name.tolist() == ["A", "Beta", "C"]
+    assert table.table.color[1] == "#00aa00"
 
 
 def test_a_recolour_in_the_table_goes_to_the_model(store):
@@ -158,7 +158,7 @@ def test_a_taken_name_is_refused_and_the_cell_goes_back(store):
     edit(tabulator, 1, "name", "A")
     assert table.sample_set_warning.visible
     assert store.selection.version == 0
-    assert list(store.selection.names().values()) == ["A", "B", "C"]
+    assert table.table.name.tolist() == ["A", "B", "C"]
     assert list(tabulator.value.name) == ["A", "B", "C"]
 
 
@@ -200,7 +200,8 @@ def test_a_change_made_in_the_model_reaches_the_table(store):
     store.selection.remove_sample_set(3)
     assert list(tabulator.value.name) == ["A", "B", "C"]
     store.selection.rename_sample_set(0, "Z")
-    assert store.selection.names()[0] == "Z"
+    assert table.table.name[0] == "Z"
+    assert tabulator.value.name.tolist() == ["Z", "B", "C"]
 
 
 def test_a_table_without_a_selection_cannot_be_edited():

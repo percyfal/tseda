@@ -18,6 +18,12 @@ def test_datastore_make_tables(tsm):
     # Before they are attached the tables hold the data of the file.
     assert len(individuals_table.table) == 21
     assert len(sample_sets_table.table) == 6
+    individual = individuals_table.table.loc[5]
+    assert individual["name"] == "tsk_6"
+    assert individual.population == 1
+    assert individual.sample_set_id == 1
+    assert list(individual.nodes) == [10, 11]
+    assert sample_sets_table.table.name[1] == "CHB"
 
 
 def test_individuals_table(ds):
