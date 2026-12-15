@@ -48,16 +48,3 @@ class View(Viewer):
 
     def sidebar(self):
         return pn.Column(pn.pane.Markdown(f"# {self.title}"))
-
-
-# NB: currently unused
-def make_sample_sets(inds):
-    sample_sets = {}
-    samples = []
-    for _, ind in inds.iterrows():
-        sample_set = ind.sample_set_id
-        if sample_set not in sample_sets:
-            sample_sets[sample_set] = []
-        sample_sets[sample_set].append(ind.id)
-        samples.append(ind.id)
-    return sample_sets

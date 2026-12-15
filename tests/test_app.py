@@ -6,17 +6,13 @@ import weakref
 import pandas as pd
 import panel as pn
 
-from tseda import app, datastore
+from tseda import app
 from tseda.app import create_app
 from tseda.selection import Highlight, SelectionDescription
 
 
 def make_app(ds):
-    return app.DataStoreApp(
-        datastore=ds,
-        title="TSEda Datastore App",
-        views=[datastore.IndividualsTable],
-    )
+    return app.DataStoreApp(datastore=ds, title="TSEda Datastore App")
 
 
 def test_every_page_gets_the_one_highlight_of_the_app(ds):

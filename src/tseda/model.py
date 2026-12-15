@@ -11,7 +11,6 @@ or customization of sample set colors.
 
 TODO:
 
-- simplify haplotype_gnn function
 - cache computations!
 """
 
@@ -19,7 +18,6 @@ import dataclasses
 import json
 import pathlib
 import re
-from enum import Enum
 
 import numpy as np
 import pandas as pd
@@ -31,14 +29,6 @@ from bokeh.palettes import Set3
 from tseda import config
 
 from . import TSEDA_DATA_VERSION
-
-
-class DataTypes(Enum):
-    """Enum for getter method data types."""
-
-    LIST = "list"
-    DATAFRAME = "df"
-    GEO_DATAFRAME = "gdf"
 
 
 def decode_metadata(obj):

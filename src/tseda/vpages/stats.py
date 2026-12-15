@@ -48,11 +48,6 @@ MULTIWAY_FIG_TEXT = {
 }
 
 
-def eval_indexes(indexes):
-    """Evaluate indexes parameter."""
-    return ast.literal_eval(indexes)
-
-
 class OnewayStats(View):
     """This class defines a view for one-way population genetic statistics
     plots.

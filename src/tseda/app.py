@@ -14,7 +14,7 @@ from holoviews import opts
 from panel.viewable import Viewer
 
 from tseda import config, vpages
-from tseda.datastore import DataStore, IndividualsTable, make_tables
+from tseda.datastore import DataStore, make_tables
 from tseda.logging import app_logger as logger
 from tseda.model import TSModel
 from tseda.selection import Highlight, individual_nodes
@@ -57,20 +57,22 @@ class DataStoreApp(Viewer):
         datastore (DataStore): The data store instance for accessing and
         managing data.
         title (str): The title of the application.
-        views (List[str]): A list of views to show on startup.
+        highlight (Highlight): The individuals highlighted in the plots that
+        are linked; every page gets this one.
+        pages (dict): The pages, by title.
 
     Methods:
-        __init__(**params): Initializes the application, loads pages, and sets
-        up data update listeners.
+        __init__(**params): Builds the pages. Nothing is drawn until a page
+        is shown.
         view(): Creates the main application view, including a header selector
         for switching between different pages.
+
+    Use `create_app` to make the app of a browser session from a model.
     """
 
     datastore: DataStore = param.ClassSelector(class_=DataStore)
 
     title = param.String(doc="Application title")
-
-    views = param.List(doc="What views to show on startup.")
 
     def __init__(self, **params):
         super().__init__(**params)
@@ -91,7 +93,6 @@ class DataStoreApp(Viewer):
         )
         logger.info(f"Initialised pages in {time.time() - t:.2f}s")
 
-    @param.depends("views")
     def view(self):
         """Creates the main application view. Main application view that
         renders a radio button group on top with links to pages. Each page
@@ -159,6 +160,4 @@ def create_app(
         sample_sets_table=sample_sets_table,
         individuals_table=individuals_table,
     )
-    return DataStoreApp(
-        datastore=datastore, title=title, views=[IndividualsTable]
-    )
+    return DataStoreApp(datastore=datastore, title=title)
