@@ -169,7 +169,7 @@ def test_individual_nodes_reads_the_nodes_column():
 
 
 def test_individual_nodes_of_a_real_table(ds):
-    nodes = individual_nodes(ds.individuals_table.data.rx.value)
+    nodes = individual_nodes(ds.selection.individuals)
     for individual in (0, 5):
         assert nodes[individual] == list(
             ds.tsm.ts.individual(individual).nodes
