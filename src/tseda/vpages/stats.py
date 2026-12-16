@@ -268,10 +268,31 @@ class MultiwayStats(View):
         possible sample set pairs of the currently selected sample sets.
 
         The options show the names of the sets; the value of a choice is the
-        pair of sample set ids."""
+        pair of sample set ids. If a set was renamed, the chosen pairs stay
+        chosen and the browser is told their new labels."""
         selection = self.datastore.selection
         names = selection.names_of(selection.sample_sets_of())
-        self.comparisons.options = sample_set_pairs(names)
+        options = sample_set_pairs(names)
+        relabelled = self._chosen_pairs_are_relabelled(options)
+        self.comparisons.options = options
+        if relabelled:
+            # Setting the options does not update the labels the browser
+            # holds for the chosen pairs; sending the unchanged value does.
+            self.comparisons.param.trigger("value")
+
+    def _chosen_pairs_are_relabelled(self, options: dict) -> bool:
+        """Tell whether a chosen pair has another label in `options`."""
+        old_labels = {
+            pair: label
+            for label, pair in dict(self.comparisons.options).items()
+        }
+        new_labels = {pair: label for label, pair in options.items()}
+        return any(
+            pair in old_labels
+            and pair in new_labels
+            and old_labels[pair] != new_labels[pair]
+            for pair in self.comparisons.value
+        )
 
     @pn.depends(
         "mode", "statistic", "window_size", "colormap", "comparisons.value"

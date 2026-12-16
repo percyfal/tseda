@@ -163,3 +163,17 @@ def test_a_chosen_pair_is_drawn_when_the_names_contain_an_ampersand(ds):
     page.comparisons.value = [(first, second)]
     layout = page.__panel__()
     assert curve_names(layout) == [f"A & B-{other}"]
+
+
+def test_the_browser_gets_the_new_label_of_a_chosen_renamed_pair(ds):
+    first, second = list(ds.selection.sample_sets_of())[:2]
+    page = MultiwayStats(datastore=ds)
+    page.set_multichoice_options()
+    page.comparisons.value = [(first, second)]
+    model = page.comparisons.get_root()
+    old_label = model.value[0]
+    ds.selection.rename_sample_set(first, "Renamed")
+    page.set_multichoice_options()
+    other = ds.selection.names()[second]
+    assert model.value == [f"Renamed & {other}"] != [old_label]
+    assert page.comparisons.value == [(first, second)]

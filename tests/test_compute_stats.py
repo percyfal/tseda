@@ -1,5 +1,7 @@
 """Tests for tseda.compute.stats."""
 
+import itertools
+
 import numpy as np
 import pytest
 
@@ -217,3 +219,13 @@ def test_sample_set_pairs_tells_equal_labels_apart():
     assert pairs["a & b & c (0, 1)"] == (0, 1)
     assert pairs["a & b & c (2, 3)"] == (2, 3)
     assert pairs["a & b & a"] == (0, 2)
+
+
+def test_sample_set_pairs_keeps_every_pair_when_a_suffixed_label_is_taken():
+    # The pair (0, 1) reads "a & b & c", which another pair also reads; with
+    # the ids added it would equal the plain label of the pair (0, 4).
+    names = {0: "a & b", 1: "c", 2: "a", 3: "b & c", 4: "c (0, 1)"}
+    pairs = sample_set_pairs(names)
+    assert len(pairs) == 10
+    assert sorted(pairs.values()) == sorted(itertools.combinations(names, 2))
+    assert pairs["a & b & c (0, 1)"] == (0, 4)

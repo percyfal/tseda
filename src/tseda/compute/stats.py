@@ -116,7 +116,9 @@ def sample_set_pairs(
         sets in the order of `names`. The label is "<name> & <name>". Names
         are unique in the app, but a name may contain " & ", so the labels
         of two pairs can be equal; those labels get the ids added, as
-        "<name> & <name> (<id>, <id>)".
+        "<name> & <name> (<id>, <id>)". The ids are added again if that
+        label is taken too, so no pair is lost and a label that is not
+        shared is never changed.
 
     Examples:
         >>> sample_set_pairs({1: "CHB", 4: "YRI", 7: "CEU"})
@@ -131,13 +133,17 @@ def sample_set_pairs(
         for first, second in itertools.combinations(names, 2)
     }
     counts = collections.Counter(pairs.values())
-    return {
-        (label if counts[label] == 1 else f"{label} ({first}, {second})"): (
-            first,
-            second,
-        )
-        for (first, second), label in pairs.items()
-    }
+    taken = {label for label, count in counts.items() if count == 1}
+    choices = {}
+    for (first, second), label in pairs.items():
+        if counts[label] > 1:
+            suffix = f" ({first}, {second})"
+            label += suffix
+            while label in taken:
+                label += suffix
+            taken.add(label)
+        choices[label] = (first, second)
+    return choices
 
 
 def _as_table(values, breakpoints: np.ndarray) -> np.ndarray:
