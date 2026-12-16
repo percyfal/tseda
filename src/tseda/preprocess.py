@@ -457,5 +457,15 @@ def preprocess(tszip_path, output_path, show_progress=False):
                     logger.info(f"Writing {table_name}/{array_name}")
                     root[f"{table_name}/{array_name}"] = array
                     pbar.update(1)
-        root.attrs["tseda"] = {"data_version": TSEDA_DATA_VERSION}
+        with warnings.catch_warnings():
+            # `tszip` has written `.zattrs` into the zip file already. Zip
+            # files cannot replace an entry, so zarr appends a newer one;
+            # readers take the last one. `zipfile` warns about the repeated
+            # name, which is expected here.
+            warnings.filterwarnings(
+                "ignore",
+                message="Duplicate name: '.zattrs'",
+                category=UserWarning,
+            )
+            root.attrs["tseda"] = {"data_version": TSEDA_DATA_VERSION}
     logger.info("Finished writing preprocessed data")
