@@ -8,8 +8,6 @@ TODO:
 - box plots
 """
 
-import ast
-import itertools
 from typing import Union
 
 import holoviews as hv
@@ -19,6 +17,7 @@ from holoviews.plotting.util import process_cmap
 
 from tseda import config
 from tseda.compute import (
+    sample_set_pairs,
     windowed_pairwise_stat,
     windowed_stat,
     windows_from_size,
@@ -29,13 +28,6 @@ from .core import View
 
 hv.extension("bokeh")
 pn.extension(sizing_mode="stretch_width")
-
-
-# TODO: make sure this is safe
-def eval_comparisons(comparisons):
-    """Evaluate comparisons parameter."""
-    evaluated = ast.literal_eval(str(comparisons).replace(" & ", ","))
-    return [tuple(map(int, item.split(","))) for item in evaluated]
 
 
 ONEWAY_FIG_TEXT = {
@@ -228,7 +220,9 @@ class MultiwayStats(View):
     own_widgets = ("sample_select_warning", "comparisons")
 
     comparisons = pn.widgets.MultiChoice(
-        name="Comparisons", description="Choose indexes to compare.", value=[]
+        name="Comparisons",
+        description="Choose pairs of sample sets to compare.",
+        value=[],
     )
     sample_select_warning = pn.pane.Alert(
         """Select at least 2 sample sets to see this plot.
@@ -270,18 +264,14 @@ class MultiwayStats(View):
         )
 
     def set_multichoice_options(self):
-        """This method dynamically populates the `comparisons` widget with a
-        list of possible sample set pairs based on the currently selected
-        sample sets of the selection."""
-        sample_sets = self.datastore.selection.sample_sets_of()
-        all_comparisons = list(
-            f"{x} & {y}"
-            for x, y in itertools.combinations(
-                list(sample_sets.keys()),
-                2,
-            )
-        )
-        self.comparisons.options = all_comparisons
+        """This method dynamically populates the `comparisons` widget with the
+        possible sample set pairs of the currently selected sample sets.
+
+        The options show the names of the sets; the value of a choice is the
+        pair of sample set ids."""
+        selection = self.datastore.selection
+        names = selection.names_of(selection.sample_sets_of())
+        self.comparisons.options = sample_set_pairs(names)
 
     @pn.depends(
         "mode", "statistic", "window_size", "colormap", "comparisons.value"
@@ -296,7 +286,7 @@ class MultiwayStats(View):
 
         tsm = self.datastore.tsm
         windows = windows_from_size(tsm.ts, self.window_size)
-        comparisons = eval_comparisons(self.comparisons.value)
+        comparisons = list(self.comparisons.value)
 
         selection = self.datastore.selection
         selected_sample_sets = selection.sample_sets_of()

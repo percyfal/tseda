@@ -9,6 +9,7 @@ from .geo import lonlat_to_mercator
 from .stats import (
     ONEWAY_STATS,
     PAIRWISE_STATS,
+    sample_set_pairs,
     window_breakpoints,
     windowed_pairwise_stat,
     windowed_stat,
@@ -28,6 +29,7 @@ __all__ = [
     "lonlat_to_mercator",
     "node_css",
     "sample_nodes",
+    "sample_set_pairs",
     "tree_index_at",
     "tree_indices",
     "window_breakpoints",

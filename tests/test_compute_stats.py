@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from tseda.compute import (
+    sample_set_pairs,
     window_breakpoints,
     windowed_pairwise_stat,
     windowed_stat,
@@ -193,3 +194,26 @@ def test_windowed_stat_keeps_keys_as_given(small_ts, keys):
     df = windowed_stat(small_ts, sets, windows=2)
     assert df.columns.tolist() == keys
     assert df.columns.get_loc(keys[1]) == 1
+
+
+def test_sample_set_pairs_names_every_combination_in_order():
+    pairs = sample_set_pairs({3: "CHB", 1: "YRI", 2: "CEU"})
+    assert pairs == {
+        "CHB & YRI": (3, 1),
+        "CHB & CEU": (3, 2),
+        "YRI & CEU": (1, 2),
+    }
+
+
+@pytest.mark.parametrize("names", [{}, {0: "only"}])
+def test_sample_set_pairs_needs_two_sets(names):
+    assert sample_set_pairs(names) == {}
+
+
+def test_sample_set_pairs_tells_equal_labels_apart():
+    # "a & b" + "c" and "a" + "b & c" would both read "a & b & c".
+    pairs = sample_set_pairs({0: "a & b", 1: "c", 2: "a", 3: "b & c"})
+    assert len(pairs) == 6
+    assert pairs["a & b & c (0, 1)"] == (0, 1)
+    assert pairs["a & b & c (2, 3)"] == (2, 3)
+    assert pairs["a & b & a"] == (0, 2)
