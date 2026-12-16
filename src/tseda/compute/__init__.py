@@ -6,6 +6,7 @@ plotting, hold no state and know nothing about Panel or the datastore.
 
 from .defaults import add_default_individuals_and_population
 from .geo import lonlat_to_mercator
+from .individuals import individual_populations
 from .stats import (
     ONEWAY_STATS,
     PAIRWISE_STATS,
@@ -26,6 +27,7 @@ __all__ = [
     "gnn_haplotypes",
     "gnn_mean",
     "gnn_samples",
+    "individual_populations",
     "lonlat_to_mercator",
     "node_css",
     "sample_nodes",

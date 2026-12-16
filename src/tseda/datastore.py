@@ -25,6 +25,7 @@ import param
 from panel.viewable import Viewer
 
 from tseda import config, model
+from tseda.compute import individual_populations
 from tseda.logging import app_logger as logger
 from tseda.model import Individual, SampleSet
 from tseda.selection_model import Selection
@@ -1100,11 +1101,24 @@ def make_individuals_table(tsm: model.TSModel) -> IndividualsTable:
         IndividualsTable: An IndividualsTable object populated with
         individual level information from the tree sequence.
     """
+    populations, mixed = individual_populations(tsm.ts)
+    if len(mixed) > 0:
+        logger.warning(
+            f"{len(mixed)} individuals have nodes in different populations; "
+            "each is placed in the population of its first node "
+            f"(individual ids: {_first_ids(mixed)})"
+        )
     result = []
     for ts_ind in tsm.ts.individuals():
-        ind = Individual(individual=ts_ind)
-        result.append(ind)
+        population = int(populations[ts_ind.id])
+        result.append(Individual(individual=ts_ind, population=population))
     return IndividualsTable(table=pd.DataFrame(result))
+
+
+def _first_ids(ids, limit: int = 10) -> str:
+    """List up to `limit` ids for a message, saying if there are more."""
+    shown = ", ".join(str(int(i)) for i in ids[:limit])
+    return shown if len(ids) <= limit else f"{shown}, ..."
 
 
 def make_sample_sets_table(tsm: model.TSModel) -> SampleSetsTable:
