@@ -118,7 +118,7 @@ convention = "google"
 [tool.ruff.lint.per-file-ignores]
 # Tests do not need docstrings.
 "tests/**" = ["D"]
-# Legacy code that is being rewritten (see the refactor roadmap): the rule
+# Legacy code (see AGENTS.md): the rule
 # families added for the rewrite are not enforced here. Remove entries as
 # modules are replaced; new modules and packages (compute/, widgets/) are
 # fully checked.

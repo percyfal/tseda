@@ -13,16 +13,18 @@ genetic structure of the populations. There is a click CLI to
 preprocess tree sequence files (`tskit` format) and an app based on
 Python `Panel` for visualisations.
 
-## Refactor in progress
+## Code organisation
 
-The code base is being rewritten on the `refactor` branch. The old code
-(`datastore.py`, most of `vpages/`) mixes plotting, computation and
-selection and is considered legacy: do not extend it with new
-features. The plan is in `.claude/notes/refactor-roadmap.md` (a local file,
-not committed to git); read it before starting a task and keep to its
-step order. Do not add `.claude/` to git or to `.gitignore`.
+The code base was rewritten in layers (finished in December 2026; the
+work was done on the `refactor` branch and has been merged into `main`).
+Some older code remains (`datastore.py`, parts of `vpages/`) that mixes
+plotting, computation and selection and is considered legacy: do not
+extend it with new features, and move logic into the layers below when
+you touch it. The history of the rewrite and the remaining work are in
+`.claude/notes/` (local files, not committed to git); read them before
+starting a task. Do not add `.claude/` to git or to `.gitignore`.
 
-Target layers; dependencies point downward only:
+Layers; dependencies point downward only:
 
 ```text
 app/        composes pages, sidebars, template (Panel)
@@ -39,16 +41,17 @@ widgets     plotting widgets: plain inputs in, draw, emit events
 
 ### Branching
 
-- `main` is not touched during the rewrite.
-- Day-to-day work happens on `refactor`. Larger features are built on
-  `feature/<topic>` branches created from `refactor`, and are merged
-  back into `refactor` by pull request.
-- Never open a pull request against `main` unless asked.
+- `main` is the default branch. Work happens on `feature/<topic>` or
+  `chore/<topic>` branches created from `main` and is merged back into
+  `main` by pull request. A pre-commit hook refuses direct commits to
+  `main`.
+- `refactor` was the working branch of the rewrite. It is merged into
+  `main`; do not start new work on it.
 
 ### Pull requests
 
 Only prepare or open a pull request when asked. Target branch is
-`refactor` (see above).
+`main` (see above).
 
 - Keep each PR to one logical change, small enough to review in one
   sitting; split larger work into stacked PRs.
@@ -56,8 +59,8 @@ Only prepare or open a pull request when asked. Target branch is
   and may also be pasted, with the diff, into a second LLM (e.g.
   ChatGPT) on the author's local client, which has no access to this
   repository or to local notes. State what changed, why, which roadmap
-  step it belongs to (spell it out; do not just link the notes), how
-  it was tested, and anything the reviewer should check closely or
+  step or backlog item it belongs to (spell it out; do not just link the
+  notes), how it was tested, and anything the reviewer should check closely or
   that is deliberately left out.
 - Do not reference local-only files (e.g. `.claude/`) as the sole
   explanation of anything in the PR.
@@ -72,12 +75,12 @@ Only prepare or open a pull request when asked. Target branch is
 | Path                 | Role                                                        |
 |----------------------|-------------------------------------------------------------|
 | `src/tseda/`         | Python package                                              |
-| `src/tseda/compute/` | pure computation on `tskit` objects (new; roadmap Step 3)   |
-| `src/tseda/widgets/` | plotting widgets (`param.Parameterized` + `__panel__`; new) |
-| `src/tseda/vpages/`  | application pages (legacy, being replaced)                  |
+| `src/tseda/compute/` | pure computation on `tskit` objects                         |
+| `src/tseda/widgets/` | plotting widgets (`param.Parameterized` + `__panel__`)      |
+| `src/tseda/vpages/`  | application pages (partly legacy, keep them thin)           |
 | `docs/`              | project documentation                                       |
 | `tests/`             | pytest tests (doctests also run via `--doctest-modules`)    |
-| `.claude/notes/`     | local planning notes (not committed), e.g. the roadmap      |
+| `.claude/notes/`     | local planning notes (not committed): roadmap, backlog      |
 
 <!-- markdownlint-enable MD013 -->
 
@@ -139,8 +142,8 @@ Every public function gets a docstring in Google style:
   with `pytest --doctest-modules`, so examples must be correct and
   deterministic.
 
-Example (illustrative; `windowed_stat` is planned for roadmap Step 3
-and does not exist yet):
+Example (illustrative; the real `windowed_stat` is in
+`tseda.compute.stats` and differs in details):
 
 ```python
 def windowed_stat(
