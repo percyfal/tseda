@@ -213,12 +213,19 @@ class SampleSetsTable(Viewer):
         self.create_sample_set_textinput = events[-1].new or None
 
     def _show_name(self, event) -> None:
-        """Show the name in the input when the parameter is set from code."""
+        """Show the name in the input when the parameter is set from code.
+
+        A name typed in the browser already equals `value_input` and must
+        not be sent back: the browser would overwrite what was typed since,
+        and characters typed during the round trip would be lost. `value` is
+        only sent by the browser when the input is left, so it is not
+        compared.
+        """
         text = event.new or ""
         widget = self.create_sample_set_input
-        if text != widget.value_input or text != widget.value:
-            self.create_sample_set_input.value = text
-            self.create_sample_set_input.value_input = text
+        if text != widget.value_input:
+            widget.value = text
+            widget.value_input = text
 
     def attach(self, selection: Selection) -> None:
         """Show and edit the sample sets of a selection.

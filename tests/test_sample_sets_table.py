@@ -261,6 +261,20 @@ def test_the_name_typed_in_the_input_is_known_before_it_is_committed(store):
     assert table.create_sample_set_input.value_input == ""
 
 
+def test_a_typed_name_is_not_sent_back_to_the_input(store):
+    # Writing `value` back would overwrite what the user typed while the
+    # key stroke travelled to the server and back.
+    table = store.sample_sets_table
+    sent_back = []
+    table.create_sample_set_input.param.watch(
+        lambda event: sent_back.append(event.name), ["value"]
+    )
+    table.create_sample_set_input.value_input = "t"
+    table.create_sample_set_input.value_input = "ty"
+    assert table.create_sample_set_textinput == "ty"
+    assert sent_back == []
+
+
 def test_the_input_is_emptied_when_the_name_is_cleared(store):
     table = store.sample_sets_table
     table.create_sample_set_input.value_input = "typed"

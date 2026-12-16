@@ -146,7 +146,7 @@ class IndividualsPage(View):
                 sizing_mode="stretch_width",
             ),
             self.geomap.sidebar,
-            self.sample_sets_table.sidebar,
+            self.sample_sets_table.sidebar(),
             self.individuals_table.options_sidebar,
             self.individuals_table.modification_sidebar,
         )

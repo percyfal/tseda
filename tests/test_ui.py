@@ -227,6 +227,29 @@ def open_individuals_page(page, url):
     expect(page.get_by_text("Create new sample set").nth(0)).to_be_visible()
 
 
+def test_a_name_typed_slowly_is_kept_and_can_be_created(page, port, tsm):
+    # Every key stroke is sent to the server. The input must keep its
+    # focus and the characters typed meanwhile, however fast one types.
+    sessions = serve_sessions(tsm, port)
+    open_individuals_page(page, f"http://localhost:{port}")
+    wait_until(lambda: len(sessions) == 1)
+    ds = sessions[0].datastore
+    name = "a_rather_long_set_name_0123456789"
+
+    box = page.get_by_label("Create new sample set").first
+    box.click()
+    page.keyboard.type(name, delay=30)
+    table = ds.sample_sets_table
+    wait_until(lambda: table.create_sample_set_textinput == name)
+    page.get_by_role("button", name="Create").first.click(delay=100)
+
+    def added_names():
+        return [n for n, _ in ds.selection.description.added_sets.values()]
+
+    wait_until(lambda: added_names() == [name])
+    expect(box).to_have_value("")
+
+
 def test_sessions_do_not_share_their_choices(page, browser, port, tsm):
     url = f"http://localhost:{port}"
     sessions = serve_sessions(tsm, port)
