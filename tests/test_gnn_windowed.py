@@ -87,12 +87,21 @@ def test_a_tree_sequence_with_unary_nodes(arg_ts):
     assert_same(arg_ts, [0, 1, 2, 3], sets, windows=13)
 
 
-def test_internal_and_isolated_focal_nodes(arg_ts):
-    sets = split_samples(arg_ts, 2)
-    # A node that is not a sample, and one that is a root of its tree.
-    internal = int(np.flatnonzero(~arg_ts.nodes_flags.astype(bool) | True)[-1])
-    focal = [0, internal, arg_ts.num_nodes - 1]
-    assert_same(arg_ts, focal, sets, windows=9)
+def balanced_ts_with_isolated_sample():
+    """Balanced tree of 4 leaves (internal nodes 4, 5) and isolated node 7."""
+    tables = tskit.Tree.generate_balanced(4).tree_sequence.dump_tables()
+    tables.nodes.add_row(flags=tskit.NODE_IS_SAMPLE, time=0)
+    return tables.tree_sequence()
+
+
+def test_internal_and_isolated_focal_nodes():
+    ts = balanced_ts_with_isolated_sample()
+    sets = {"a": [0, 1], "b": [2, 3, 7]}
+    focal = [0, 4, 7]  # a sample, an internal node, an isolated sample
+    assert_same(ts, focal, sets, windows=2)
+    result = fast(ts, focal, sets)
+    assert np.isnan(result[2]).all()
+    assert not np.isnan(result[1]).any()
 
 
 def test_nodes_out_of_the_reference_sets(arg_ts):
@@ -183,3 +192,46 @@ def test_the_sweep_can_run_in_several_threads_at_once(arg_ts):
         ]
         for future in futures:
             np.testing.assert_array_equal(future.result(), expected)
+
+
+@pytest.mark.parametrize("windows", [[0, 0.5], [0.5, 1], [0, 0.5, 0.5, 1]])
+def test_windows_must_span_the_sequence(windows):
+    ts = tskit.Tree.generate_balanced(4).tree_sequence
+    sets = {"a": [0, 1], "b": [2, 3]}
+    with pytest.raises(ValueError, match="start at 0"):
+        fast(ts, [0], sets, windows=windows)
+
+
+@pytest.mark.parametrize("focal", [[7], [-1], [0, 100], [0.0], [[0]]])
+def test_focal_nodes_must_be_nodes_of_the_tree_sequence(focal):
+    ts = tskit.Tree.generate_balanced(4).tree_sequence
+    assert ts.num_nodes == 7
+    sets = {"a": [0, 1], "b": [2, 3]}
+    with pytest.raises(ValueError, match=r"[Ff]ocal"):
+        fast(ts, focal, sets)
+
+
+def test_focal_nodes_may_be_empty_or_a_numpy_array():
+    ts = tskit.Tree.generate_balanced(4).tree_sequence
+    sets = {"a": [0, 1], "b": [2, 3]}
+    assert fast(ts, [], sets).shape == (0, 2)
+    np.testing.assert_array_equal(
+        fast(ts, np.array([0, 2], dtype=np.int32), sets),
+        fast(ts, [0, 2], sets),
+    )
+
+
+def test_half_precision_breakpoints_are_accepted():
+    ts = tskit.Tree.generate_balanced(4).tree_sequence
+    sets = {"a": [0, 1], "b": [2, 3]}
+    windows = [0, 0.5, 1]
+    time_windows = [-1, 2]
+    expected = fast(ts, [0], sets, windows=windows, time_windows=time_windows)
+    result = fast(
+        ts,
+        [0],
+        sets,
+        windows=np.array(windows, dtype=np.float16),
+        time_windows=np.array(time_windows, dtype=np.float16),
+    )
+    np.testing.assert_array_equal(result, expected)

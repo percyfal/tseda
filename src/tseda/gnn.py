@@ -29,7 +29,43 @@ def parse_time_windows(ts, time_windows):
         # breakpoint outside the first window.
         earliest = np.nextafter(min(0.0, ts.nodes_time.min()), -np.inf)
         time_windows = [earliest, ts.max_root_time]
-    return np.array(time_windows)
+    return np.asarray(time_windows, dtype=np.float64)
+
+
+def check_windows(ts, windows):
+    """Return float64 window breakpoints, which must cover the sequence."""
+    breakpoints = np.asarray(ts.parse_windows(windows), dtype=np.float64)
+    if (
+        len(breakpoints) < 2
+        or not np.all(np.isfinite(breakpoints))
+        or breakpoints[0] != 0
+        or breakpoints[-1] != ts.sequence_length
+        or np.any(breakpoints[1:] <= breakpoints[:-1])
+    ):
+        raise ValueError(
+            "Windows must be finite, increasing, start at 0 and end at "
+            f"the sequence length ({ts.sequence_length})"
+        )
+    return breakpoints
+
+
+def check_focal(ts, focal):
+    """Return a private copy of the focal node ids, checked to be nodes.
+
+    The compiled sweep does not check array bounds, so an id outside the
+    tree sequence would read other memory.
+    """
+    focal = np.array(focal)
+    if focal.size == 0:
+        return focal.astype(np.int64)
+    if focal.ndim != 1 or focal.dtype.kind not in "iu":
+        raise ValueError("Focal nodes must be a list of integer node ids")
+    if focal.min() < 0 or focal.max() >= ts.num_nodes:
+        raise ValueError(
+            f"Focal node ids must be in 0..{ts.num_nodes - 1}, the nodes "
+            "of the tree sequence"
+        )
+    return focal.astype(np.int64)
 
 
 @jit.numba_jit(nogil=True)
@@ -221,7 +257,8 @@ def windowed_genealogical_nearest_neighbours(
         NaN where a focal node has no neighbours.
 
     Raises:
-        ValueError: If a sample is in two sample sets.
+        ValueError: If a sample is in two sample sets, a focal id is not a
+            node of `ts`, or the windows do not span the sequence.
     """
     reference_sets = list(sample_sets.values())
     reference_set_map = np.full(ts.num_nodes, tskit.NULL, dtype=np.int64)
@@ -232,11 +269,11 @@ def windowed_genealogical_nearest_neighbours(
             reference_set_map[u] = k
     windows_used = windows is not None
     time_windows_used = time_windows is not None
-    windows = ts.parse_windows(windows)
+    windows = check_windows(ts, windows)
     num_windows = windows.shape[0] - 1
     time_windows = parse_time_windows(ts, time_windows)
     num_time_windows = time_windows.shape[0] - 1
-    focal = np.asarray(focal, dtype=np.int64)
+    focal = check_focal(ts, focal)
     num_sets = len(reference_sets)
     A = np.zeros((num_windows, num_time_windows, len(focal), num_sets))
     norm = np.zeros((num_windows, num_time_windows, len(focal)))
