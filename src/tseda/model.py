@@ -108,7 +108,18 @@ class Individual(tskit.Individual):
     sample_set_id: np.int32 = None
     selected: bool = True
 
-    def __init__(self, individual: tskit.Individual):
+    def __init__(
+        self, individual: tskit.Individual, population: int | None = None
+    ):
+        """Make an individual from a `tskit.Individual`.
+
+        Args:
+            individual: The individual to copy.
+            population: The population to use. `tskit` gives an error for an
+                individual whose nodes are in different populations, so give
+                it for those, e.g. from `individual_populations`. By default
+                it is taken from the nodes.
+        """
         super().__init__(
             id=individual.id,
             flags=individual.flags,
@@ -117,7 +128,9 @@ class Individual(tskit.Individual):
             nodes=individual.nodes,
             parents=individual.parents,
         )
-        self.population = individual.population
+        if population is None:
+            population = individual.population
+        self.population = population
         self.sample_set_id = self.population
         self.__post_init__()
 
