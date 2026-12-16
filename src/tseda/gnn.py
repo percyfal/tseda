@@ -29,7 +29,8 @@ def parse_time_windows(ts, time_windows):
         # breakpoint outside the first window.
         earliest = np.nextafter(min(0.0, ts.nodes_time.min()), -np.inf)
         time_windows = [earliest, ts.max_root_time]
-    return np.asarray(time_windows, dtype=np.float64)
+    # A copy, so that a progress callback cannot change the windows mid-sweep.
+    return np.array(time_windows, dtype=np.float64)
 
 
 def check_windows(ts, windows):

@@ -235,3 +235,21 @@ def test_half_precision_breakpoints_are_accepted():
         time_windows=np.array(time_windows, dtype=np.float16),
     )
     np.testing.assert_array_equal(result, expected)
+
+
+def test_progress_callback_cannot_change_the_time_windows():
+    # Two trees with a gap between them: the second is swept after the first
+    # callback, which moves a breakpoint of the caller's array.
+    tree = tskit.Tree.generate_balanced(4, span=10).tree_sequence
+    ts = tree.delete_intervals([[4, 6]], simplify=False)
+    sets = {"a": [0, 1], "b": [2, 3]}
+    time_windows = np.array([-1.0, 0.5, 2.0])
+    expected = fast(ts, [0], sets, time_windows=time_windows.copy())
+
+    def change_breakpoint(_):
+        time_windows[1] = 1.5
+
+    result = fast(
+        ts, [0], sets, time_windows=time_windows, progress=change_breakpoint
+    )
+    np.testing.assert_array_equal(result, expected)
