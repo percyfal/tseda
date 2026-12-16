@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import panel as pn
 import param
-from bokeh.models import BasicTickFormatter
+from bokeh.models import BasicTickFormatter, Range
 from bokeh.plotting import figure as bokeh_figure
 from panel.viewable import Viewer
 
@@ -57,6 +57,16 @@ class StackedArea(Viewer):
     xlabel = param.String(default="Position", doc="x axis label")
     ylabel = param.String(default="Proportion", doc="y axis label")
     height = param.Integer(default=300, bounds=(50, None), doc="Plot height")
+    x_range = param.ClassSelector(
+        class_=Range,
+        default=None,
+        doc=(
+            "Bokeh range of the x axis. Give the same range to several "
+            "widgets to link their x axes: zooming or panning one does the "
+            "same in the others. By default each plot has its own range, "
+            "fitted to its data."
+        ),
+    )
 
     def __init__(self, **params):
         """Create the widget and draw the initial plot."""
@@ -64,7 +74,9 @@ class StackedArea(Viewer):
         self._pane = pn.pane.Bokeh(sizing_mode="stretch_width")
         self._pane.object = self.figure()
 
-    @param.depends("data", "colors", "xlabel", "ylabel", "height", watch=True)
+    @param.depends(
+        "data", "colors", "xlabel", "ylabel", "height", "x_range", watch=True
+    )
     def _update(self) -> None:
         self._pane.object = self.figure()
 
@@ -104,7 +116,11 @@ class StackedArea(Viewer):
         return fig
 
     def _empty_figure(self) -> bokeh_figure:
+        range_options = (
+            {} if self.x_range is None else {"x_range": self.x_range}
+        )
         fig = bokeh_figure(
+            **range_options,
             height=self.height,
             sizing_mode="stretch_width",
             tools="xpan,xwheel_zoom,box_select,save,reset",

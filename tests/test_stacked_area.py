@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 import panel as pn
 import pytest
+from bokeh.models import DataRange1d
 
 from tseda.widgets import StackedArea
 
@@ -120,3 +121,22 @@ def test_columns_with_the_same_text_are_rejected(df):
     df.columns = [1, "1"]
     with pytest.raises(ValueError, match="unique"):
         StackedArea(data=df)
+
+
+def test_widgets_given_one_range_share_their_x_axis(df):
+    shared = DataRange1d()
+    first, second = (StackedArea(data=df, x_range=shared) for _ in range(2))
+    assert first.figure().x_range is shared
+    assert second.figure().x_range is shared
+
+
+def test_each_widget_has_its_own_x_axis_by_default(df):
+    first, second = StackedArea(data=df), StackedArea(data=df)
+    assert first.figure().x_range is not second.figure().x_range
+
+
+def test_the_shared_range_is_kept_when_the_data_changes(df):
+    shared = DataRange1d()
+    widget = StackedArea(data=df, x_range=shared)
+    widget.data = df * 0.5
+    assert widget._pane.object.x_range is shared
