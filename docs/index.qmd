@@ -22,6 +22,9 @@ to produce the output `data.trees.tseda`. To launch the web app run
 
 `python -m tseda serve data.trees.tseda`
 
+and open the address it prints (by default `http://localhost:8080`), or add
+`--show` to open a browser window automatically.
+
 Although `tseda` is primarily an interactive application that runs in
 the browser, you can also use [tseda in the notebook](notebook.qmd).
 

@@ -64,8 +64,8 @@ def preprocess(tszip_path, output):
 @click.option("--port", default=8080, help="Port to serve on")
 @click.option(
     "--show/--no-show",
-    default=True,
-    help="Launch a web-browser showing the app",
+    default=False,
+    help="Open the app in a web browser (default: do not open one)",
 )
 @click.option(
     "--admin", default=False, is_flag=True, help="Add bokeh admin panel"
