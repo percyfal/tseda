@@ -1,36 +1,24 @@
-"""This module provides a collection of classes and functions for analyzing and
-visualizing population genetic data. It uses the `tsbrowse` library for working
-with TreeSequence data and the `panel` library for creating interactive
-visualizations.
+"""Tables and the data store of the app.
 
-Key Classes:
+The module holds the two tables the user works with and the store that
+ties them to the model of the choices:
 
-- `SampleSetsTable`: Manages and displays information about sample sets,
-including
-    their names, colors, and predefined status.
-- `IndividualsTable`: Handles individual data, including their population,
-sample set
-    assignments, and selection status. Enables filtering and modification of
-    individual
-    attributes.
-- `DataStore`: Provides access to the underlying TreeSequence data, sample
-sets,
-    and individuals data. Also includes methods for calculating haplotype
-    GNNs and
-    retrieving sample and population information.
-
-Methods:
-
-- `make_individuals_table`: Creates an `IndividualsTable` object from a given
-TreeSequence.
-- `make_sample_sets_table`: Creates a `SampleSetsTable` object from a given
-TreeSequence.
-- `preprocess`: Calls `make_individuals_table`and `make_sample_sets_table`.
+- `SampleSetsTable`: the sample sets (names, colours, whether they come
+  from the file) with the controls to add, rename, recolour and remove
+  sets.
+- `IndividualsTable`: the individuals, with the controls to choose sample
+  sets, move individuals between sets and select or deselect them.
+- `DataStore`: holds the tree sequence model (`tsm`), the two tables and the
+  `Selection` (`datastore.selection`) that every page reads.
+- `make_tables`: builds both tables from a `TSModel`; `make_individuals_table`
+  and `make_sample_sets_table` build one each.
 """
 
-import random
-from typing import Dict, List, Optional, Tuple
+import math
+from collections.abc import Callable
+from typing import List, Tuple
 
+import numpy as np
 import pandas as pd
 import panel as pn
 import param
@@ -39,8 +27,53 @@ from panel.viewable import Viewer
 from tseda import config, model
 from tseda.logging import app_logger as logger
 from tseda.model import Individual, SampleSet
+from tseda.selection_model import Selection
 
-from .gnn import windowed_genealogical_nearest_neighbours
+
+def apply_change(
+    selection: Selection,
+    change: Callable[[], object],
+    *,
+    refused: Callable[[str], None],
+    accepted: Callable[[], None],
+    sync: Callable[[], None],
+) -> bool:
+    """Run a change of a selection and report why it was refused.
+
+    Args:
+        selection: The model that is changed.
+        change: Calls a method of `selection` that changes it.
+        refused: Called with the message of a refused change.
+        accepted: Called when the change was made, to clear a message.
+        sync: Called to bring the view in step with the selection after a
+            refusal or after an observer failed.
+
+    Returns:
+        True if the selection accepted the change.
+
+    Raises:
+        Exception: Whatever an observer of the selection raised after the
+            change was made (the selection is then different, so it is not
+            a refusal); `sync` has been called when it is raised. A
+            `ValueError` that leaves the selection as it was is a refusal
+            and is not raised.
+    """
+    version = selection.version
+    try:
+        change()
+    except Exception as error:
+        if selection.version != version:
+            # Made, then an observer failed: show what was made.
+            accepted()
+            sync()
+            raise
+        if not isinstance(error, ValueError):
+            raise
+        refused(str(error))
+        sync()
+        return False
+    accepted()
+    return True
 
 
 class SampleSetsTable(Viewer):
@@ -57,41 +90,37 @@ class SampleSetsTable(Viewer):
         create_sample_set_textinput (String):
             Parameter for entering a new sample set name (default=None).
         create_sample_set_button (pn.widget.Button):
-            Button to create sample set.
+            Button to create sample set (one per table).
+        remove_sample_set_select (pn.widgets.Select):
+            The sample sets that were added and can be removed (one per
+            table).
+        remove_sample_set_button (pn.widgets.Button):
+            Button to remove the chosen sample set (one per table).
         sample_set_warning (pn.pane.Alert):
-            Warning alert for duplicate sample set names.
+            Warning alert for refused sample set edits (one per table).
         table (param.DataFrame):
-            Underlying DataFrame holding sample set data.
+            DataFrame holding the sample sets. Once the table is attached to
+            a `Selection` it is a copy of `selection.sample_sets`, replaced
+            after every change of the selection; never edit it in place.
+        selection (Selection):
+            The model that holds the edits (set by `attach`).
 
     Methods:
         tooltip() -> pn.widgets.TooltipIcon:
             Returns a tooltip for the table.
         def __panel__():
             Creates the main panel for the table with functionalities.
-        get_ids() -> List:
-            Returns a list of sample set IDs.
         sidebar_table() -> pn.Column:
             Generates a sidebar table with quick view functionalities.
         sidebar() - > pn.Column:
             Creates the sidebar with options for managing sample sets.
-        color_by_name (dict):
-            Returns a dictionary with sample set colors as key-value pairs
-            (name-color).
-        names (dict):
-            Returns a dictionary with sample set names as key-value pairs
-            (index-name).
-        loc(self, i: int) -> pd.core.series.Series:
-            Returns a pd.core.series.Series (row) of a dataframe for a
-            specific id
+        attach(selection):
+            Show and change the sample sets of a `Selection`. The names and
+            colours are read from the selection (`Selection.names`,
+            `Selection.color_by_name`).
     """
 
     columns = ["name", "color", "predefined"]
-    editors = {k: None for k in columns}
-    editors["color"] = {
-        "type": "list",
-        "values": config.COLORS,
-        "valueLookup": True,
-    }
     editors = {
         "name": {"type": "input", "validator": "unique", "search": True},
         "color": {
@@ -107,8 +136,7 @@ class SampleSetsTable(Viewer):
                 for color in config.COLORS
             ],
         },
-        "predefined": {"type": "tickCross"},
-        "valueLookup": True,
+        "predefined": None,
     }
     formatters = {
         "color": {"type": "color"},
@@ -119,23 +147,144 @@ class SampleSetsTable(Viewer):
         default=None,
         label="Create new sample set",
     )
-    create_sample_set_button = pn.widgets.Button(
-        description="Create new sample set.",
-        name="Create",
-        button_type="success",
-        align="end",
-    )
-    sample_set_warning = pn.pane.Alert(
-        "This sample set name already exists, pick a unique name.",
-        alert_type="warning",
-        visible=False,
-    )
     table = param.DataFrame()
+
+    selection = param.ClassSelector(class_=Selection, allow_None=True)
 
     def __init__(self, **params):
         super().__init__(**params)
+        self._attached: Selection | None = None
         self.table.set_index(["sample_set_id"], inplace=True)
-        self.data = self.param.table.rx()
+        self.create_sample_set_button = pn.widgets.Button(
+            description="Create new sample set.",
+            name="Create",
+            button_type="success",
+            align="end",
+            disabled=True,
+        )
+        self.remove_sample_set_select = pn.widgets.Select(
+            name="Remove sample set",
+            description=(
+                "Only sample sets that were added can be removed. Their "
+                "individuals go back to the sample set of their population."
+            ),
+            options={},
+            disabled=True,
+        )
+        self.remove_sample_set_button = pn.widgets.Button(
+            description="Remove the chosen sample set.",
+            name="Remove",
+            button_type="danger",
+            align="end",
+            disabled=True,
+        )
+        self.remove_sample_set_select.param.watch(
+            self._refresh_removal, "value"
+        )
+        self.sample_set_warning = pn.pane.Alert(
+            "", alert_type="warning", visible=False
+        )
+        # The browser sends the text of a text input when the input is left
+        # or Enter is pressed, and not always before a click on the button
+        # is handled. `value_input` is sent at every key stroke, so the
+        # name is up to date when the button is pressed.
+        self.create_sample_set_input = pn.widgets.TextInput(
+            name=self.param.create_sample_set_textinput.label,
+            description=self.param.create_sample_set_textinput.doc,
+            value=self.create_sample_set_textinput or "",
+            value_input=self.create_sample_set_textinput or "",
+            disabled=True,
+        )
+        self.create_sample_set_input.param.watch(
+            self._typed, ["value", "value_input"]
+        )
+        self.param.watch(self._show_name, "create_sample_set_textinput")
+        # Registered here, before anything that depends on the button, so
+        # the set exists when the pages that list sample sets update.
+        self.create_sample_set_button.param.watch(
+            self._create_sample_set, "value"
+        )
+        self.remove_sample_set_button.param.watch(
+            self._remove_sample_set, "value"
+        )
+
+    def _typed(self, *events) -> None:
+        """Keep the parameter equal to the text in the input."""
+        self.create_sample_set_textinput = events[-1].new or None
+
+    def _show_name(self, event) -> None:
+        """Show the name in the input when the parameter is set from code."""
+        text = event.new or ""
+        widget = self.create_sample_set_input
+        if text != widget.value_input or text != widget.value:
+            self.create_sample_set_input.value = text
+            self.create_sample_set_input.value_input = text
+
+    def attach(self, selection: Selection) -> None:
+        """Show and edit the sample sets of a selection.
+
+        Until this is called the table cannot be edited: the Create button,
+        the name input and the cells are disabled.
+
+        Args:
+            selection: The model; its sample sets replace `table`, now and
+                after every change.
+
+        Raises:
+            ValueError: If the table already shows another selection. A
+                table belongs to one selection, so make one table for each
+                `DataStore`.
+        """
+        if self._attached is selection:
+            return
+        if self.selection is not None and self.selection is not selection:
+            raise ValueError(
+                "This sample sets table already shows another selection."
+            )
+        self._attached = selection
+        self.selection = selection
+        selection.param.watch(self._sync, "version")
+        self.create_sample_set_button.disabled = False
+        self.create_sample_set_input.disabled = False
+        self._sync()
+
+    def _sync(self, *events) -> None:
+        """Replace `table` by the current sample sets of the selection."""
+        if self.selection is not None:
+            sample_sets = self.selection.sample_sets
+            self.table = sample_sets
+            self._offer_removable_sets(sample_sets)
+
+    def _offer_removable_sets(self, sample_sets: pd.DataFrame) -> None:
+        """Offer the sample sets that were added, keeping the choice."""
+        added = sample_sets[~sample_sets["predefined"].astype(bool)]
+        options = {
+            f"{name} ({int(set_id)})": int(set_id)
+            for set_id, name in added["name"].items()
+        }
+        select = self.remove_sample_set_select
+        chosen = select.value if select.value in options.values() else None
+        if options:
+            # Without a placeholder Panel selects the first set, so Remove
+            # would remove a set that nobody chose.
+            options = {"Choose a set": None, **options}
+        select.options = options
+        select.value = chosen
+        self._refresh_removal()
+
+    def _refresh_removal(self, *events) -> None:
+        """Enable the removal controls when there is a set to remove."""
+        select = self.remove_sample_set_select
+        attached = self._attached is not None
+        select.disabled = not attached or len(select.options) == 0
+        self.remove_sample_set_button.disabled = (
+            not attached or select.value is None
+        )
+
+    def _warn(self, message: str) -> None:
+        """Show a message about a refused edit."""
+        self.sample_set_warning.object = message
+        self.sample_set_warning.visible = True
 
     @property
     def tooltip(self) -> pn.widgets.TooltipIcon:
@@ -150,110 +299,83 @@ class SampleSetsTable(Viewer):
             value=(
                 "The name and color of each sample set are editable. In the "
                 "color column, select a color from the dropdown list. In the "
-                "individuals table, you can assign individuals to sample sets."
+                "individuals table, you can assign individuals to sample "
+                "sets. A sample set that was added can be removed; its "
+                "individuals go back to the sample set of their population."
             ),
         )
 
-    def create_new_sample_set(self):
-        """Creates a new sample set with the provided name in the
-        create_sample_set_textinput widget, if a name is entered and it's not
-        already in use."""
-        if self.create_sample_set_textinput is not None:
-            previous_names = [
-                self.table.name[i] for i in range(len(self.table))
-            ]
-            if self.create_sample_set_textinput in previous_names:
-                self.sample_set_warning.visible = True
-            else:
-                previous_colors = [
-                    self.table.color[i] for i in range(len(self.table))
-                ]
-                unused_colors = [
-                    color
-                    for color in config.COLORS
-                    if color not in previous_colors
-                ]
-                if len(unused_colors) != 0:
-                    colors = unused_colors
-                else:
-                    colors = config.COLORS
-                self.sample_set_warning.visible = False
-                i = max(self.param.table.rx.value.index) + 1
-                self.param.table.rx.value.loc[i] = [
-                    self.create_sample_set_textinput,
-                    colors[random.randint(0, len(colors) - 1)],
-                    False,
-                ]
+    def _apply(self, change: Callable[[], object]) -> bool:
+        """Run a change of the selection and show why it was refused.
+
+        Returns:
+            True if the selection accepted the change; see `apply_change`
+            for what is raised.
+        """
+        assert self.selection is not None
+        return apply_change(
+            self.selection,
+            change,
+            refused=self._warn,
+            accepted=lambda: setattr(
+                self.sample_set_warning, "visible", False
+            ),
+            sync=self._sync,
+        )
+
+    def _create_sample_set(self, event) -> None:
+        """Add the sample set named in the text input to the selection."""
+        if self.selection is None:
+            return
+        version = self.selection.version
+        name = self.create_sample_set_textinput or ""
+        try:
+            self._apply(lambda: self.selection.add_sample_set(name))
+        finally:
+            if self.selection.version != version:
                 self.create_sample_set_textinput = None
 
-    def get_ids(self) -> List:
-        """Returns the sample set IDs.
+    def _remove_sample_set(self, event) -> None:
+        """Remove the sample set chosen in the select from the selection."""
+        selection = self.selection
+        sample_set_id = self.remove_sample_set_select.value
+        if selection is None or sample_set_id is None:
+            return
+        self._apply(lambda: selection.remove_sample_set(sample_set_id))
 
-        Returns:
-            List: A list of the sample set IDs as integers
+    def _edit_sample_set(self, tabulator: pn.widgets.Tabulator, event) -> None:
+        """Pass an edit of a cell of a table to the selection.
 
-        Raises:
-            TypeError: If the sample set table is not a valid
-                Dataframe (not yet populated)
+        The table is replaced afterwards when the edit is refused or changes
+        nothing, so the cell shows what the selection holds.
         """
-        if isinstance(self.table, pd.DataFrame):
-            return self.table.index.values.tolist()
+        if self.selection is None:
+            return
+        selection = self.selection
+        sample_set_id = int(tabulator.value.index[event.row])
+        version = selection.version
+        if event.column == "name":
+            change = lambda: selection.rename_sample_set(  # noqa: E731
+                sample_set_id, event.value
+            )
+        elif event.column == "color":
+            change = lambda: selection.recolor_sample_set(  # noqa: E731
+                sample_set_id, event.value
+            )
         else:
-            raise TypeError("self.table is not a valid pandas DataFrame.")
 
-    @property
-    def color_by_name(self) -> Dict[str, str]:
-        """Return the color of all sample sets as a dictionary with sample set
-        names as keys.
+            def change():
+                raise ValueError(f"The column {event.column} is read-only.")
 
-        Returns:
-            Dict: dictionary of colors
-        """
-        d = {}
-        for _, row in self.data.rx.value.iterrows():
-            d[row["name"]] = row.color
-        return d
+        if self._apply(change) and selection.version == version:
+            # Accepted, but nothing changed (for example a name with
+            # spaces around it): show what the model holds.
+            self._sync()
 
-    @property
-    def names(self) -> Dict[int, str]:
-        # TODO: see why this is called 6 times in a row - unecessary
-        """Return the names of all sample sets as a dictionary.
-
-        Returns:
-            Dict: dictionary of indices (int) as keys and
-            names (str) as values
-        """
-        d = {}
-        for index, row in self.data.rx.value.iterrows():
-            d[index] = row["name"]
-
-        return d
-
-    def loc(self, i: int) -> pd.core.series.Series:
-        """Returns sample set pd.core.series.Series object (dataframe row) by
-        index.
-
-        Arguments:
-            i: Index for the sample set wanted
-
-        Returns:
-            pd.core.series.Series object:
-                Containing name, color and predefined status.
-        """
-        return self.data.rx.value.loc[i]
-
-    @pn.depends("create_sample_set_button.value")
-    def __panel__(self) -> pn.Column:
-        """Returns the main content of the page which is retrieved from the
-        `datastore.tsm.ts` attribute.
-
-        Returns:
-            pn.Column: The layout for the main content area.
-        """
-        self.create_new_sample_set()
-
-        table = pn.widgets.Tabulator(
-            self.data,
+    def _tabulator(self, **kwargs) -> pn.widgets.Tabulator:
+        """Return a table of the sample sets whose edits go to the model."""
+        tabulator = pn.widgets.Tabulator(
+            self.param.table,
             layout="fit_data_table",
             selectable=True,
             page_size=10,
@@ -261,9 +383,23 @@ class SampleSetsTable(Viewer):
             margin=10,
             formatters=self.formatters,
             editors=self.editors,
-            configuration={
-                "rowHeight": 40,
-            },
+            # Follows the attachment, also for tables made before `attach`.
+            disabled=self.param.selection.rx.is_(None),
+            **kwargs,
+        )
+        tabulator.on_edit(
+            lambda event: self._edit_sample_set(tabulator, event)
+        )
+        return tabulator
+
+    def __panel__(self) -> pn.Column:
+        """Returns the main content of the page.
+
+        Returns:
+            pn.Column: The layout for the main content area.
+        """
+        table = self._tabulator(
+            configuration={"rowHeight": 40},
             height=500,
         )
         return pn.Column(
@@ -277,19 +413,9 @@ class SampleSetsTable(Viewer):
         Returns:
             pn.Card: The layout for the sidebar.
         """
-        table = pn.widgets.Tabulator(
-            self.data,
-            layout="fit_data_table",
-            selectable=True,
-            page_size=10,
-            pagination="remote",
-            margin=10,
-            formatters=self.formatters,
-            editors=self.editors,
-            hidden_columns=["id"],
-        )
+        table = self._tabulator(hidden_columns=["id"])
         return pn.Card(
-            pn.Column(self.tooltip, table),
+            pn.Column(self.tooltip, table, self.sample_set_warning),
             title="Sample sets table quick view",
             collapsed=True,
             header_background=config.SIDEBAR_BACKGROUND,
@@ -305,8 +431,12 @@ class SampleSetsTable(Viewer):
         """
         return pn.Column(
             pn.Card(
-                self.param.create_sample_set_textinput,
+                self.create_sample_set_input,
                 self.create_sample_set_button,
+                pn.Row(
+                    self.remove_sample_set_select,
+                    self.remove_sample_set_button,
+                ),
                 title="Sample sets table options",
                 collapsed=False,
                 header_background=config.SIDEBAR_BACKGROUND,
@@ -345,8 +475,6 @@ class IndividualsTable(Viewer):
             Widget for selecting the new sample set ID.
         mod_update_button (pn.widgets.Button):
             Button to apply reassignment of population IDs.
-        refresh_button (pn.widgets.Button):
-            Button to refresh the table view.
         restore_button (pn.widgets.Button):
             Button to restore data to its original state.
         data_mod_warning (pn.pane.Alert):
@@ -360,41 +488,12 @@ class IndividualsTable(Viewer):
             individuals
             table and how to edit it.
 
-        sample_sets(only_selected: Optional[bool] = True):
-            Returns a dictionary with a sample set id to samples list mapping.
-
-        get_population_ids() -> List[int]:
-            Returns a sorted list of unique population IDs present in the data.
-
-        get_sample_set_ids() -> List[int]:
-            Returns a sorted list of unique sample set IDs present in the data.
-            This method combines IDs from two sources:
-                1. Underlying data ("sample_set_id" column).
-                2. Optional SampleSetsTable object (if defined).
-
-        sample2ind -> Dict[int, int]:
-            Creates a dictionary mapping sample (tskit node) IDs to
-            individual IDs.
-
-        samples():
-            Yields all sample (tskit node) IDs present in the data.
-
-        loc(i: int) -> pd.core.series.Series:
-            Returns the individual data (pd.Series) for a specific index (ID).
-
-        reset_modification():
-            Resets the "sample_set_id" column to the original values from
-            "population".
-
-        combine_tables(individuals_table: param.reactive.rx) ->
-        pn.widgets.Tabulator:
-            Combines individuals and sample set data into a single table using
-            pandas.merge.
+        attach(selection):
+            Show and change the individuals of a `Selection`.
 
         __panel__ -> pn.Column:
-            The main content of the page, retrieved from `datastore.tsm.ts`.
-            Updates options based on button interactions and returns a Column
-            layout.
+            The table; it follows the selection and is drawn again only
+            when the page size changes.
 
         options_sidebar() -> pn.Card:
             Creates a Panel card containing options for the individuals table:
@@ -466,55 +565,209 @@ class IndividualsTable(Viewer):
         default=20,
         doc="Number of rows per page to display",
     )
-    sample_select = pn.widgets.MultiChoice(
-        name="Select sample sets",
-        description="Select samples based on the sample set ID.",
-        options=[],
+    selection = param.ClassSelector(class_=Selection, allow_None=True)
+    version = param.Integer(
+        default=0,
+        constant=True,
+        doc=(
+            "The `version` of the selection this table last showed. It "
+            "changes when the table is replaced, so what is on the same "
+            "page as the table (the map) can follow it."
+        ),
     )
-    population_from = pn.widgets.Select(
-        name="Original population ID",
-        value=None,
-        sizing_mode="stretch_width",
-        description=("Reassign individuals with this population ID."),
-    )
-    sample_set_to = pn.widgets.Select(
-        name="New sample set ID",
-        value=None,
-        sizing_mode="stretch_width",
-        description=("Reassign individuals to this sample set ID."),
-    )
-    mod_update_button = pn.widgets.Button(
-        name="Reassign",
-        button_type="success",
-        margin=(10, 10),
-        description="Apply reassignment.",
-    )
-    refresh_button = pn.widgets.Button(
-        name="Refresh",
-        button_type="success",
-        margin=(10, 0),
-        description="Refresh to apply updates to entire page.",
-    )
-    restore_button = pn.widgets.Button(
-        name="Restore",
-        button_type="danger",
-        margin=(10, 10),
-        description="Restore sample sets to their original state.",
-    )
-    data_mod_warning = pn.pane.Alert(
-        """Please enter a valid population ID and
-        a non-negative new sample set ID""",
-        alert_type="warning",
-        visible=False,
+
+    MISSING_REASSIGNMENT = (
+        "Please enter a valid population ID and a non-negative new sample "
+        "set ID"
     )
 
     def __init__(self, **params):
         super().__init__(**params)
+        self._attached: Selection | None = None
+        self._syncing = False
         self.table.set_index(["id"], inplace=True)
-        self.data = self.param.table.rx()
-        all_sample_set_ids = self.get_sample_set_ids()
-        self.sample_select.options = all_sample_set_ids
-        self.sample_select.value = all_sample_set_ids
+        # The controls act on the selection, so they wait for `attach`.
+        unattached = True
+        all_sample_set_ids = self._sample_set_ids()
+        self.sample_select = pn.widgets.MultiChoice(
+            name="Select sample sets",
+            description="Select samples based on the sample set ID.",
+            options=all_sample_set_ids,
+            value=all_sample_set_ids,
+            disabled=unattached,
+        )
+        self.population_from = pn.widgets.Select(
+            name="Original population ID",
+            value=None,
+            sizing_mode="stretch_width",
+            description="Reassign individuals with this population ID.",
+            disabled=unattached,
+        )
+        self.sample_set_to = pn.widgets.Select(
+            name="New sample set ID",
+            value=None,
+            sizing_mode="stretch_width",
+            description="Reassign individuals to this sample set ID.",
+            disabled=unattached,
+        )
+        self.mod_update_button = pn.widgets.Button(
+            name="Reassign",
+            button_type="success",
+            margin=(10, 10),
+            description="Apply reassignment.",
+            disabled=unattached,
+        )
+        self.restore_button = pn.widgets.Button(
+            name="Restore",
+            button_type="danger",
+            margin=(10, 10),
+            description="Restore sample sets to their original state.",
+            disabled=unattached,
+        )
+        self.clear_overrides_button = pn.widgets.Button(
+            name="Clear manual choices",
+            button_type="warning",
+            margin=(10, 10),
+            description=(
+                "Forget the individuals that were selected or deselected "
+                "by hand, so that their sample sets decide again. Restore "
+                "undoes moves between sample sets."
+            ),
+            disabled=unattached,
+        )
+        self.data_mod_warning = pn.pane.Alert(
+            self.MISSING_REASSIGNMENT,
+            alert_type="warning",
+            visible=False,
+        )
+        self.sample_select.param.watch(self._choose_sets, "value")
+        self.mod_update_button.param.watch(self._reassign, "value")
+        self.restore_button.param.watch(self._restore, "value")
+        self.clear_overrides_button.param.watch(self._clear_overrides, "value")
+
+    def attach(self, selection: Selection) -> None:
+        """Show and change the individuals of a selection.
+
+        Until this is called the controls are disabled. The table is
+        replaced by the individuals of the selection, now and after every
+        change, so the pages that read `data` see the selection.
+
+        Args:
+            selection: The model. Attach the sample sets table first, as
+                this table shows their names and colours.
+
+        Raises:
+            ValueError: If the table already shows another selection. A
+                table belongs to one selection, so make one table for each
+                `DataStore`.
+        """
+        if self._attached is selection:
+            return
+        if self.selection is not None and self.selection is not selection:
+            raise ValueError(
+                "This individuals table already shows another selection."
+            )
+        self._attached = selection
+        self.selection = selection
+        selection.param.watch(self._sync, "version")
+        for control in self._controls():
+            control.disabled = False
+        self._sync()
+        # Also tells what was drawn before, if the version did not change.
+        self.param.trigger("version")
+
+    def _controls(self) -> tuple[pn.widgets.Widget, ...]:
+        """Return the widgets that change the selection."""
+        return (
+            self.sample_select,
+            self.population_from,
+            self.sample_set_to,
+            self.mod_update_button,
+            self.restore_button,
+            self.clear_overrides_button,
+        )
+
+    def _sync(self, *events) -> None:
+        """Show the individuals and the choices of the selection."""
+        selection = self.selection
+        if selection is None:
+            return
+        self.table = selection.individuals
+        self._syncing = True
+        try:
+            offered = selection.populated_sample_sets()
+            excluded = selection.description.excluded_sets
+            self.sample_select.options = offered
+            self.sample_select.value = [
+                i for i in offered if i not in excluded
+            ]
+            self.population_from.options = self._population_ids()
+            self.sample_set_to.options = sorted(
+                {int(i) for i in self.table["sample_set_id"]}
+                | {int(i) for i in selection.sample_sets.index}
+            )
+        finally:
+            self._syncing = False
+        with param.edit_constant(self):
+            self.version = selection.version
+
+    def _warn(self, message: str) -> None:
+        """Show a message about a refused change."""
+        self.data_mod_warning.object = message
+        self.data_mod_warning.visible = True
+
+    def _apply(self, change: Callable[[], object]) -> bool:
+        """Run a change of the selection and show why it was refused.
+
+        Returns:
+            True if the selection accepted the change; see `apply_change`
+            for what is raised.
+        """
+        assert self.selection is not None
+        return apply_change(
+            self.selection,
+            change,
+            refused=self._warn,
+            accepted=lambda: setattr(self.data_mod_warning, "visible", False),
+            sync=self._sync,
+        )
+
+    def _choose_sets(self, event) -> None:
+        """Select the individuals of the sample sets chosen in the list."""
+        selection = self.selection
+        # `_sync` sets the list too, and its intermediate values (while the
+        # options change) must not be taken for a choice of the user.
+        if self._syncing or selection is None:
+            return
+        self._apply(lambda: selection.choose_sets(event.new))
+
+    def _reassign(self, event) -> None:
+        """Move the individuals of a population to another sample set."""
+        selection = self.selection
+        if selection is None:
+            return
+        population = self.population_from.value
+        sample_set_id = self.sample_set_to.value
+        if population is None or sample_set_id is None:
+            self._warn(self.MISSING_REASSIGNMENT)
+            return
+        self._apply(
+            lambda: selection.reassign(int(population), int(sample_set_id))
+        )
+
+    def _restore(self, event) -> None:
+        """Put the individuals back in the sample sets of their population."""
+        selection = self.selection
+        if selection is None:
+            return
+        self._apply(selection.restore)
+
+    def _clear_overrides(self, event) -> None:
+        """Let the sample sets decide which individuals are selected."""
+        selection = self.selection
+        if selection is None:
+            return
+        self._apply(selection.clear_overrides)
 
     @property
     def tooltip(self) -> pn.widgets.TooltipIcon:
@@ -528,176 +781,76 @@ class IndividualsTable(Viewer):
         return pn.widgets.TooltipIcon(
             value=(
                 "Individuals table with columns relevant for modifying plots. "
-                "The `population_id` column is immutable and displays the  "
+                "The `population` column is immutable and displays the "
                 "population id of the individual, as assigned during "
-                "inference. The `sample_set_id` column is editable and can "
-                "be assigned to a sample set id from the sample set table "
-                "through a drop-down list by clicking on a cell. "
-                "The `selected` column indicates whether an individual is  "
-                "included in the analyses or not, and can be toggled to  "
-                "exclude/include individuals of choice. Individuals lacking "
-                "geolocation coordinates (`longitude`/`latitude`) are not  "
-                "displayed in the GeoMap plots."
+                "inference. The `sample_set_id` column is editable: click a "
+                "cell and enter the id of a sample set to move the "
+                "individual. The `selected` column indicates whether an "
+                "individual is included in the analyses, and can be "
+                "toggled to include or exclude individuals of choice; such "
+                "a choice stays when sample sets are selected, until "
+                "`Clear manual choices`. Individuals lacking geolocation "
+                "coordinates (`longitude`/`latitude`) are not displayed in "
+                "the GeoMap plots."
             ),
         )
 
-    def sample_sets(self, only_selected: Optional[bool] = True):
-        """Returns a dictionary with a sample set id to samples list mapping.
+    def _population_ids(self) -> List[int]:
+        """Return the sorted population ids of the individuals shown."""
+        frame = pd.DataFrame(self.table)
+        return sorted(frame["population"].unique().tolist())
 
-        Arguments:
-            only_selected (bool, optional): If True, only considers
-            individuals marked as selected in the table. Defaults to True.
+    def _sample_set_ids(self) -> List[int]:
+        """Return the sorted ids of the sets of the individuals and the table.
+
+        Used before the table is attached, to offer the sets in the first
+        selector; once attached the selector follows the selection.
+        """
+        ids = set(pd.DataFrame(self.table)["sample_set_id"].tolist())
+        if self.sample_sets_table is not None:  # None when not yet defined
+            ids |= set(self.sample_sets_table.table.index.tolist())
+        return sorted(ids)
+
+    def _combined(
+        self, individuals: pd.DataFrame, sample_sets: pd.DataFrame
+    ) -> pd.DataFrame:
+        """Join the individuals with the sample sets they are in.
+
+        Args:
+            individuals: The individuals, indexed by individual id.
+            sample_sets: The sample sets, indexed by sample set id.
 
         Returns:
-            dict: A dictionary where keys are sample set IDs and values are
-            lists of samples (tskit node IDs) belonging to that set. If
-            `only_selected` is True, only samples marked as selected are
-            included in the lists.
+            One row for each individual in a sample set of `sample_sets`
+            (the others are left out), indexed by individual id, with the
+            columns of `columns`. Columns that both tables have get the
+            suffix `_individual` or `_sample_set`.
         """
-        sample_sets = {}
-        inds = self.data.rx.value
-        for _, ind in inds.iterrows():
-            if not ind.selected and only_selected:
-                continue
-            sample_set = ind.sample_set_id
-            if sample_set not in sample_sets:
-                sample_sets[sample_set] = []
-            sample_sets[sample_set].extend(ind.nodes)
-        return sample_sets
-
-    def get_population_ids(self) -> List[int]:
-        """Returns a sorted list of unique population IDs present in the data.
-
-        Returns:
-            list: A list containing all unique population IDs in the table.
-        """
-        return sorted(self.data.rx.value["population"].unique().tolist())
-
-    def get_sample_set_ids(self) -> List[int]:
-        """Returns a sorted list of unique sample set IDs present in the data.
-
-        This method combines sample set IDs from two sources:
-
-        1. Unique IDs from the "sample_set_id" column of the underlying data
-           (self.data.rx.value).
-        2. (Optional) IDs retrieved from the SampleSetsTable object
-           (accessed through self.sample_sets_table) iff it is defined.
-
-        Returns:
-            list: A sorted list containing all unique sample set IDs found in
-            the data and potentially from the `SampleSetsTable`.
-        """
-        individuals_sets = sorted(self.data.rx.value["sample_set_id"].tolist())
-        if self.sample_sets_table is not None:  # Nonetype when not yet defined
-            individuals_sets = (
-                individuals_sets + self.sample_sets_table.get_ids()
-            )
-        return sorted(list(set(individuals_sets)))
-
-    @property
-    def sample2ind(self) -> Dict[int, int]:
-        """Creates a dictionary that maps sample (tskit node) IDs to individual
-        IDs.
-
-        This method iterates through the underlying data and builds a
-        dictionary where:
-        Keys are sample (tskit node) IDs. Values are the corresponding
-        individual IDs
-        (indices) in the data.
-
-        Returns:
-            dict: A dictionary mapping sample (tskit node) IDs to their
-            corresponding
-            individual IDs.
-        """
-        inds = self.data.rx.value
-        d = {}
-        for index, ind in inds.iterrows():
-            for node in ind.nodes:
-                d[node] = index
-        return d
-
-    def samples(self):
-        """Yields all sample (tskit node) IDs present in the data.
-
-        This method iterates through the underlying data and yields each sample
-        (tskit node) ID.
-
-        Yields:
-            int: Sample (tskit node) ID from the data.
-        """
-
-        for _, ind in self.data.rx.value.iterrows():
-            for node in ind.nodes:
-                yield node
-
-    def loc(self, i: int) -> pd.core.series.Series:
-        """Returns the individual data, pd.core.series.Series object, for a
-        specific index (ID) i.
-
-        Arguments:
-            i (int): The index (ID) of the individual to retrieve.
-
-        Returns:
-            pd.core.series.Series: A pandas Series representing the individual
-            data corresponding to the provided index.
-        """
-        return self.data.rx.value.loc[i]
-
-    def reset_modification(self):
-        """Resets the "sample_set_id" column of the underlying data
-        (`self.data.rx.value`) back to the original values from the
-        "population" column.
-
-        This effectively undoes any modifications made to sample set
-        assignments.
-        """
-        self.data.rx.value.sample_set_id = self.data.rx.value.population
-
-    def combine_tables(
-        self, individuals_table: param.reactive.rx
-    ) -> pn.widgets.Tabulator:
-        """Combines individuals data and sample set data into a single table.
-
-        This method merges the data from two sources:
-
-        1. The individuals data (`individuals_table.rx.value`) from the
-        provided
-           `individuals_table` argument.
-        2. The sample set data (`self.sample_sets_table.data.rx.value`)
-           from the `SampleSetsTable` object (accessed through
-           `self.sample_sets_table`)
-           if it's defined.
-
-        The merge is performed using pandas.merge based on the
-        "sample_set_id" column.
-        The resulting table includes additional columns with suffixes
-        indicating their
-        origin (e.g., "_individual" for data from `individuals_table`).
-
-        Arguments:
-            individuals_table (aram.reactive.rx object):
-                An object containing the individuals data table.
-
-        Returns:
-            pn.widgets.Tabulator:
-                A Tabulator widget representing the combined individuals and
-                sample set data.
-        """
-
-        combined_df = pd.merge(
-            individuals_table.rx.value,
-            self.sample_sets_table.data.rx.value,
+        combined = pd.merge(
+            individuals,
+            sample_sets,
             left_on="sample_set_id",
             right_index=True,
             suffixes=("_individual", "_sample_set"),
         )
+        combined["id"] = combined.index
+        return pd.DataFrame(combined[self.columns])
 
-        combined_df["id"] = combined_df.index
-        combined_df = combined_df[self.columns]
+    def _tabulator(self) -> pn.widgets.Tabulator:
+        """Return the table of the individuals and their sample sets.
 
-        combined_table = pn.widgets.Tabulator(
-            combined_df,
+        Its value follows the two tables, so it is not made again when the
+        selection changes and keeps its page and sorting. Edits of cells go
+        to the selection.
+        """
+        assert self.sample_sets_table is not None
+        value = pn.bind(
+            self._combined,
+            self.param.table,
+            self.sample_sets_table.param.table,
+        )
+        tabulator = pn.widgets.Tabulator(
+            value,
             pagination="remote",
             layout="fit_columns",
             selectable=True,
@@ -712,56 +865,91 @@ class IndividualsTable(Viewer):
             sizing_mode="stretch_both",
             text_align={col: "right" for col in self.columns},
             header_filters=self.filters,
+            # Follows the attachment, also for tables made before `attach`.
+            disabled=self.param.selection.rx.is_(None),
         )
-        return combined_table
+        tabulator.on_edit(
+            lambda event: self._edit_individual(tabulator, event)
+        )
+        return tabulator
 
-    @pn.depends(
-        "page_size",
-        "sample_select.value",
-        "mod_update_button.value",
-        "refresh_button.value",
-        "restore_button.value",
-        "sample_sets_table.create_sample_set_button.value",
-    )
+    @staticmethod
+    def _whole_number(value: object) -> int:
+        """Return a cell value as a sample set id.
+
+        Raises:
+            ValueError: If it is empty or not a whole number.
+        """
+        try:
+            number = float(value)  # pyright: ignore[reportArgumentType]
+        except (TypeError, ValueError):
+            number = float("nan")
+        if not math.isfinite(number) or number != int(number):
+            raise ValueError(
+                f"Enter the id of a sample set, a whole number, not {value!r}."
+            )
+        return int(number)
+
+    @staticmethod
+    def _tick(value: object) -> bool:
+        """Return the value of a `selected` cell.
+
+        Raises:
+            ValueError: If it is neither a boolean nor "true" or "false".
+        """
+        if isinstance(value, str) and value.lower() in {"true", "false"}:
+            return value.lower() == "true"
+        if isinstance(value, (bool, np.bool_)):
+            return bool(value)
+        raise ValueError(f"Select or deselect with a tick (not {value!r}).")
+
+    def _edit_individual(self, tabulator: pn.widgets.Tabulator, event) -> None:
+        """Pass an edit of a cell of the table to the selection.
+
+        The table is made to show the selection again when the edit is
+        refused or changes nothing, so the cell shows what the selection
+        holds.
+        """
+        selection = self.selection
+        if selection is None:
+            return
+        individual = int(tabulator.value.index[event.row])
+        version = selection.version
+
+        def change():
+            if event.column == "sample_set_id":
+                target = self._whole_number(event.value)
+                if target not in self.sample_sets_table.table.index:
+                    # The table joins the sample sets, so it would lose the
+                    # individual, and the map has no colour for it.
+                    raise ValueError(
+                        f"Sample set {target} has no row in the sample "
+                        "sets table; add it there first."
+                    )
+                selection.assign(individual, target)
+            elif event.column == "selected":
+                selection.override(individual, self._tick(event.value))
+            else:
+                raise ValueError(f"The column {event.column} is read-only.")
+
+        if self._apply(change) and selection.version == version:
+            self._sync()
+
+    @pn.depends("page_size")
     def __panel__(self) -> pn.Column:
-        """Returns the main content of the page which is retrieved from the
-        `datastore.tsm.ts` attribute.
+        """Returns the table of the individuals.
+
+        The table follows the selection by itself; this is drawn again only
+        when the page size changes.
 
         Returns:
             pn.Column: The layout for the main content area.
         """
-        self.population_from.options = self.get_population_ids()
-        all_sample_set_ids = self.get_sample_set_ids()
-        self.sample_set_to.options = all_sample_set_ids
-        self.sample_select.options = all_sample_set_ids
-
-        if isinstance(self.sample_select.value, list):
-            self.data.rx.value["selected"] = False
-            for sample_set_id in self.sample_select.value:
-                self.data.rx.value.loc[
-                    self.data.rx.value.sample_set_id == sample_set_id,
-                    "selected",
-                ] = True
-        if (
-            isinstance(self.mod_update_button.value, bool)
-            and self.mod_update_button.value
-        ):
-            self.table.loc[
-                self.table["population"] == self.population_from.value,  # pyright: ignore[reportIndexIssue]
-                "sample_set_id",
-            ] = self.sample_set_to.value
-
-        if (
-            isinstance(self.restore_button.value, bool)
-            and self.restore_button.value
-        ):
-            self.reset_modification()
-
-        data = self.data
-
-        table = self.combine_tables(data)
-
-        return pn.Column(pn.Row(self.tooltip, align=("start", "end")), table)
+        return pn.Column(
+            pn.Row(self.tooltip, align=("start", "end")),
+            self.data_mod_warning,
+            self._tabulator(),
+        )
 
     def options_sidebar(self) -> pn.Card:
         """Creates a Panel card containing options for the individuals table.
@@ -794,6 +982,8 @@ class IndividualsTable(Viewer):
                     - Sample set to selector: Allows the user to select the
                       new sample set ID.
                     - Restore button: Resets modifications.
+                    - Clear manual choices button: Forgets the individuals
+                      selected or deselected by hand.
                     - Update button: Applies the modifications.
                 - A warning message (`self.data_mod_warning`) that is displayed
                   when invalid data is entered.
@@ -811,6 +1001,7 @@ class IndividualsTable(Viewer):
                     self.mod_update_button,
                     align="end",
                 ),
+                pn.Row(self.clear_overrides_button, align="end"),
                 collapsed=False,
                 title="Data modification",
                 header_background=config.SIDEBAR_BACKGROUND,
@@ -837,22 +1028,13 @@ class DataStore(param.Parameterized):
         individuals_table (param.ClassSelector):
             ClassSelector for the IndividualsTable object handling individual
             data and filtering.
-        views (param.List, constant=True):
-            A list of views to be displayed.
-
-    Methods:
-        color(self) -> pd.core.series.Series:
-            Returns a pandas DataFrame containing the colors of selected
-            individuals
-            merged with their corresponding sample set names.
-
-        haplotype_gnn(self, focal_ind, windows=None):
-            Calculates and returns the haplotype Genealogical Nearest
-            Neighbors (GNN)
-            for a specified focal individual and optional window sizes.
+        selection (Selection):
+            The model of the user's choices. Built from the two tables as
+            they are when the store is made; the two tables show it and the
+            sidebar controls change it. Tables that have choices of their
+            own (another sample set than the population, a deselected
+            individual) are refused.
     """
-
-    views = param.List(constant=True)
 
     def __init__(
         self,
@@ -866,66 +1048,35 @@ class DataStore(param.Parameterized):
         self.tsm = tsm
         self.sample_sets_table = sample_sets_table
         self.individuals_table = individuals_table
-
-    @property
-    def color(self) -> pd.core.series.Series:
-        """Return colors of selected individuals."""
-        color = pd.merge(
-            self.individuals_table.data.rx.value,
-            self.sample_sets_table.data.rx.value,
-            left_on="sample_set_id",
-            right_index=True,
+        sample_sets = pd.DataFrame(sample_sets_table.table)
+        added = ~sample_sets["predefined"].astype(bool)
+        if bool(added.any()):
+            raise ValueError(
+                "The sample sets table has sets that are not predefined "
+                f"(ids {added[added].index.tolist()}). Sets are added with "
+                "`DataStore.selection.add_sample_set`."
+            )
+        frame = pd.DataFrame(individuals_table.table)
+        if not (
+            np.array_equal(
+                frame["sample_set_id"].to_numpy(),
+                frame["population"].to_numpy(),
+            )
+            and bool(frame["selected"].astype(bool).all())
+        ):
+            raise ValueError(
+                "The individuals table has choices of its own (a sample set "
+                "other than the population, or a deselected individual). "
+                "Make them with `DataStore.selection` instead."
+            )
+        self.selection = Selection(
+            individuals_table.table,
+            sample_sets_table.table,
+            palette=config.COLORS,
         )
-        return color.loc[color.selected].color
-
-    def haplotype_gnn(
-        self, focal_ind: int, windows: Optional[List[int]] = None
-    ) -> pd.DataFrame:
-        """Calculates and returns the haplotype Genealogical Nearest Neighbors
-        (GNN) for a specified focal individual and optional window sizes.
-
-        Arguments:
-            focal_ind (int): The index (ID) of the focal individual within the
-                individuals table.
-            windows (List[int], optional): A list of window sizes for
-            calculating
-                GNNs within those specific windows. If None, GNNs are
-                calculated
-                across the entire sequence length.
-
-        Returns:
-            pandas.DataFrame: A DataFrame containing GNN information for each
-            haplotype.
-        """
-        sample_sets = self.individuals_table.sample_sets()
-        ind = self.individuals_table.loc(focal_ind)
-        hap = windowed_genealogical_nearest_neighbours(
-            self.tsm.ts, ind.nodes, sample_sets, windows=windows
-        )
-        dflist = []
-        sample_set_names = [
-            self.sample_sets_table.loc(i)["name"] for i in sample_sets
-        ]
-        if windows is None:
-            for i in range(hap.shape[0]):
-                x = pd.DataFrame(hap[i, :])
-                x = x.T
-                x.columns = sample_set_names
-                x["haplotype"] = i
-                x["start"] = 0
-                x["end"] = self.tsm.ts.sequence_length
-                dflist.append(x)
-        else:
-            for i in range(hap.shape[1]):
-                x = pd.DataFrame(hap[:, i, :])
-                x.columns = sample_set_names
-                x["haplotype"] = i
-                x["start"] = windows[0:-1]
-                x["end"] = windows[1:]
-                dflist.append(x)
-        df = pd.concat(dflist)
-        df.set_index(["haplotype", "start", "end"], inplace=True)
-        return df
+        # The sample sets first: the individuals table shows their names.
+        sample_sets_table.attach(self.selection)
+        individuals_table.attach(self.selection)
 
 
 def make_individuals_table(tsm: model.TSModel) -> IndividualsTable:

@@ -7,7 +7,7 @@ distribution of population data and connect that information to the
 genetic structure of the populations.
 
 The input trees file must be tszipped and preprocessed into a
-`tsbrowse` file. Given a trees file `data.trees` the following
+`tseda` file. Given a trees file `data.trees` the following
 commands perform compression and preprocessing of the file
 
 `tszip data.trees`
@@ -20,8 +20,8 @@ to produce the output `data.trees.tseda`. To launch the web app run
 <!-- markdownlint-disable MD033 -->
 
 | <img src="./static/gnnpage.png" width="50%" alt="Screenshot of the GNN tab"> |
-|:--:|
-| Screenshot of the prototype GNN viewer |
+|:----------------------------------------------------------------------------:|
+|                    Screenshot of the prototype GNN viewer                    |
 
 <!-- markdownlint-enable MD033 -->
 
@@ -31,7 +31,7 @@ tseda is currently in development. To install the latest dev version
 from github, run
 
 ```{bash}
-python -m pip install git+https://github.com/tforest/tseda
+python -m pip install git+https://github.com/percyfal/tseda
 ```
 
 ## Features (WIP)

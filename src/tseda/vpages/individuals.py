@@ -48,13 +48,11 @@ class IndividualsPage(View):
         self.individuals_table = self.datastore.individuals_table
         self.individuals_table.sample_sets_table = self.sample_sets_table
 
-    @pn.depends(
-        "individuals_table.sample_select.value",
-        "individuals_table.refresh_button.value",
-    )
     def __panel__(self) -> pn.Column:
-        """Defines the layout of the view using Panel components. This method
-        is called dynamically when dependent parameters change.
+        """Defines the layout of the view using Panel components.
+
+        The map and the table follow the selection themselves, so the page
+        is not drawn again when it changes.
 
         Returns:
             pn.Column: A Panel column containing the layout of the view.
@@ -147,7 +145,6 @@ class IndividualsPage(View):
                 ),
                 sizing_mode="stretch_width",
             ),
-            self.individuals_table.refresh_button,
             self.geomap.sidebar,
             self.sample_sets_table.sidebar,
             self.individuals_table.options_sidebar,

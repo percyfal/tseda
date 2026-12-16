@@ -14,12 +14,6 @@ from tseda.logging import cli_logger as logger
 
 from . import jit
 
-
-def node_is_sample(ts):
-    sample_flag = np.full_like(ts.nodes_flags, tskit.NODE_IS_SAMPLE)
-    return np.bitwise_and(ts.nodes_flags, sample_flag) != 0
-
-
 spec = [
     ("num_edges", numba.int64),
     ("sequence_length", numba.float64),

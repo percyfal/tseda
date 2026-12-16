@@ -14,8 +14,10 @@ from holoviews import opts
 from panel.viewable import Viewer
 
 from tseda import config, vpages
-from tseda.datastore import DataStore
+from tseda.datastore import DataStore, make_tables
 from tseda.logging import app_logger as logger
+from tseda.model import TSModel
+from tseda.selection import Highlight, individual_nodes
 
 RAW_CSS = """
         .sidenav#sidebar {
@@ -55,46 +57,42 @@ class DataStoreApp(Viewer):
         datastore (DataStore): The data store instance for accessing and
         managing data.
         title (str): The title of the application.
-        views (List[str]): A list of views to show on startup.
+        highlight (Highlight): The individuals highlighted in the plots that
+        are linked; every page gets this one.
+        pages (dict): The pages, by title.
 
     Methods:
-        __init__(**params): Initializes the application, loads pages, and sets
-        up data update listeners.
+        __init__(**params): Builds the pages. Nothing is drawn until a page
+        is shown.
         view(): Creates the main application view, including a header selector
         for switching between different pages.
+
+    Use `create_app` to make the app of a browser session from a model.
     """
 
     datastore: DataStore = param.ClassSelector(class_=DataStore)
 
     title = param.String(doc="Application title")
 
-    views = param.List(doc="What views to show on startup.")
-
     def __init__(self, **params):
         super().__init__(**params)
         t = time.time()
         logger.info("Initialising pages")
+        inds = self.datastore.selection.individuals
+        # One highlight for the whole app: pages that link their plots
+        # (iGNN, Trees) show the same individuals.
+        self.highlight = Highlight(individual_nodes=individual_nodes(inds))
         self.pages = {
-            page.title: page(datastore=self.datastore) for page in vpages.PAGES
+            page.title: page(
+                datastore=self.datastore, highlight=self.highlight
+            )
+            for page in vpages.PAGES
         }
         self.spinner = pn.indicators.LoadingSpinner(
             value=True, width=50, height=50
         )
         logger.info(f"Initialised pages in {time.time() - t:.2f}s")
 
-        updating = (
-            self.datastore.sample_sets_table.data.rx.updating()
-            | self.datastore.individuals_table.data.rx.updating()
-        )
-        updating.rx.watch(
-            lambda updating: (
-                pn.state.curdoc.hold()
-                if updating
-                else pn.state.curdoc.unhold()
-            )
-        )
-
-    @param.depends("views")
     def view(self):
         """Creates the main application view. Main application view that
         renders a radio button group on top with links to pages. Each page
@@ -136,3 +134,30 @@ class DataStoreApp(Viewer):
             **DEFAULT_PARAMS,
         )
         return self._template
+
+
+def create_app(
+    tsm: TSModel,
+    title: str = "TSEda Datastore App",
+) -> DataStoreApp:
+    """Build the app of one browser session from a loaded model.
+
+    Every call makes its own tables, selection, highlight and pages, so
+    sessions do not see each other's choices. The model is only read, and
+    is shared. Serve a function that calls this, not one app object:
+    `pn.serve(lambda: create_app(tsm).view())`.
+
+    Args:
+        tsm: Model of the preprocessed tree sequence file.
+        title: Title of the app.
+
+    Returns:
+        A new app; call its `view` for the template to serve.
+    """
+    individuals_table, sample_sets_table = make_tables(tsm)
+    datastore = DataStore(
+        tsm=tsm,
+        sample_sets_table=sample_sets_table,
+        individuals_table=individuals_table,
+    )
+    return DataStoreApp(datastore=datastore, title=title)

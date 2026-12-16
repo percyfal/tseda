@@ -4,14 +4,13 @@ Class definitions for data models underlying all data views in tseda.
 The main data model is the tsbrowse.TSModel class which wraps a
 tskit.TreeSequence loaded from a .tszip file. This model is treated as
 immutable by the main application. Tseda adds two helper dataclasses to
-deal with individuals and sample sets, Indivudals and SampleSets.
+deal with individuals and sample sets, Individuals and SampleSets.
 Instances of these classes are editable and can be used to filter the
 data for visualization, e.g. by selecting individuals or sample sets,
 or customization of sample set colors.
 
 TODO:
 
-- simplify haplotype_gnn function
 - cache computations!
 """
 
@@ -19,7 +18,6 @@ import dataclasses
 import json
 import pathlib
 import re
-from enum import Enum
 
 import numpy as np
 import pandas as pd
@@ -29,16 +27,10 @@ import zarr
 from bokeh.palettes import Set3
 
 from tseda import config
+from tseda.compute import add_default_individuals_and_population
+from tseda.logging import app_logger as logger
 
 from . import TSEDA_DATA_VERSION
-
-
-class DataTypes(Enum):
-    """Enum for getter method data types."""
-
-    LIST = "list"
-    DATAFRAME = "df"
-    GEO_DATAFRAME = "gdf"
 
 
 def decode_metadata(obj):
@@ -172,7 +164,11 @@ class TSModel:
                 f"but this version of tseda expects version "
                 f"{TSEDA_DATA_VERSION} rerun tseda preprocess"
             )
-        self.ts = tszip.load(tseda_path)
+        self.ts, messages = add_default_individuals_and_population(
+            tszip.load(tseda_path)
+        )
+        for message in messages:
+            logger.warning(message)
         self.name = tseda_path.stem
         self.full_path = tseda_path
         ts_tables = self.ts.tables

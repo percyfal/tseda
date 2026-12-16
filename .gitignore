@@ -1,5 +1,8 @@
 *.pyc
 data
-src/tseda/_version.py# pixi environments
-.pixi/*
-!.pixi/config.toml
+src/tseda/_version.py
+patches/
+dist/
+scratch/
+.DS_Store
+.projectile

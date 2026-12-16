@@ -1,0 +1,101 @@
+"""Tests for the application object."""
+
+import gc
+import weakref
+
+import pandas as pd
+import panel as pn
+
+from tseda import app
+from tseda.app import create_app
+from tseda.selection import Highlight, SelectionDescription
+
+
+def make_app(ds):
+    return app.DataStoreApp(datastore=ds, title="TSEda Datastore App")
+
+
+def test_every_page_gets_the_one_highlight_of_the_app(ds):
+    component = make_app(ds)
+    assert isinstance(component.highlight, Highlight)
+    assert component.pages
+    for page in component.pages.values():
+        assert page.highlight is component.highlight
+
+
+def test_the_highlight_of_the_app_knows_the_nodes_of_every_individual(ds):
+    nodes = make_app(ds).highlight.individual_nodes
+    for individual in (0, 5):
+        assert nodes[individual] == list(
+            ds.tsm.ts.individual(individual).nodes
+        )
+
+
+def test_the_map_and_the_bars_of_the_igna_page_share_it(ds):
+    component = make_app(ds)
+    page = component.pages["iGNN"]
+    assert page.geomap.highlight is component.highlight
+    assert page.vbar.highlight is component.highlight
+
+
+def test_the_app_does_not_read_the_legacy_tables(no_legacy_tables):
+    ds = no_legacy_tables
+    component = make_app(ds)
+    nodes = component.highlight.param.values()["individual_nodes"]
+    individuals = ds.selection.individuals
+    assert set(nodes) == set(individuals.index)
+    assert nodes[0] == list(individuals["nodes"][0])
+    for title, page in component.pages.items():
+        assert page.highlight is component.highlight, title
+
+
+def test_a_change_of_the_model_works_without_a_server_session(ds):
+    # No document: a script, a notebook or a test. (The app used to hold the
+    # document while the tables were replaced, which needs one.)
+    make_app(ds)
+    assert pn.state.curdoc is None
+    ds.selection.override(0, False)
+    ds.selection.add_sample_set("New")
+    assert not ds.selection.individuals.selected[0]
+
+
+def test_every_session_gets_its_own_app(tsm):
+    first = create_app(tsm)
+    second = create_app(tsm)
+    assert first.datastore is not second.datastore
+    assert first.datastore.selection is not second.datastore.selection
+    assert first.highlight is not second.highlight
+    assert first.datastore.tsm is second.datastore.tsm  # the model is shared
+    for title, page in first.pages.items():
+        assert page is not second.pages[title]
+
+
+def test_a_change_in_one_session_does_not_reach_another(tsm):
+    first = create_app(tsm)
+    second = create_app(tsm)
+    first_selection = first.datastore.selection
+    second_selection = second.datastore.selection
+    ids = list(first_selection.sample_sets_of())
+    first_selection.choose_sets(ids[:1])
+    first_selection.add_sample_set("only in the first")
+    assert second_selection.version == 0
+    assert second_selection.description == SelectionDescription()
+    assert list(second_selection.sample_sets_of()) == ids
+    assert "only in the first" not in second_selection.names().values()
+    sample_sets = pd.DataFrame(second.datastore.sample_sets_table.table)
+    assert "only in the first" not in sample_sets["name"].tolist()
+    individuals = pd.DataFrame(second.datastore.individuals_table.table)
+    assert bool(individuals["selected"].astype(bool).all())
+
+
+def test_a_session_is_freed_when_it_is_dropped(tsm):
+    session = create_app(tsm)
+    references = [
+        weakref.ref(session),
+        weakref.ref(session.datastore),
+        weakref.ref(session.datastore.selection),
+        weakref.ref(session.pages["Individuals & sets"]),
+    ]
+    del session
+    gc.collect()
+    assert [reference() is None for reference in references] == [True] * 4

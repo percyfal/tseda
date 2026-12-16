@@ -12,7 +12,11 @@ from tqdm import tqdm
 
 def parse_time_windows(ts, time_windows):
     if time_windows is None:
-        time_windows = [0.0, ts.max_root_time]
+        # Cover all node times, including zero and negative ones: nodes are
+        # binned with `searchsorted`, which puts a time equal to the first
+        # breakpoint outside the first window.
+        earliest = np.nextafter(min(0.0, ts.nodes_time.min()), -np.inf)
+        time_windows = [earliest, ts.max_root_time]
     return np.array(time_windows)
 
 

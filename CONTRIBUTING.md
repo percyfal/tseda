@@ -48,14 +48,28 @@ always run programs in the virtual environment with `uv run`, e.g.,
 
 ## Linting
 
-Currently uv lacks support for tool chains. The easiest way to run
-linting on the codebase is to use [pixi] and run pre-defined tasks.
+Linting and formatting is run with [prek], a fast drop-in replacement
+for pre-commit that reads `.pre-commit-config.yaml`. It is part of the
+`dev` dependency group. To lint all files:
 
-The basic task to run the linting toolchain is
+    uv run prek run --all-files
 
-    pixi run lint
+To run the checks automatically before every commit, install the git
+hook once:
 
-[pixi]: https://pixi.sh/latest/
+    uv run prek install
+
+[prek]: https://github.com/j178/prek
+
+## Building the documentation
+
+The documentation is built with [Quarto], which must be installed
+separately. Install the documentation dependencies and render:
+
+    uv sync --group docs
+    quarto render docs
+
+[quarto]: https://quarto.org/
 
 ## Development with small test data set
 
@@ -63,8 +77,6 @@ Development is facilitated by loading the small data set that is
 provided and reloading upon code changes:
 
     uv run python -m tseda serve tests/data/test.trees.tsdate.tseda
-
-Alternatively, you can run the command as `pixi run serve`.
 
 The test data is a modified simulation of the [out of Africa]
 demographic model (stdpopsim model `OutOfAfrica_3G09`), amended with
@@ -79,10 +91,6 @@ The `--admin` option will activate the `/admin` panel:
 
     uv run python -m tseda serve tests/data/test.trees.tsdate.tseda --admin
 
-or
-
-    pixi run admin
-
 If the project is served locally on port 5006, the `/admin` endpoint
 would be available at <http://localhost:5006/admin>. See [admin] for
 more information.
@@ -95,10 +103,6 @@ For interactive development, you can serve the app in development mode
 with `panel serve`:
 
     uv run panel serve src/tseda --dev --show --args tests/data/test.trees
-
-or
-
-    pixi run dev
 
 ## Adding a new application page
 
@@ -152,8 +156,8 @@ import pandas as pd
 import hvplot.pandas
 import param
 
-from .core import make_windows
 from tseda import config
+from tseda.compute import windows_from_size
 
 class NucDivPlot(View):
     window_size = param.Integer(
@@ -162,7 +166,7 @@ class NucDivPlot(View):
 
     @param.depends("window_size")
     def __panel__(self):
-        windows = make_windows(self.window_size, self.datastore.tsm.ts.sequence_length)
+        windows = windows_from_size(self.datastore.tsm.ts, self.window_size)
         data = pd.DataFrame(self.datastore.tsm.ts.diversity(windows=windows))
         data.columns = ["pi"]
         return on.panel(data.hvplot.line(y="pi"))

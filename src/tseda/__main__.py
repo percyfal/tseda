@@ -11,11 +11,9 @@ from tseda.logging import log_level
 from . import (
     app,  # noqa
     config,  # noqa
-    datastore,  # noqa
     model,  # noqa
 )
 from . import preprocess as preprocess_  # noqa
-from .datastore import IndividualsTable  # noqa
 from .model import TSModel  # noqa
 
 
@@ -77,19 +75,13 @@ def preprocess(tszip_path, output):
 def serve(path, port, show, admin):
     """Run the tseda datastore server, version based on View base class."""
     tsm = TSModel(path)
-    individuals_table, sample_sets_table = datastore.make_tables(tsm)
+
+    def session():
+        """Build the app of one browser session."""
+        return app.create_app(tsm, title="TSEda Datastore App").view()
 
     logger.info("Starting panel server")
-    app_ = app.DataStoreApp(
-        datastore=datastore.DataStore(
-            tsm=tsm,
-            sample_sets_table=sample_sets_table,
-            individuals_table=individuals_table,
-        ),
-        title="TSEda Datastore App",
-        views=[IndividualsTable],
-    )
-    pn.serve(app_.view(), port=port, show=show, verbose=False, admin=admin)
+    pn.serve(session, port=port, show=show, verbose=False, admin=admin)
 
 
 if __name__ == "__main__":

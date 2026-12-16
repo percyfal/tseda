@@ -13,14 +13,19 @@ import itertools
 from typing import Union
 
 import holoviews as hv
-import pandas as pd
 import panel as pn
 import param
 from holoviews.plotting.util import process_cmap
 
 from tseda import config
+from tseda.compute import (
+    windowed_pairwise_stat,
+    windowed_stat,
+    windows_from_size,
+)
+from tseda.widgets import WindowedCurves
 
-from .core import View, make_windows
+from .core import View
 
 hv.extension("bokeh")
 pn.extension(sizing_mode="stretch_width")
@@ -33,9 +38,14 @@ def eval_comparisons(comparisons):
     return [tuple(map(int, item.split(","))) for item in evaluated]
 
 
-def eval_indexes(indexes):
-    """Evaluate indexes parameter."""
-    return ast.literal_eval(indexes)
+ONEWAY_FIG_TEXT = {
+    "Tajimas_D": "**Oneway Tajimas_D plot** - Lorem Ipsum",
+    "diversity": "**Oneway Diversity plot** - Lorem Ipsum",
+}
+MULTIWAY_FIG_TEXT = {
+    "Fst": "**Multiway Fst plot** - Lorem Ipsum",
+    "divergence": "**Multiway divergence plot** - Lorem Ipsum",
+}
 
 
 class OnewayStats(View):
@@ -83,6 +93,8 @@ class OnewayStats(View):
     window_size = param.Integer(
         default=10000, bounds=(1, None), doc="Size of window"
     )
+    own_widgets = ("sample_select_warning",)
+
     sample_select_warning = pn.pane.Alert(
         """Select at least 1 sample set to see this plot.
         Sample sets are selected on the Individuals page""",
@@ -117,57 +129,27 @@ class OnewayStats(View):
         Returns:
             pn.Column: The layout for the plot.
         """
-        data = None
-        windows = make_windows(
-            self.window_size, self.datastore.tsm.ts.sequence_length
-        )
-        sample_sets_dictionary = self.datastore.individuals_table.sample_sets()
-        sample_sets_ids = list(sample_sets_dictionary.keys())
-        if len(sample_sets_ids) < 1:
+        selection = self.datastore.selection
+        sample_sets = selection.sample_sets_of()
+        if len(sample_sets) < 1:
             return self.sample_select_warning
-        sample_sets_individuals = list(sample_sets_dictionary.values())
-
-        if self.statistic == "Tajimas_D":
-            data = self.datastore.tsm.ts.Tajimas_D(
-                sample_sets_individuals, windows=windows, mode=self.mode
-            )
-            fig_text = "**Oneway Tajimas_D plot** - Lorem Ipsum"
-        elif self.statistic == "diversity":
-            data = self.datastore.tsm.ts.diversity(
-                sample_sets_individuals, windows=windows, mode=self.mode
-            )
-            fig_text = "**Oneway Diversity plot** - Lorem Ipsum"
-        else:
-            raise ValueError("Invalid statistic")
-
-        data = pd.DataFrame(
-            data,
-            columns=[
-                self.datastore.sample_sets_table.names[i]
-                for i in sample_sets_ids
-            ],
+        ts = self.datastore.tsm.ts
+        data = windowed_stat(
+            ts,
+            sample_sets,
+            stat=self.statistic,
+            windows=windows_from_size(ts, self.window_size),
+            mode=self.mode,
         )
-        position = hv.Dimension(
-            "position",
-            label="Genome position (bp)",
-            range=(0, self.datastore.tsm.ts.sequence_length),
+        names = selection.names_of(sample_sets)
+        data.columns = [names[key] for key in data.columns]
+        curves = WindowedCurves(
+            data=data,
+            colors=selection.color_by_name(),
+            ylabel=self.statistic,
         )
-        statistic = hv.Dimension("statistic", label=self.statistic)
-
-        data_dict = {
-            ss: hv.Curve((windows, data[ss]), position, statistic).opts(
-                color=self.datastore.sample_sets_table.color_by_name[ss]
-            )
-            for ss in data.columns
-        }
-        kdims = [hv.Dimension("ss", label="Sample set")]
-        holomap = hv.HoloMap(data_dict, kdims=kdims)
         return pn.Column(
-            pn.panel(
-                holomap.overlay("ss").opts(legend_position="right"),
-                sizing_mode="stretch_width",
-            ),
-            pn.pane.Markdown(fig_text),
+            curves, pn.pane.Markdown(ONEWAY_FIG_TEXT[self.statistic])
         )
 
     def sidebar(self) -> pn.Card:
@@ -206,8 +188,10 @@ class MultiwayStats(View):
         (default: 10000, bounds=(1, None))
     comparisons (pn.widgets.MultiChoice):
         A multi-choice widget for selecting sample set pairs to compare.
+        Each page object has its own (see `View.own_widgets`).
     sample_select_warning (pn.pane.Alert):
-        An alert panel displayed when no sample sets are selected.
+        An alert panel displayed when no sample sets are selected. Each
+        page object has its own.
     cmaps (dict):
         A dictionary containing available Holoviews colormaps.
     colormap (param.Selector):
@@ -217,7 +201,9 @@ class MultiwayStats(View):
     Methods:
     set_multichoice_options():
         Updates the options for the comparisons multi-choice widget based
-        on available sample sets.
+        on available sample sets. It runs each time the plot is drawn,
+        because the options follow the current selection and the page is
+        drawn each time it is shown.
     __panel__() -> pn.Column:
         Generates the view containing the multiway statistics plot.
         Raises a warning if no sample sets are selected.
@@ -239,6 +225,8 @@ class MultiwayStats(View):
     window_size = param.Integer(
         default=10000, bounds=(1, None), doc="Size of window"
     )
+    own_widgets = ("sample_select_warning", "comparisons")
+
     comparisons = pn.widgets.MultiChoice(
         name="Comparisons", description="Choose indexes to compare.", value=[]
     )
@@ -284,8 +272,8 @@ class MultiwayStats(View):
     def set_multichoice_options(self):
         """This method dynamically populates the `comparisons` widget with a
         list of possible sample set pairs based on the currently selected
-        sample sets in the `individuals_table`."""
-        sample_sets = self.datastore.individuals_table.sample_sets()
+        sample sets of the selection."""
+        sample_sets = self.datastore.selection.sample_sets_of()
         all_comparisons = list(
             f"{x} & {y}"
             for x, y in itertools.combinations(
@@ -306,14 +294,12 @@ class MultiwayStats(View):
         """
         self.set_multichoice_options()
 
-        data = None
         tsm = self.datastore.tsm
-        windows = []
-        colormap_list = []
-        windows = make_windows(self.window_size, tsm.ts.sequence_length)
+        windows = windows_from_size(tsm.ts, self.window_size)
         comparisons = eval_comparisons(self.comparisons.value)
 
-        selected_sample_sets = self.datastore.individuals_table.sample_sets()
+        selection = self.datastore.selection
+        selected_sample_sets = selection.sample_sets_of()
         selected_sample_sets_ids = list(selected_sample_sets.keys())
         if len(selected_sample_sets_ids) < 2:
             return self.sample_select_warning
@@ -321,78 +307,36 @@ class MultiwayStats(View):
             return pn.pane.Markdown(
                 "**Select which sample sets to compare to see this plot.**"
             )
-        all_sample_sets = self.datastore.individuals_table.sample_sets(
-            only_selected=False
-        )
-        all_sample_sets_sorted = {
-            key: all_sample_sets[key] for key in sorted(all_sample_sets)
-        }
-        sample_sets_individuals = list(all_sample_sets_sorted.values())
-        comparisons_indexes = [
-            (
-                list(all_sample_sets_sorted.keys()).index(x),
-                list(all_sample_sets_sorted.keys()).index(y),
-            )
+        all_sample_sets = selection.sample_sets_of(only_selected=False)
+        pairs = [
+            (x, y)
             for x, y in comparisons
-            if x in all_sample_sets_sorted and y in all_sample_sets_sorted
+            if x in all_sample_sets and y in all_sample_sets
         ]
-        if comparisons_indexes == []:
+        if pairs == []:
             return pn.pane.Markdown(
                 "**Select which sample sets to compare to see this plot.**"
             )
-        if self.statistic == "Fst":
-            data = tsm.ts.Fst(
-                sample_sets_individuals,
-                windows=windows,
-                indexes=comparisons_indexes,
-                mode=self.mode,
-            )
-            fig_text = "**Multiway Fst plot** - Lorem Ipsum"
-        elif self.statistic == "divergence":
-            data = tsm.ts.divergence(
-                sample_sets_individuals,
-                windows=windows,
-                indexes=comparisons_indexes,
-                mode=self.mode,
-            )
-            fig_text = "**Multiway divergence plot** - Lorem Ipsum"
-        else:
-            raise ValueError("Invalid statistic")
-        sample_sets_table = self.datastore.sample_sets_table
-        data = pd.DataFrame(
-            data,
-            columns=[
-                "-".join(
-                    [
-                        sample_sets_table.loc(i)["name"],
-                        sample_sets_table.loc(j)["name"],
-                    ]
-                )
-                for i, j in comparisons_indexes
-            ],
+        data = windowed_pairwise_stat(
+            tsm.ts,
+            all_sample_sets,
+            pairs,
+            stat=self.statistic,
+            windows=windows,
+            mode=self.mode,
         )
-        position = hv.Dimension(
-            "position",
-            label="Genome position (bp)",
-            range=(0, tsm.ts.sequence_length),
-        )
-        statistic = hv.Dimension("statistic", label=self.statistic)
+        names = selection.names_of(all_sample_sets)
+        data.columns = [f"{names[x]}-{names[y]}" for x, y in data.columns]
         cmap = self.cmaps[self.colormap]
         colormap_list = process_cmap(cmap.name, provider=cmap.provider)
-        data_dict = {
-            sspair: hv.Curve(
-                (windows, data[sspair]), position, statistic
-            ).opts(color=colormap_list[i])
-            for i, sspair in enumerate(data.columns)
+        colors = {
+            sspair: colormap_list[i] for i, sspair in enumerate(data.columns)
         }
-        kdims = [hv.Dimension("sspair", label="Sample set combination")]
-        holomap = hv.HoloMap(data_dict, kdims=kdims)
+        curves = WindowedCurves(
+            data=data, colors=colors, ylabel=self.statistic
+        )
         return pn.Column(
-            pn.panel(
-                holomap.overlay("sspair").opts(legend_position="right"),
-                sizing_mode="stretch_width",
-            ),
-            pn.pane.Markdown(fig_text),
+            curves, pn.pane.Markdown(MULTIWAY_FIG_TEXT[self.statistic])
         )
 
     def sidebar(self) -> pn.Card:

@@ -1,79 +1,55 @@
 repos:
-  - repo: local
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
     hooks:
       - id: check-yaml
-        name: Check YAML
-        entry: pixi run --environment=lint check-yaml
-        language: system
-        types: [yaml]
-        stages: [pre-commit, manual]
-      - id: end-of-file
-        name: Check end-of-file
-        entry: pixi run --environment=lint end-of-file-fixer
-        language: system
-        types: [text]
-        stages: [pre-commit, manual]
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: debug-statements
+      - id: mixed-line-ending
+      - id: end-of-file-fixer
       - id: trailing-whitespace
-        name: Fix trailing whitespace
-        entry: pixi run --environment=lint trailing-whitespace-fixer
-        language: system
-        types: [text]
-        stages: [pre-commit, manual]
-      # Use ruff for python examples
-      - id: ruff
-        name: Ruff lint
-        entry: pixi run --environment=lint ruff-lint
-        language: system
-        types_or: [python, pyi]
-        require_serial: true
-        stages: [pre-commit, manual]
+      - id: check-added-large-files
+        args: [--maxkb=500]
+      # Work on `feature/*` or `chore/*` branches and merge by pull request.
+      - id: no-commit-to-branch
+        args: [--branch, main]
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: [--fix, --exit-non-zero-on-fix]
       - id: ruff-format
-        name: Ruff format
-        entry: pixi run --environment=lint ruff-format
+        # The hook also formats code blocks in markdown by default; keep
+        # ruff to Python files.
+        types_or: [python, pyi, jupyter]
+  - repo: https://github.com/astral-sh/uv-pre-commit
+    # Keep in sync with the uv version used in CI
+    rev: 0.8.19
+    hooks:
+      - id: uv-lock
+  - repo: https://github.com/crate-ci/typos
+    rev: v1.53.0
+    hooks:
+      - id: typos
+        # Report only; the hook's default `--write-changes` rewrites files
+        # (e.g. `pn` -> `on`).
+        args: [--force-exclude]
+  - repo: local
+    hooks:
+      # Slow, so not run on commit: `uv run prek run --hook-stage manual`
+      - id: basedpyright
+        name: basedpyright
+        entry: uv run basedpyright
         language: system
-        types_or: [python, pyi]
-        require_serial: true
-        stages: [pre-commit, manual]
-      # shfmt
-      - id: shfmt
-        name: Format shell scripts
-        entry: pixi run --environment=lint shell-format
-        language: system
-        types: [shell]
-        stages: [pre-commit, manual]
-      # Shellcheck
-      - id: shellcheck
-        name: Check shell scripts
-        entry: pixi run --environment=lint shellcheck
-        language: system
-        types: [shell]
-        stages: [pre-commit, manual]
-      # GitHub Actions
-      - id: actionlint
-        name: Lint GitHub Actions workflow files
-        language: system
-        entry: pixi run --environment=lint actionlint
-        types: [yaml]
-        files: ^\.github/workflows/
-        stages: [pre-commit, manual]
-      # TOML format
-      - id: toml-format
-        name: TOML format
-        entry: pixi run --environment=lint toml-format
-        language: system
-        types: [file, toml]
-        exclude: "schema/examples/invalid"
-        stages: [pre-commit, manual]
-      - id: yaml-format
-        name: YAML format
-        entry: pixi run --environment=lint prettier-fmt
-        language: system
-        types: [file, yaml]
-        stages: [pre-commit, manual]
+        types: [python]
+        pass_filenames: false
+        stages: [manual]
   - repo: https://github.com/DavidAnson/markdownlint-cli2
-    rev: v0.18.1
+    rev: v0.24.2
     hooks:
       - id: markdownlint-cli2
         files: \.(md|qmd)$
         types: [file]
-        exclude: LICENSE.md
+        exclude: (LICENSE|CLAUDE)\.md
