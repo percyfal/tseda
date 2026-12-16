@@ -1,5 +1,7 @@
 """Windowed population genetic statistics."""
 
+import collections
+import itertools
 import math
 from collections.abc import Hashable, Mapping, Sequence
 from numbers import Integral
@@ -95,6 +97,53 @@ def windows_from_size(
         )
     count = max(1, int(ts.sequence_length / window_size))
     return window_breakpoints(ts, count)
+
+
+def sample_set_pairs(
+    names: Mapping[int, str],
+) -> dict[str, tuple[int, int]]:
+    """Name every pair of sample sets for a list of choices.
+
+    The label is what a person reads, the value is the pair of ids, so the
+    ids never have to be parsed back from the label.
+
+    Args:
+        names: Mapping from sample set id to name, in the order the sets
+            are listed.
+
+    Returns:
+        Mapping from label to the pair of ids, for every combination of two
+        sets in the order of `names`. The label is "<name> & <name>". Names
+        are unique in the app, but a name may contain " & ", so the labels
+        of two pairs can be equal; those labels get the ids added, as
+        "<name> & <name> (<id>, <id>)". The ids are added again if that
+        label is taken too, so no pair is lost and a label that is not
+        shared is never changed.
+
+    Examples:
+        >>> sample_set_pairs({1: "CHB", 4: "YRI", 7: "CEU"})
+        {'CHB & YRI': (1, 4), 'CHB & CEU': (1, 7), 'YRI & CEU': (4, 7)}
+        >>> sample_set_pairs({0: "a & b", 1: "c", 2: "a", 3: "b & c"})[
+        ...     "a & b & c (0, 1)"
+        ... ]
+        (0, 1)
+    """
+    pairs = {
+        (first, second): f"{names[first]} & {names[second]}"
+        for first, second in itertools.combinations(names, 2)
+    }
+    counts = collections.Counter(pairs.values())
+    taken = {label for label, count in counts.items() if count == 1}
+    choices = {}
+    for (first, second), label in pairs.items():
+        if counts[label] > 1:
+            suffix = f" ({first}, {second})"
+            label += suffix
+            while label in taken:
+                label += suffix
+            taken.add(label)
+        choices[label] = (first, second)
+    return choices
 
 
 def _as_table(values, breakpoints: np.ndarray) -> np.ndarray:
