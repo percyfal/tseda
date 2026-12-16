@@ -17,6 +17,9 @@ to produce the output `data.trees.tseda`. To launch the web app run
 
 `python -m tseda serve data.trees.tseda`
 
+and open the address it prints (by default `http://localhost:8080`), or add
+`--show` to open a browser window automatically.
+
 <!-- markdownlint-disable MD033 -->
 
 | <img src="./static/gnnpage.png" width="50%" alt="Screenshot of the GNN tab"> |
