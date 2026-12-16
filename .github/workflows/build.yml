@@ -5,7 +5,6 @@ on:
   push:
     branches:
       - main
-      - quarto
     tags:
       - "v*"
   workflow_dispatch:
@@ -73,7 +72,7 @@ jobs:
           GITHUB_USERNAME: gh_action
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           QUARTO_PRINT_STACK: true
-        if: ${{ github.ref_name == 'main' || github.ref_name == 'quarto' }}
+        if: ${{ github.ref_name == 'main' }}
         run: |
           git config --global user.email "${{ env.GITHUB_EMAIL }}"
           git config --global user.name "${{ env.GITHUB_USERNAME }}"
