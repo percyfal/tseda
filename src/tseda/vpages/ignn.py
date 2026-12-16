@@ -20,6 +20,7 @@ from typing import Union
 import pandas as pd
 import panel as pn
 import param
+from bokeh.models import DataRange1d
 
 from tseda import config, selection
 from tseda.compute import gnn_haplotypes, gnn_samples, windows_from_size
@@ -77,6 +78,15 @@ class GNNHaplotype(View):
         default=10000, bounds=(1, None), doc="Size of window"
     )
 
+    link_x_axes = param.Boolean(
+        default=True,
+        label="Link x-axes",
+        doc=(
+            "Zoom and pan the plots of the haplotypes together. They keep "
+            "their own x-axes if this is off."
+        ),
+    )
+
     own_widgets = ("warning_pane", "individual_id_warning")
 
     warning_pane = pn.pane.Alert(
@@ -126,8 +136,15 @@ class GNNHaplotype(View):
         """
         data = self.gnn(nodes, sample_sets)
         colors = self.datastore.selection.colors_of(sample_sets)
+        # One range shared by the plots links their x-axes. It is made for
+        # each call, so a new individual or window size starts unzoomed.
+        x_range = DataRange1d() if self.link_x_axes else None
         return [
-            StackedArea(data=data.xs(node, level="node"), colors=colors)
+            StackedArea(
+                data=data.xs(node, level="node"),
+                colors=colors,
+                x_range=x_range,
+            )
             for node in nodes
         ]
 
@@ -178,7 +195,7 @@ class GNNHaplotype(View):
             self.individual_id_warning.visible = True
             return (None, info_column)
 
-    @pn.depends("individual_id", "window_size")
+    @pn.depends("individual_id", "window_size", "link_x_axes")
     def __panel__(self, **params) -> pn.Column:
         """Returns the main content for the GNN Haplotype plot which is
         retrieved from the `datastore.tsm.ts` attribute.
@@ -221,6 +238,7 @@ class GNNHaplotype(View):
         return pn.Card(
             self.param.individual_id,
             self.param.window_size,
+            self.param.link_x_axes,
             self.individual_id_warning,
             collapsed=False,
             title="GNN haplotype options",

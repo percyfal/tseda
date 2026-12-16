@@ -322,3 +322,40 @@ def test_the_bar_plot_is_unlinked_when_the_warning_replaces_it(
     bars.highlighted = [int(ds.tsm.ts.individual(individual).nodes[0])]
     bars.highlighted = []
     assert page.highlight.individuals == [individual]
+
+
+def test_haplotype_plots_share_their_x_axis_by_default(ds):
+    page = GNNHaplotype(datastore=ds, individual_id=0, window_size=50000)
+    first, second = haplotype_widgets(ds, page)[:2]
+    assert page.link_x_axes
+    assert first.x_range is not None
+    assert first.x_range is second.x_range
+    assert first.figure().x_range is second.figure().x_range
+
+
+def test_haplotype_plots_keep_their_own_x_axes_when_not_linked(ds):
+    page = GNNHaplotype(
+        datastore=ds, individual_id=0, window_size=50000, link_x_axes=False
+    )
+    first, second = haplotype_widgets(ds, page)[:2]
+    assert first.x_range is None
+    assert first.figure().x_range is not second.figure().x_range
+
+
+def test_the_link_is_made_again_when_the_plots_are_redrawn(ds):
+    page = GNNHaplotype(datastore=ds, individual_id=0, window_size=50000)
+    before = {
+        w.object.x_range for w in page.__panel__() if type(w) is pn.pane.Bokeh
+    }
+    page.window_size = 100000
+    after = {
+        w.object.x_range for w in page.__panel__() if type(w) is pn.pane.Bokeh
+    }
+    assert len(before) == len(after) == 1
+    assert before != after  # a new individual or window size starts unzoomed
+
+
+def test_the_option_is_in_the_sidebar(ds):
+    page = GNNHaplotype(datastore=ds)
+    labels = [getattr(w, "name", None) for w in page.sidebar()]
+    assert "Link x-axes" in labels
