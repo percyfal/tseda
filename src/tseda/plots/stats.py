@@ -165,7 +165,10 @@ class _WindowedStatsPlot(Viewer):
         default={},
         doc=(
             "Sample set key mapped to the list of its sample node ids; "
-            "the plot shows these sets, in this order."
+            "the plot shows these sets, in this order. Assigning the same "
+            "sets in another order does not redraw (a dict equals another "
+            "with the same items); call `param.trigger('sample_sets')` "
+            "for that."
         ),
     )
     names = param.Dict(
@@ -394,6 +397,11 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
     described for `OnewayStatsPlot`; a new choice in `comparisons` redraws
     it too.
 
+    The plot remembers the chosen pairs. The widget shows the chosen pairs
+    that are available, so a pair of a set that is taken away is not drawn
+    and not shown, and comes back when the set does. A pair is the same
+    pair whichever set comes first; a pair set in code keeps its order.
+
     Attributes:
         comparisons: The widget to choose pairs with. Each plot has its own.
 
@@ -426,6 +434,7 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
 
     def _setup(self) -> None:
         self._refreshing = False
+        self._chosen: list[tuple] = []
         self.comparisons = pn.widgets.MultiChoice(
             name="Comparisons",
             description="Choose pairs of sample sets to compare.",
@@ -434,28 +443,50 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
         self.comparisons.param.watch(self._comparisons_changed, "value")
 
     def _comparisons_changed(self, event) -> None:
-        if not self._refreshing:
-            self._redraw()
+        """Take a choice made in the widget, in code or in the browser.
+
+        The widget only holds the pairs that are available, so the chosen
+        pairs that are not available stay chosen.
+        """
+        if self._refreshing:
+            return
+        available = {
+            frozenset(pair) for pair in self.comparisons.options.values()
+        }
+        hidden = [
+            pair for pair in self._chosen if frozenset(pair) not in available
+        ]
+        self._chosen = [*event.new, *hidden]
+        self._redraw()
 
     def _before_build(self) -> None:
         """Offer the pairs of the current sample sets in `comparisons`.
 
         The options show the names of the sets; the value of a choice is
-        the pair of keys. If a set was renamed, the chosen pairs stay
-        chosen and the browser is told their new labels.
+        the pair of keys. The widget shows the chosen pairs that are
+        available. If a set was renamed, the chosen pairs stay chosen and
+        the browser is told their new labels.
         """
         names = {key: self._name_of(key) for key in self.sample_sets}
         options = sample_set_pairs(names)
         relabelled = self._chosen_pairs_are_relabelled(options)
-        self.comparisons.options = options
-        if relabelled:
-            # Setting the options does not update the labels the browser
-            # holds for the chosen pairs; sending the unchanged value does.
-            self._refreshing = True
-            try:
+        by_pair = {frozenset(pair): pair for pair in options.values()}
+        shown = [
+            by_pair[frozenset(pair)]
+            for pair in self._chosen
+            if frozenset(pair) in by_pair
+        ]
+        self._refreshing = True
+        try:
+            self.comparisons.options = options
+            self.comparisons.value = shown
+            if relabelled:
+                # Setting the options does not update the labels the
+                # browser holds for the chosen pairs; sending the unchanged
+                # value does.
                 self.comparisons.param.trigger("value")
-            finally:
-                self._refreshing = False
+        finally:
+            self._refreshing = False
 
     def _chosen_pairs_are_relabelled(self, options: dict) -> bool:
         """Tell whether a chosen pair has another label in `options`."""
@@ -468,7 +499,7 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
             pair in old_labels
             and pair in new_labels
             and old_labels[pair] != new_labels[pair]
-            for pair in self.comparisons.value
+            for pair in self._chosen
         )
 
     @property
@@ -506,7 +537,7 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
         """Return the chosen pairs whose sample sets are in `sample_sets`."""
         return [
             (first, second)
-            for first, second in self.comparisons.value
+            for first, second in self._chosen
             if first in self.sample_sets and second in self.sample_sets
         ]
 
@@ -544,10 +575,15 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
         return data
 
     def _pair_colors(self, labels: list[str]) -> dict[str, str]:
-        """Give each pair the next colour of the colormap."""
+        """Give each pair the next colour of the colormap.
+
+        The colours are used again if there are more pairs than colours.
+        """
         cmap = COLORMAPS[self.colormap]
         colors = process_cmap(cmap.name, provider=cmap.provider)
-        return {label: colors[i] for i, label in enumerate(labels)}
+        return {
+            label: colors[i % len(colors)] for i, label in enumerate(labels)
+        }
 
     def _build(self) -> list:
         """Make the contents of the plot from the current parameters."""

@@ -470,12 +470,138 @@ def test_the_multiway_plots_have_their_own_comparisons(multiway, ts):
     assert curve_names(multiway) == ["CEU-CHB"]
 
 
-def test_a_new_multiway_statistic_and_window_size_redraw_the_plot(multiway):
+def test_a_new_multiway_statistic_redraws_the_plot(multiway):
     assert "Fst" in texts_of(multiway)
     multiway.statistic = "divergence"
     assert "divergence" in texts_of(multiway)
-    multiway.window_size = 500_000
-    assert multiway.data().shape == (2, 1)
+
+
+def windows_of(plot):
+    """Return the window starts of the first curve drawn by a plot."""
+    return curves_of(plot).get(0).dimension_values(0).tolist()
+
+
+@pytest.mark.parametrize("make", [OnewayStatsPlot, MultiwayStatsPlot])
+def test_a_new_window_size_alone_redraws_the_windows(make, small_ts):
+    plot = make(
+        ts=small_ts,
+        sample_sets={"a": [0, 1, 2, 3], "b": [4, 5, 6, 7]},
+        window_size=100,
+    )
+    if make is MultiwayStatsPlot:
+        plot.comparisons.value = [("a", "b")]
+    assert windows_of(plot) == [0.0]
+    plot.window_size = 50
+    assert windows_of(plot) == [0.0, 50.0]
+
+
+@pytest.mark.parametrize(
+    ("make", "name", "value"),
+    [
+        (OnewayStatsPlot, "statistic", "Tajimas_D"),
+        (OnewayStatsPlot, "window_size", 50),
+        (OnewayStatsPlot, "mark_outliers", True),
+        (OnewayStatsPlot, "outlier_tail", 5.0),
+        (OnewayStatsPlot, "names", {"a": "A"}),
+        (OnewayStatsPlot, "colors", {"a": "red"}),
+        (OnewayStatsPlot, "sample_sets", {"a": [0, 1], "b": [2, 3]}),
+        (MultiwayStatsPlot, "statistic", "divergence"),
+        (MultiwayStatsPlot, "window_size", 50),
+        (MultiwayStatsPlot, "mark_outliers", True),
+        (MultiwayStatsPlot, "outlier_tail", 5.0),
+        (MultiwayStatsPlot, "colormap", "glasbey_light"),
+        (MultiwayStatsPlot, "names", {"a": "A"}),
+        (MultiwayStatsPlot, "sample_sets", {"a": [0, 1], "b": [2, 3]}),
+    ],
+)
+def test_every_option_alone_redraws_the_plot_once(make, name, value, small_ts):
+    plot = make(
+        ts=small_ts,
+        sample_sets={"a": [0, 1, 2, 3], "b": [4, 5, 6, 7]},
+        window_size=100,
+    )
+    builds = []
+    original = plot._build
+
+    def counting():
+        builds.append(1)
+        return original()
+
+    plot._build = counting
+    setattr(plot, name, value)
+    assert len(builds) == 1
+
+
+def test_a_chosen_pair_returns_with_its_set_in_a_shown_chooser(
+    small_ts,
+):
+    sets = {"A": [0, 1], "B": [2, 3], "C": [4, 5]}
+    plot = MultiwayStatsPlot(ts=small_ts, sample_sets=sets, window_size=50)
+    plot.comparisons.value = [("A", "B"), ("A", "C")]
+    plot.comparisons.get_root()  # Panel edits the value of a shown widget
+    plot.sample_sets = {"A": [0, 1], "C": [4, 5]}
+    assert curve_names(plot) == ["A-C"]
+    assert plot.comparisons.value == [("A", "C")]
+    plot.sample_sets = sets
+    assert curve_names(plot) == ["A-B", "A-C"]
+    assert plot.comparisons.value == [("A", "B"), ("A", "C")]
+
+
+def test_a_choice_made_while_a_pair_is_unavailable_keeps_that_pair(small_ts):
+    sets = {"A": [0, 1], "B": [2, 3], "C": [4, 5]}
+    plot = MultiwayStatsPlot(ts=small_ts, sample_sets=sets, window_size=50)
+    plot.comparisons.value = [("A", "B")]
+    plot.comparisons.get_root()
+    plot.sample_sets = {"A": [0, 1], "C": [4, 5]}
+    plot.comparisons.value = [("A", "C")]
+    assert curve_names(plot) == ["A-C"]
+    plot.sample_sets = sets
+    assert curve_names(plot) == ["A-C", "A-B"]
+    assert plot.comparisons.value == [("A", "C"), ("A", "B")]
+
+
+def test_a_pair_stays_chosen_when_its_sets_change_places(small_ts):
+    sets = {"A": [0, 1], "B": [2, 3], "C": [4, 5]}
+    plot = MultiwayStatsPlot(ts=small_ts, sample_sets=sets, window_size=50)
+    plot.comparisons.value = [("A", "B")]
+    plot.comparisons.get_root()
+    plot.sample_sets = {
+        "B": [2, 3],
+        "A": [0, 1],
+        "C": [4, 5],
+        "D": [6, 7],
+    }
+    assert ("B", "A") in plot.comparisons.options.values()
+    assert plot.comparisons.value == [("B", "A")]
+    assert curve_names(plot) == ["A-B"]
+
+
+def test_a_pair_set_in_code_keeps_its_order(small_ts):
+    sets = {"A": [0, 1], "B": [2, 3]}
+    plot = MultiwayStatsPlot(ts=small_ts, sample_sets=sets, window_size=50)
+    plot.comparisons.value = [("B", "A")]
+    assert curve_names(plot) == ["B-A"]
+    plot.window_size = 100
+    assert curve_names(plot) == ["B-A"]
+
+
+def test_the_same_sets_in_another_order_redraw_when_triggered(small_ts):
+    sets = {"A": [0, 1], "B": [2, 3], "C": [4, 5]}
+    plot = MultiwayStatsPlot(ts=small_ts, sample_sets=sets, window_size=50)
+    plot.sample_sets = {"C": [4, 5], "B": [2, 3], "A": [0, 1]}
+    assert list(plot.comparisons.options) == ["A & B", "A & C", "B & C"]
+    plot.param.trigger("sample_sets")
+    assert list(plot.comparisons.options) == ["C & B", "C & A", "B & A"]
+
+
+def test_more_pairs_than_colours_use_the_colours_again(multiway):
+    labels = [f"pair {i}" for i in range(300)]
+    colors = multiway._pair_colors(labels)
+    assert len(colors) == 300
+    assert colors["pair 256"] == colors["pair 0"]
+    cmap = COLORMAPS["glasbey_dark"]
+    palette = process_cmap(cmap.name, provider=cmap.provider)
+    assert len(set(colors.values())) == len(set(palette))
 
 
 def test_the_multiway_plot_marks_outliers_when_asked(multiway):
