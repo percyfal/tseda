@@ -108,7 +108,11 @@ class WindowedCurves(Viewer):
         Returns:
             Overlay with one `hv.Curve` per column of `data`, or a single
             empty curve (axes only) if there is no data.
+
+        Raises:
+            ValueError: If `marked` does not have the shape of `data`.
         """
+        self._check_marked()
         position = hv.Dimension("position", label=self.xlabel)
         statistic = hv.Dimension("statistic", label=self.ylabel)
         if self.data is None or self.data.shape[1] == 0:
@@ -145,6 +149,20 @@ class WindowedCurves(Viewer):
             curve = curve.opts(color=self.colors[name])
         return curve
 
+    def _check_marked(self) -> None:
+        """Raise `ValueError` if `marked` does not have the shape of `data`.
+
+        Checked before anything is drawn, so that a wrong table is refused
+        also when there are no curves.
+        """
+        if self.marked is None or self.data is None:
+            return
+        if self.marked.shape != self.data.shape:
+            raise ValueError(
+                f"`marked` has shape {self.marked.shape} but `data` has "
+                f"shape {self.data.shape}"
+            )
+
     def _make_markers(
         self, position: hv.Dimension, statistic: hv.Dimension
     ) -> list[hv.Scatter]:
@@ -154,11 +172,6 @@ class WindowedCurves(Viewer):
         """
         if self.marked is None:
             return []
-        if self.marked.shape != self.data.shape:
-            raise ValueError(
-                f"`marked` has shape {self.marked.shape} but `data` has "
-                f"shape {self.data.shape}"
-            )
         markers = []
         for i, name in enumerate(self.data.columns):
             rows = self.marked.iloc[:, i].to_numpy(dtype=bool)

@@ -4,6 +4,7 @@ import holoviews as hv
 import pandas as pd
 import panel as pn
 import pytest
+from bokeh.models import Legend
 
 from tseda.widgets import WindowedCurves
 
@@ -104,8 +105,14 @@ def test_a_curve_without_marked_windows_gets_no_star(df):
 
 def test_the_stars_are_not_in_the_legend(df):
     marked = pd.DataFrame({"a": [True] * 3, "b": [True] * 3}, index=df.index)
-    overlay = WindowedCurves(data=df, marked=marked).curves()
-    assert all(layer.label == "" for layer in stars(overlay))
+    widget = WindowedCurves(data=df, marked=marked)
+    scatters = [
+        layer for layer in widget.curves() if isinstance(layer, hv.Scatter)
+    ]
+    assert len(scatters) == 2
+    root = pn.panel(widget).get_root()
+    legend = next(iter(root.select({"type": Legend})))
+    assert [item.label.value for item in legend.items] == ["a", "b"]
 
 
 def test_new_marked_windows_redraw_the_plot(df):
@@ -122,3 +129,13 @@ def test_marked_windows_must_fit_the_data(df):
     with pytest.raises(ValueError, match="shape"):
         WindowedCurves(data=df, marked=df.iloc[:2] > 0)
     assert widget.marked is None
+
+
+def test_marked_windows_are_checked_also_when_there_are_no_curves():
+    empty = pd.DataFrame(index=[0, 1])
+    marked = pd.DataFrame({"a": [True, False]})
+    with pytest.raises(ValueError, match="shape"):
+        WindowedCurves(data=empty, marked=marked)
+    # A matching (empty) table, or none, still gives an empty plot.
+    assert len(WindowedCurves(data=empty, marked=empty > 0).curves()) == 1
+    assert len(WindowedCurves(data=empty).curves()) == 1
