@@ -1,14 +1,22 @@
 """Tests for the statistics pages."""
 
+import pandas as pd
 import panel as pn
 import pytest
+from bokeh.models import Plot
 
-from tseda.vpages.stats import MultiwayStats, OnewayStats
+from tseda.vpages.stats import MultiwayStats, OnewayStats, shared_y_range
 
 
 def curve_names(layout):
     """Return the names of the curves in a shown plot."""
-    return [curve.label for curve in layout[0].object]
+    return [curve.label for curve in layout[0][0].object]
+
+
+def box_names(layout):
+    """Return the names of the boxes beside the curves of a shown plot."""
+    boxes = layout[0][1].object
+    return list(dict.fromkeys(boxes.data["series"]))
 
 
 @pytest.fixture
@@ -177,3 +185,37 @@ def test_the_browser_gets_the_new_label_of_a_chosen_renamed_pair(ds):
     other = ds.selection.names()[second]
     assert model.value == [f"Renamed & {other}"] != [old_label]
     assert page.comparisons.value == [(first, second)]
+
+
+def test_the_oneway_plot_has_a_box_for_every_curve(ds):
+    layout = OnewayStats(datastore=ds).__panel__()
+    assert box_names(layout) == curve_names(layout)
+
+
+def test_the_multiway_plot_has_a_box_for_every_curve(ds, multiway):
+    layout = multiway(ds)
+    assert box_names(layout) == curve_names(layout)
+
+
+def test_the_curves_and_the_boxes_share_the_y_range(ds):
+    layout = OnewayStats(datastore=ds).__panel__()
+    curves, boxes = layout[0][0], layout[0][1]
+    shared = []
+    for pane in (curves, boxes):
+        plot = next(iter(pn.panel(pane).get_root().select({"type": Plot})))
+        shared.append(plot.y_range)
+    assert shared[0] is shared[1]
+
+
+def test_the_shared_y_range_fits_the_values_with_some_room():
+    data = pd.DataFrame({"a": [1.0, float("nan"), 3.0], "b": [2.0, 2.0, 2.0]})
+    y_range = shared_y_range(data)
+    assert y_range.start < 1.0 < 3.0 < y_range.end
+    assert y_range.start == pytest.approx(0.9)
+    assert y_range.end == pytest.approx(3.1)
+
+
+@pytest.mark.parametrize("value", [0.0, 5.0, float("nan")])
+def test_the_shared_y_range_of_flat_or_empty_data_has_a_span(value):
+    y_range = shared_y_range(pd.DataFrame({"a": [value, value]}))
+    assert y_range.end > y_range.start

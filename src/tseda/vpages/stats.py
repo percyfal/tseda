@@ -11,8 +11,10 @@ TODO:
 from typing import Union
 
 import holoviews as hv
+import numpy as np
 import panel as pn
 import param
+from bokeh.models import Range1d
 from holoviews.plotting.util import process_cmap
 
 from tseda import config
@@ -22,7 +24,7 @@ from tseda.compute import (
     windowed_stat,
     windows_from_size,
 )
-from tseda.widgets import WindowedCurves
+from tseda.widgets import WindowedBoxplots, WindowedCurves
 
 from .core import View
 
@@ -38,6 +40,47 @@ MULTIWAY_FIG_TEXT = {
     "Fst": "**Multiway Fst plot** - Lorem Ipsum",
     "divergence": "**Multiway divergence plot** - Lorem Ipsum",
 }
+
+
+def shared_y_range(data, padding: float = 0.05) -> Range1d:
+    """Return a y range that fits all the values of `data`, with some room.
+
+    Args:
+        data: Statistic values; NaN are ignored.
+        padding: Fraction of the span to add above and below.
+
+    Returns:
+        A range to give to several plots, to link their y axes.
+    """
+    values = data.to_numpy(dtype=float)
+    values = values[np.isfinite(values)]
+    if values.size == 0:
+        return Range1d(start=0, end=1)
+    low, high = values.min(), values.max()
+    margin = (high - low) * padding or max(abs(high), 1.0) * padding
+    return Range1d(start=low - margin, end=high + margin)
+
+
+def curves_and_boxplots(data, colors, ylabel) -> pn.Row:
+    """Show windowed curves with a boxplot of their values beside them.
+
+    The two plots share the y axis, so that zooming or panning one does the
+    same in the other.
+
+    Args:
+        data: One row per window and one column per curve.
+        colors: Colour of each column, by column name.
+        ylabel: Label of the y axis of the curves.
+
+    Returns:
+        Row with the curves, which take most of the width, and the boxplot.
+    """
+    y_range = shared_y_range(data)
+    curves = WindowedCurves(
+        data=data, colors=colors, ylabel=ylabel, y_range=y_range
+    )
+    boxes = WindowedBoxplots(data=data, colors=colors, y_range=y_range)
+    return pn.Row(curves, boxes, sizing_mode="stretch_width")
 
 
 class OnewayStats(View):
@@ -135,13 +178,11 @@ class OnewayStats(View):
         )
         names = selection.names_of(sample_sets)
         data.columns = [names[key] for key in data.columns]
-        curves = WindowedCurves(
-            data=data,
-            colors=selection.color_by_name(),
-            ylabel=self.statistic,
+        plots = curves_and_boxplots(
+            data, selection.color_by_name(), self.statistic
         )
         return pn.Column(
-            curves, pn.pane.Markdown(ONEWAY_FIG_TEXT[self.statistic])
+            plots, pn.pane.Markdown(ONEWAY_FIG_TEXT[self.statistic])
         )
 
     def sidebar(self) -> pn.Card:
@@ -343,11 +384,9 @@ class MultiwayStats(View):
         colors = {
             sspair: colormap_list[i] for i, sspair in enumerate(data.columns)
         }
-        curves = WindowedCurves(
-            data=data, colors=colors, ylabel=self.statistic
-        )
+        plots = curves_and_boxplots(data, colors, self.statistic)
         return pn.Column(
-            curves, pn.pane.Markdown(MULTIWAY_FIG_TEXT[self.statistic])
+            plots, pn.pane.Markdown(MULTIWAY_FIG_TEXT[self.statistic])
         )
 
     def sidebar(self) -> pn.Card:

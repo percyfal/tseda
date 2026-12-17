@@ -1,0 +1,101 @@
+"""Tests for the WindowedBoxplots widget."""
+
+import holoviews as hv
+import numpy as np
+import pandas as pd
+import panel as pn
+import pytest
+from bokeh.models import CategoricalColorMapper, DataRange1d, FactorRange, Plot
+
+from tseda.widgets import WindowedBoxplots, WindowedCurves
+
+hv.extension("bokeh")
+
+
+@pytest.fixture
+def df():
+    return pd.DataFrame(
+        {"b": [1.0, 2.0, 4.0, np.nan], "a": [2.0, np.nan, 1.0, 9.0]},
+        index=[0.0, 100.0, 200.0, 300.0],
+    )
+
+
+def figure(widget):
+    return next(iter(pn.panel(widget).get_root().select({"type": Plot})))
+
+
+def series(boxes):
+    """Return the names of the boxes, in order."""
+    return list(dict.fromkeys(boxes.data["series"]))
+
+
+def test_one_box_per_column_in_the_order_of_the_columns(df):
+    boxes = WindowedBoxplots(data=df).boxes()
+    assert series(boxes) == ["b", "a"]
+    assert [
+        f
+        for r in figure(WindowedBoxplots(data=df)).select(
+            {"type": FactorRange}
+        )
+        for f in r.factors
+    ] == ["b", "a"]
+
+
+def test_windows_without_a_value_are_left_out(df):
+    boxes = WindowedBoxplots(data=df).boxes()
+    values = boxes.data
+    assert not values["value"].isna().any()
+    assert sorted(values[values["series"] == "b"]["value"]) == [1.0, 2.0, 4.0]
+    assert sorted(values[values["series"] == "a"]["value"]) == [1.0, 2.0, 9.0]
+
+
+def test_a_column_without_values_has_no_box(df):
+    df["empty"] = np.nan
+    assert series(WindowedBoxplots(data=df).boxes()) == ["b", "a"]
+
+
+def test_colors_applied_by_name_with_the_palette_for_the_rest(df):
+    widget = WindowedBoxplots(data=df, colors={"a": "#ff0000"})
+    (mapper,) = list(figure(widget).select({"type": CategoricalColorMapper}))
+    colors = dict(zip(mapper.factors, mapper.palette, strict=True))
+    assert colors["a"] == "#ff0000"
+    assert colors["b"] != "#ff0000"
+
+
+def test_no_data_gives_empty_axes():
+    assert len(WindowedBoxplots().boxes().data) == 0
+    assert figure(WindowedBoxplots()) is not None
+
+
+def test_update_on_new_data(df):
+    widget = WindowedBoxplots(data=df)
+    assert series(widget._pane.object) == ["b", "a"]
+    widget.data = df[["a"]]
+    assert series(widget._pane.object) == ["a"]
+
+
+def test_the_y_range_can_be_shared_with_the_curves(df):
+    y_range = DataRange1d()
+    boxes = WindowedBoxplots(data=df, y_range=y_range)
+    curves = WindowedCurves(data=df, y_range=y_range)
+    assert figure(boxes).y_range is y_range
+    assert figure(curves).y_range is y_range
+
+
+def test_without_a_shared_range_each_plot_has_its_own(df):
+    boxes = figure(WindowedBoxplots(data=df))
+    curves = figure(WindowedCurves(data=df))
+    assert boxes.y_range is not curves.y_range
+
+
+def test_boxplots_in_one_document_do_not_share_their_boxes(df):
+    # The Statistics page has a boxplot for each of its two plots.
+    first = WindowedBoxplots(data=df)
+    second = WindowedBoxplots(data=df.rename(columns={"a": "x", "b": "y"}))
+    root = pn.Row(first, second).get_root()
+    factors = [
+        sorted(f for r in fig.select({"type": FactorRange}) for f in r.factors)
+        for fig in root.select({"type": Plot})
+    ]
+    # `select` does not promise an order of the figures.
+    assert sorted(factors) == [["a", "b"], ["x", "y"]]

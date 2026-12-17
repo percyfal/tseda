@@ -5,7 +5,17 @@ import holoviews.plotting.bokeh  # registers the backend
 import pandas as pd
 import panel as pn
 import param
+from bokeh.models import Range
 from panel.viewable import Viewer
+
+
+def share_y_range(y_range: Range):
+    """Return a HoloViews hook that gives a plot the shared `y_range`."""
+
+    def hook(plot, element) -> None:
+        plot.handles["plot"].y_range = y_range
+
+    return hook
 
 
 class WindowedCurves(Viewer):
@@ -52,6 +62,16 @@ class WindowedCurves(Viewer):
         doc="Where to place the legend.",
     )
     height = param.Integer(default=400, bounds=(50, None), doc="Plot height")
+    y_range = param.ClassSelector(
+        class_=Range,
+        default=None,
+        doc=(
+            "Bokeh range of the y axis. Give the same range to several "
+            "widgets to link their y axes: zooming or panning one does the "
+            "same in the others. By default the plot has its own range, "
+            "fitted to its data."
+        ),
+    )
 
     def __init__(self, **params):
         """Create the widget and draw the initial plot."""
@@ -67,6 +87,7 @@ class WindowedCurves(Viewer):
         "ylabel",
         "legend_position",
         "height",
+        "y_range",
         watch=True,
     )
     def _update(self) -> None:
@@ -88,11 +109,14 @@ class WindowedCurves(Viewer):
                 self._make_curve(self.data, name, position, statistic)
                 for name in self.data.columns
             ]
-        return hv.Overlay(curves).opts(
+        overlay = hv.Overlay(curves).opts(
             legend_position=self.legend_position,
             height=self.height,
             responsive=True,
         )
+        if self.y_range is not None:
+            overlay = overlay.opts(hooks=[share_y_range(self.y_range)])
+        return overlay
 
     def _make_curve(
         self,
