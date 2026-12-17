@@ -99,3 +99,32 @@ def test_boxplots_in_one_document_do_not_share_their_boxes(df):
     ]
     # `select` does not promise an order of the figures.
     assert sorted(factors) == [["a", "b"], ["x", "y"]]
+
+
+def test_colors_are_looked_up_by_the_column_name_not_its_text():
+    data = pd.DataFrame({7: [1.0, 2.0], "x": [3.0, 4.0]})
+    widget = WindowedBoxplots(data=data, colors={7: "#ff0000"})
+    (mapper,) = list(figure(widget).select({"type": CategoricalColorMapper}))
+    assert dict(zip(mapper.factors, mapper.palette, strict=True))["7"] == (
+        "#ff0000"
+    )
+
+
+def test_columns_with_the_same_text_get_their_own_boxes():
+    data = pd.DataFrame({1: [1.0, 2.0], "1": [10.0, 20.0]})
+    boxes = WindowedBoxplots(data=data).boxes()
+    assert len(series(boxes)) == 2
+    values = boxes.data
+    assert sorted(values[values["series"] == series(boxes)[0]]["value"]) == [
+        1.0,
+        2.0,
+    ]
+
+
+def test_infinite_values_are_left_out_like_missing_ones():
+    data = pd.DataFrame(
+        {"a": [np.inf, -np.inf], "b": [1.0, np.inf]},
+    )
+    boxes = WindowedBoxplots(data=data).boxes()
+    assert series(boxes) == ["b"]
+    assert list(boxes.data["value"]) == [1.0]

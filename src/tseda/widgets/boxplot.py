@@ -2,6 +2,7 @@
 
 import holoviews as hv
 import holoviews.plotting.bokeh  # registers the backend
+import numpy as np
 import pandas as pd
 import panel as pn
 import param
@@ -31,7 +32,8 @@ class WindowedBoxplots(Viewer):
     Takes the same data as `WindowedCurves` (rows are windows, columns are
     series such as sample sets or pairs of sample sets) and shows the
     distribution of the window values of each series: median, quartiles,
-    whiskers and outliers. Windows without a value (NaN) are left out. The
+    whiskers and outliers. Windows without a finite value (NaN or infinite) are
+    left out. The
     widget only draws what it is given: it computes nothing and does not
     know about tree sequences or the datastore.
 
@@ -85,42 +87,60 @@ class WindowedBoxplots(Viewer):
     def _update(self) -> None:
         self._pane.object = self.boxes()
 
-    def _series_colors(self, names: list[str]) -> dict[str, str]:
-        """Give every name its colour, from `colors` or the palette."""
-        palette = {}
-        for i, name in enumerate(names):
-            default = DEFAULT_COLORS[i % len(DEFAULT_COLORS)]
-            palette[name] = self.colors.get(name, default)
-        return palette
+    def _labels(self) -> list[str]:
+        """Return the label of each column, which names its box.
+
+        This is the column name as text. If two columns give the same text
+        (for example `1` and `"1"`), their labels are made distinct, so that
+        they do not share a box.
+        """
+        labels = [str(name) for name in self.data.columns]
+        repeated = {label for label in labels if labels.count(label) > 1}
+        return [
+            repr(name) if label in repeated else label
+            for name, label in zip(self.data.columns, labels, strict=True)
+        ]
+
+    def _values(self, labels: list[str]) -> pd.DataFrame:
+        """Return the finite values, one row per value, labelled by box."""
+        frame = self.data.copy()
+        frame.columns = labels
+        frame = frame.replace([np.inf, -np.inf], np.nan)
+        return frame.melt(var_name="series", value_name="value").dropna()
 
     def boxes(self) -> hv.BoxWhisker:
         """Build the boxplot from the current parameters.
 
         Returns:
             `hv.BoxWhisker` with one box per column of `data` that has at
-            least one value, or an empty plot (axes only) if there is no
-            data.
+            least one finite value, or an empty plot (axes only) if there is
+            no data.
         """
         series = hv.Dimension("series")
         value = hv.Dimension("value")
         if self.data is None or self.data.shape[1] == 0:
-            names: list[str] = []
             long = pd.DataFrame({"series": [], "value": []})
+            colors: dict[str, str] = {}
         else:
-            names = [str(name) for name in self.data.columns]
-            frame = self.data.copy()
-            frame.columns = names
-            long = frame.melt(var_name="series", value_name="value").dropna()
-        shown = [name for name in names if name in set(long["series"])]
+            labels = self._labels()
+            long = self._values(labels)
+            present = set(long["series"])
+            # The colour is looked up by the name of the column, as the
+            # curves do, and not by its label.
+            colors = {}
+            for name, label in zip(self.data.columns, labels, strict=True):
+                if label in present:
+                    default = DEFAULT_COLORS[len(colors) % len(DEFAULT_COLORS)]
+                    colors[label] = self.colors.get(name, default)
         plot = hv.BoxWhisker(long, series, value).opts(
             box_color="series",
-            cmap=self._series_colors(shown),
+            cmap=colors,
             xlabel="",
             ylabel="",
             xrotation=45,
             show_legend=False,
             height=self.height,
-            width=max(120, 60 * len(shown) + 60),
+            width=max(120, 60 * len(colors) + 60),
         )
         if self.y_range is not None:
             plot = plot.opts(hooks=[share_y_range(self.y_range)])
