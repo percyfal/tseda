@@ -67,6 +67,46 @@ def test_the_data_has_a_row_per_window_and_a_column_per_set(plot):
     assert data.shape == (10, 3)
 
 
+def test_the_data_holds_the_statistic_of_each_set_in_each_window(small_ts):
+    plot = OnewayStatsPlot(
+        ts=small_ts,
+        sample_sets={"a": [0, 1, 2, 3], "b": [4, 5, 6, 7]},
+        window_size=50,
+    )
+    # Sites at 10 ({0}) and 30 ({0, 1}) lie in the first window, sites at
+    # 50 ({0..3}), 70 ({4, 5}) and 90 ({3}) in the second. Of the six
+    # pairs of set a, 3 differ at a site with one derived sample and 4 at
+    # one with two; diversity is the mean per pair, divided by the span.
+    expected = pd.DataFrame(
+        {
+            "a": [(3 / 6 + 4 / 6) / 50, (3 / 6) / 50],
+            "b": [0.0, (4 / 6) / 50],
+        },
+        index=[0.0, 50.0],
+    )
+    pd.testing.assert_frame_equal(plot.data(), expected, check_freq=False)
+    plot.statistic = "Tajimas_D"
+    sets = [[0, 1, 2, 3], [4, 5, 6, 7]]
+    want = small_ts.Tajimas_D(sets, windows=[0, 50, 100], mode="site")
+    assert plot.data().to_numpy() == pytest.approx(want, nan_ok=True)
+    assert plot.data().to_numpy() != pytest.approx(
+        expected.to_numpy(), nan_ok=True
+    )
+
+
+def test_sets_with_the_same_label_each_get_a_curve(small_ts):
+    plot = OnewayStatsPlot(
+        ts=small_ts,
+        sample_sets={1: [0, 1, 2, 3], "1": [4, 5, 6, 7]},
+        window_size=50,
+    )
+    assert list(plot.data().columns) == ["1", "1 (2)"]
+    assert curve_names(plot) == ["1", "1 (2)"]
+    plot.names = {1: "same", "1": "same"}
+    assert curve_names(plot) == ["same", "same (2)"]
+    assert box_names(plot) == ["same", "same (2)"]
+
+
 def test_the_data_needs_a_tree_sequence_and_a_sample_set(ts):
     with pytest.raises(ValueError, match="sample set"):
         OnewayStatsPlot().data()
@@ -172,6 +212,28 @@ def test_the_mode_goes_back_to_site_when_the_trees_are_uncalibrated(
     plot.ts = ts
     assert plot.mode == "site"
     assert plot.param.mode.objects == ["site"]
+
+
+def test_the_trees_and_the_mode_can_be_changed_together(small_ts, ts):
+    plot = OnewayStatsPlot(ts=ts, sample_sets={"a": [0, 1, 2, 3]})
+    assert plot.param.mode.objects == ["site"]
+    plot.param.update(ts=small_ts, mode="branch", window_size=50)
+    assert plot.mode == "branch"
+    assert plot.param.mode.objects == ["branch", "site"]
+    assert curve_names(plot) == ["a"]
+
+
+def test_branch_mode_is_refused_for_uncalibrated_trees(ts):
+    with pytest.raises(ValueError, match="not available"):
+        OnewayStatsPlot(ts=ts, mode="branch")
+
+
+def test_a_mode_that_does_not_fit_new_trees_goes_back_to_site(small_ts, ts):
+    plot = OnewayStatsPlot(ts=small_ts, sample_sets={"a": [0, 1, 2, 3]})
+    plot.mode = "branch"
+    plot.param.update(ts=ts, sample_sets={"a": ts.samples()[:4].tolist()})
+    assert plot.mode == "site"
+    assert curve_names(plot) == ["a"]
 
 
 def test_the_plots_do_not_share_their_options(plot, ts):

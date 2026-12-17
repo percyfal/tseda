@@ -139,9 +139,12 @@ class OnewayStatsPlot(Viewer):
     mode = param.Selector(
         objects=["site"],
         default="site",
+        check_on_set=False,
         doc=(
             "Calculate the statistic on sites or on branches. Branch "
-            "mode is only available for calibrated trees."
+            "mode is only available for calibrated trees; for other "
+            "trees the mode goes back to `site`. It is not checked when "
+            "set, so that `ts` and `mode` can be changed together."
         ),
     )
     statistic = param.Selector(
@@ -165,19 +168,23 @@ class OnewayStatsPlot(Viewer):
     )
 
     def __init__(self, **params):
-        """Create the plot and draw it."""
-        # The modes on offer depend on the trees, so `mode` is set after
-        # `ts` and is checked against them.
-        mode = params.pop("mode", None)
+        """Create the plot and draw it.
+
+        Raises:
+            ValueError: If `mode` is not available for the trees.
+        """
         super().__init__(**params)
         self._layout = pn.Column(sizing_mode="stretch_width")
-        self._set_modes()
-        if mode is not None:
-            self.mode = mode
+        requested = self.mode
+        self._offer_modes()
+        if requested not in self.param.mode.objects:
+            raise ValueError(
+                f"Mode {requested!r} is not available for these trees; "
+                f"use one of {self.param.mode.objects}"
+            )
         self._layout[:] = self._build()
 
-    @param.depends("ts", watch=True)
-    def _set_modes(self) -> None:
+    def _offer_modes(self) -> None:
         """Offer branch mode only if the trees are calibrated."""
         calibrated = (
             self.ts is not None and self.ts.time_units != "uncalibrated"
@@ -185,8 +192,18 @@ class OnewayStatsPlot(Viewer):
         self.param.mode.objects = (
             ["branch", "site"] if calibrated else ["site"]
         )
-        if self.mode not in self.param.mode.objects:
-            self.mode = "site"
+
+    def _fix_mode(self) -> bool:
+        """Go back to site mode if the mode does not fit the trees.
+
+        Returns:
+            Whether the mode was changed (which redraws the plot).
+        """
+        self._offer_modes()
+        if self.mode in self.param.mode.objects:
+            return False
+        self.mode = "site"
+        return True
 
     @param.depends(
         "ts",
@@ -201,6 +218,8 @@ class OnewayStatsPlot(Viewer):
         watch=True,
     )
     def _update(self) -> None:
+        if self._fix_mode():
+            return  # setting the mode has redrawn the plot
         self._layout[:] = self._build()
 
     @property
@@ -225,7 +244,8 @@ class OnewayStatsPlot(Viewer):
 
         Returns:
             One row per window, indexed by window start, and one column per
-            sample set, named by `names`.
+            sample set, named by `names` (with a number added to a name
+            that another set has).
 
         Raises:
             ValueError: If there is no tree sequence or no sample set.
@@ -239,8 +259,27 @@ class OnewayStatsPlot(Viewer):
             windows=windows_from_size(self.ts, self.window_size),
             mode=self.mode,
         )
-        data.columns = [self.names.get(key, str(key)) for key in data.columns]
+        data.columns = self._labels(list(data.columns))
         return data
+
+    def _labels(self, keys: list) -> list[str]:
+        """Return the label of each sample set, which names its curve.
+
+        This is the name of the set, or the key as text if it has none. If
+        the label is already taken (two sets with one name, or keys `1`
+        and `"1"`), a number is added, so that every set gets its own
+        curve.
+        """
+        labels: list[str] = []
+        for key in keys:
+            name = self.names.get(key, str(key))
+            label = name
+            count = 1
+            while label in labels:
+                count += 1
+                label = f"{name} ({count})"
+            labels.append(label)
+        return labels
 
     def _build(self) -> list:
         """Make the contents of the plot from the current parameters."""
