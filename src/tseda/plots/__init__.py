@@ -1,0 +1,12 @@
+"""Plots of a tree sequence, with their own controls.
+
+A plot takes a `tskit.TreeSequence` and plain inputs (sample sets, names,
+colours), calls `tseda.compute` and composes `tseda.widgets`. Its options
+are `param` parameters and `controls` shows them as widgets, so the same
+plot works in a notebook and in the application. Plots do not import the
+datastore, the selection or the pages.
+"""
+
+from .stats import OnewayStatsPlot
+
+__all__ = ["OnewayStatsPlot"]

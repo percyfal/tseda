@@ -5,16 +5,11 @@ TODO:
 - add generic stats class and let oneway and multiway inherit from it
 - add xwheel zoom and pan
 - catch error / alert when using mode="branch" on uncalibrated trees
-- box plots
 """
 
-from typing import Union
-
 import holoviews as hv
-import numpy as np
 import panel as pn
 import param
-from bokeh.models import Range1d
 from holoviews.plotting.util import process_cmap
 
 from tseda import config
@@ -22,10 +17,10 @@ from tseda.compute import (
     outlier_windows,
     sample_set_pairs,
     windowed_pairwise_stat,
-    windowed_stat,
     windows_from_size,
 )
-from tseda.widgets import WindowedBoxplots, WindowedCurves
+from tseda.plots import OnewayStatsPlot
+from tseda.plots.stats import curves_and_boxplots, outlier_note
 
 from .core import View
 
@@ -33,75 +28,10 @@ hv.extension("bokeh")
 pn.extension(sizing_mode="stretch_width")
 
 
-ONEWAY_FIG_TEXT = {
-    "Tajimas_D": "**Oneway Tajimas_D plot** - Lorem Ipsum",
-    "diversity": "**Oneway Diversity plot** - Lorem Ipsum",
-}
 MULTIWAY_FIG_TEXT = {
     "Fst": "**Multiway Fst plot** - Lorem Ipsum",
     "divergence": "**Multiway divergence plot** - Lorem Ipsum",
 }
-
-
-def shared_y_range(data, padding: float = 0.05) -> Range1d:
-    """Return a y range that fits all the values of `data`, with some room.
-
-    Args:
-        data: Statistic values; NaN are ignored.
-        padding: Fraction of the span to add above and below.
-
-    Returns:
-        A range to give to several plots, to link their y axes.
-    """
-    values = data.to_numpy(dtype=float)
-    values = values[np.isfinite(values)]
-    if values.size == 0:
-        return Range1d(start=0, end=1)
-    low, high = values.min(), values.max()
-    margin = (high - low) * padding or max(abs(high), 1.0) * padding
-    return Range1d(start=low - margin, end=high + margin)
-
-
-OUTLIER_TEXT = (
-    "Stars mark empirical outliers: windows below the {low:g}th or above "
-    "the {high:g}th percentile of the values of their own curve along the "
-    "genome. This describes the distribution only; it is not a test of "
-    "significance."
-)
-
-
-def outlier_note(tail_percent: float) -> pn.pane.Markdown:
-    """Explain what the stars on the curves mean."""
-    text = OUTLIER_TEXT.format(low=tail_percent, high=100 - tail_percent)
-    return pn.pane.Markdown(text)
-
-
-def curves_and_boxplots(data, colors, ylabel, marked=None) -> pn.Row:
-    """Show windowed curves with a boxplot of their values beside them.
-
-    The two plots share the y axis, so that zooming or panning one does the
-    same in the other.
-
-    Args:
-        data: One row per window and one column per curve.
-        colors: Colour of each column, by column name.
-        ylabel: Label of the y axis of the curves.
-        marked: Optional boolean table like `data`; `True` windows get a
-            star on their curve.
-
-    Returns:
-        Row with the curves, which take most of the width, and the boxplot.
-    """
-    y_range = shared_y_range(data)
-    curves = WindowedCurves(
-        data=data,
-        colors=colors,
-        ylabel=ylabel,
-        y_range=y_range,
-        marked=marked,
-    )
-    boxes = WindowedBoxplots(data=data, colors=colors, y_range=y_range)
-    return pn.Row(curves, boxes, sizing_mode="stretch_width")
 
 
 class OutlierMarking(View):
@@ -132,51 +62,19 @@ class OutlierMarking(View):
         return [outlier_note(self.outlier_tail)]
 
 
-class OnewayStats(OutlierMarking):
-    """This class defines a view for one-way population genetic statistics
-    plots.
+class OnewayStats(View):
+    """View of the one-way population genetic statistics plot.
+
+    The plot itself, with its options, is `OnewayStatsPlot`
+    (`tseda.plots`), which knows nothing about the datastore. This page
+    reads the current selection each time it is shown and gives it to the
+    plot, and shows the options of the plot in the sidebar.
 
     Attributes:
-    mode (param.Selector):
-        A parameter to select the calculation mode ("site" or "branch").
-        Branch mode is only available for calibrated data. (default: "site")
-    statistic (param.Selector):
-        A parameter to select the statistic to calculate
-        (e.g., "Tajimas_D", "diversity").
-        Names correspond to tskit method names. (default: "diversity")
-    window_size (param.Integer):
-        A parameter to define the size of the window for window-based
-        statistics.
-        (default: 10000, bounds=(1, None))
-    sample_select_warning (pn.pane.Alert):
-        An alert panel displayed when no sample sets are selected.
-    tooltip (pn.widgets.TooltipIcon):
-        A tooltip icon providing information about the plot.
-
-    Methods:
-    tooltip() -> pn.widgets.TooltipIcon:
-            Returns a tooltip for the plot.
-    __panel__() -> pn.Column:
-        Generates the view containing the one-way statistics plot.
-        Raises a warning if no sample sets are selected.
-    sidebar() -> pn.Card:
-        Creates the sidebar panel with controls for the plot.
+        plot: The `OnewayStatsPlot` of this page.
+        sample_select_warning: Alert shown when no sample set is selected.
     """
 
-    mode = param.Selector(
-        objects=["site"],
-        default="site",
-        doc="""Select mode (site or branch) for statistics.
-        Branch mode is only available for calibrated data.""",
-    )
-    statistic = param.Selector(
-        objects=["Tajimas_D", "diversity"],
-        default="diversity",
-        doc="Select statistic. Names correspond to tskit method names.",
-    )
-    window_size = param.Integer(
-        default=10000, bounds=(1, None), doc="Size of window"
-    )
     own_widgets = ("sample_select_warning",)
 
     sample_select_warning = pn.pane.Alert(
@@ -203,41 +101,25 @@ class OnewayStats(OutlierMarking):
 
     def __init__(self, **params):
         super().__init__(**params)
-        if self.datastore.tsm.ts.time_units != "uncalibrated":
-            self.param.mode.objects = ["branch", "site"]
+        self.plot = OnewayStatsPlot(ts=self.datastore.tsm.ts)
 
-    @param.depends(
-        "mode", "statistic", "window_size", "mark_outliers", "outlier_tail"
-    )
-    def __panel__(self) -> Union[pn.Column, pn.pane.Alert]:
-        """Returns the plot.
+    def __panel__(self) -> pn.Column | pn.pane.Alert:
+        """Returns the plot, drawn from the current selection.
 
         Returns:
-            pn.Column: The layout for the plot.
+            The layout of the plot, or an alert if no sample set is
+            selected.
         """
         selection = self.datastore.selection
         sample_sets = selection.sample_sets_of()
         if len(sample_sets) < 1:
             return self.sample_select_warning
-        ts = self.datastore.tsm.ts
-        data = windowed_stat(
-            ts,
-            sample_sets,
-            stat=self.statistic,
-            windows=windows_from_size(ts, self.window_size),
-            mode=self.mode,
+        self.plot.param.update(
+            sample_sets=sample_sets,
+            names=selection.names_of(sample_sets),
+            colors=selection.color_by_name(),
         )
-        names = selection.names_of(sample_sets)
-        data.columns = [names[key] for key in data.columns]
-        marked = self.outliers_of(data)
-        plots = curves_and_boxplots(
-            data, selection.color_by_name(), self.statistic, marked
-        )
-        return pn.Column(
-            plots,
-            *self.outlier_notes(),
-            pn.pane.Markdown(ONEWAY_FIG_TEXT[self.statistic]),
-        )
+        return self.plot.__panel__()
 
     def sidebar(self) -> pn.Card:
         """Returns the content of the sidebar.
@@ -246,11 +128,7 @@ class OnewayStats(OutlierMarking):
             pn.Card: The layout for the sidebar.
         """
         return pn.Card(
-            self.param.mode,
-            self.param.statistic,
-            self.param.window_size,
-            self.param.mark_outliers,
-            self.param.outlier_tail,
+            self.plot.controls,
             collapsed=False,
             title="Oneway statistics plotting options",
             header_background=config.SIDEBAR_BACKGROUND,

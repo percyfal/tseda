@@ -1,11 +1,10 @@
 """Tests for the statistics pages."""
 
-import pandas as pd
 import panel as pn
 import pytest
-from bokeh.models import Plot
 
-from tseda.vpages.stats import MultiwayStats, OnewayStats, shared_y_range
+from tseda.plots import OnewayStatsPlot
+from tseda.vpages.stats import MultiwayStats, OnewayStats
 
 
 def curve_names(layout):
@@ -197,68 +196,51 @@ def test_the_multiway_plot_has_a_box_for_every_curve(ds, multiway):
     assert box_names(layout) == curve_names(layout)
 
 
-def test_the_curves_and_the_boxes_share_the_y_range(ds):
-    layout = OnewayStats(datastore=ds).__panel__()
-    curves, boxes = layout[0][0], layout[0][1]
-    shared = []
-    for pane in (curves, boxes):
-        plot = next(iter(pn.panel(pane).get_root().select({"type": Plot})))
-        shared.append(plot.y_range)
-    assert shared[0] is shared[1]
-
-
-def test_the_shared_y_range_fits_the_values_with_some_room():
-    data = pd.DataFrame({"a": [1.0, float("nan"), 3.0], "b": [2.0, 2.0, 2.0]})
-    y_range = shared_y_range(data)
-    assert y_range.start < 1.0 < 3.0 < y_range.end
-    assert y_range.start == pytest.approx(0.9)
-    assert y_range.end == pytest.approx(3.1)
-
-
-@pytest.mark.parametrize("value", [0.0, 5.0, float("nan")])
-def test_the_shared_y_range_of_flat_or_empty_data_has_a_span(value):
-    y_range = shared_y_range(pd.DataFrame({"a": [value, value]}))
-    assert y_range.end > y_range.start
-
-
 def stars_in(layout):
     """Return the star layers of the curves of a shown plot."""
     return [layer for layer in layout[0][0].object if not layer.label]
 
 
-def test_there_are_no_stars_until_outliers_are_switched_on(ds):
+def test_the_oneway_page_gives_the_selection_to_its_plot(ds):
+    page = OnewayStats(datastore=ds)
+    assert isinstance(page.plot, OnewayStatsPlot)
+    page.__panel__()
+    selection = ds.selection
+    sample_sets = selection.sample_sets_of()
+    assert page.plot.sample_sets == sample_sets
+    assert page.plot.names == selection.names_of(sample_sets)
+    assert page.plot.colors == selection.color_by_name()
+
+
+def test_the_oneway_page_follows_a_changed_selection(ds):
+    page = OnewayStats(datastore=ds)
+    layout = page.__panel__()
+    assert len(curve_names(layout)) > 1
+    first = next(iter(ds.selection.sample_sets_of()))
+    ds.selection.choose_sets([first])
+    layout = page.__panel__()
+    assert curve_names(layout) == [ds.selection.names()[first]]
+
+
+def test_the_oneway_page_warns_when_no_sample_set_is_selected(ds):
+    page = OnewayStats(datastore=ds)
+    ds.selection.choose_sets([])
+    assert page.__panel__() is page.sample_select_warning
+
+
+def test_the_oneway_sidebar_shows_the_options_of_the_plot(ds):
+    page = OnewayStats(datastore=ds)
+    card = page.sidebar()
+    options = page.plot.controls.widget("statistic")
+    assert isinstance(card[0], pn.Param)
+    assert list(options.options) == ["Tajimas_D", "diversity"]
+
+
+def test_the_oneway_page_marks_outliers_when_its_plot_does(ds):
     page = OnewayStats(datastore=ds)
     assert stars_in(page.__panel__()) == []
-    page.mark_outliers = True
+    page.plot.mark_outliers = True
     assert stars_in(page.__panel__()) != []
-
-
-def test_the_stars_follow_the_tail_the_user_chooses(ds):
-    page = OnewayStats(datastore=ds, mark_outliers=True)
-
-    def count():
-        return sum(len(layer) for layer in stars_in(page.__panel__()))
-
-    page.outlier_tail = 1.0
-    narrow = count()
-    page.outlier_tail = 10.0
-    assert count() > narrow
-
-
-def test_the_note_on_the_stars_says_they_are_not_a_significance_test(ds):
-    page = OnewayStats(datastore=ds, mark_outliers=True)
-    layout = page.__panel__()
-    text = " ".join(
-        pane.object for pane in layout if isinstance(pane, pn.pane.Markdown)
-    )
-    assert "not a test of significance" in text
-    assert "2.5th" in text
-    assert "97.5th" in text
-    page.mark_outliers = False
-    layout = page.__panel__()
-    assert "not a test of significance" not in " ".join(
-        pane.object for pane in layout if isinstance(pane, pn.pane.Markdown)
-    )
 
 
 def test_the_multiway_plot_marks_outliers_too(ds):
@@ -268,7 +250,8 @@ def test_the_multiway_plot_marks_outliers_too(ds):
     assert stars_in(page.__panel__()) != []
 
 
-def test_the_pages_have_their_own_outlier_options(ds):
+def test_the_pages_have_their_own_plot(ds):
     first, second = OnewayStats(datastore=ds), OnewayStats(datastore=ds)
-    first.mark_outliers = True
-    assert second.mark_outliers is False
+    first.plot.mark_outliers = True
+    assert first.plot is not second.plot
+    assert second.plot.mark_outliers is False
