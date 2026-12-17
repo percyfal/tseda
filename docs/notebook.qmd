@@ -162,6 +162,52 @@ In the application every browser session builds its own store from
 the same model, with `tseda.app.create_app(tsm)`, so one user's
 choices do not reach another.
 
+## Plots without the application
+
+The plots in `tseda.plots` take a `tskit.TreeSequence` and plain
+Python objects, and know nothing about the datastore or the pages. They
+can therefore be used with any tree sequence. Here we load the test
+file and make the sample sets from its populations:
+
+```{python }
+import json
+
+import tszip
+
+from tseda.plots import OnewayStatsPlot
+
+ts = tszip.load("../tests/data/test.trees.tsz")
+names = {
+    population.id: json.loads(population.metadata)["population"]
+    for population in ts.populations()
+}
+sample_sets = {
+    key: ts.samples(population=key).tolist() for key in [0, 1, 2]
+}
+```
+
+A plot is made once and its options are parameters. The `controls`
+property shows them as widgets:
+
+```{python }
+plot = OnewayStatsPlot(
+    ts=ts, sample_sets=sample_sets, names=names, window_size=50_000
+)
+pn.Row(plot.controls, plot)
+```
+
+The options can also be set in code, with the same effect as using the
+widgets. In an interactive notebook the plot above redraws; to change
+several at once, and redraw once, use `param.update`:
+
+```{python }
+plot.param.update(statistic="Tajimas_D", mark_outliers=True)
+plot.data().head()
+```
+
+To compare two settings, make a second plot; each plot has its own
+options.
+
 ## Accessing vpages
 
 The `vpages` module has an attribute `PAGES` that lists the available
