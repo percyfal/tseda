@@ -219,3 +219,56 @@ def test_the_shared_y_range_fits_the_values_with_some_room():
 def test_the_shared_y_range_of_flat_or_empty_data_has_a_span(value):
     y_range = shared_y_range(pd.DataFrame({"a": [value, value]}))
     assert y_range.end > y_range.start
+
+
+def stars_in(layout):
+    """Return the star layers of the curves of a shown plot."""
+    return [layer for layer in layout[0][0].object if not layer.label]
+
+
+def test_there_are_no_stars_until_outliers_are_switched_on(ds):
+    page = OnewayStats(datastore=ds)
+    assert stars_in(page.__panel__()) == []
+    page.mark_outliers = True
+    assert stars_in(page.__panel__()) != []
+
+
+def test_the_stars_follow_the_tail_the_user_chooses(ds):
+    page = OnewayStats(datastore=ds, mark_outliers=True)
+
+    def count():
+        return sum(len(layer) for layer in stars_in(page.__panel__()))
+
+    page.outlier_tail = 1.0
+    narrow = count()
+    page.outlier_tail = 10.0
+    assert count() > narrow
+
+
+def test_the_note_on_the_stars_says_they_are_not_a_significance_test(ds):
+    page = OnewayStats(datastore=ds, mark_outliers=True)
+    layout = page.__panel__()
+    text = " ".join(
+        pane.object for pane in layout if isinstance(pane, pn.pane.Markdown)
+    )
+    assert "not a test of significance" in text
+    assert "2.5th" in text
+    assert "97.5th" in text
+    page.mark_outliers = False
+    layout = page.__panel__()
+    assert "not a test of significance" not in " ".join(
+        pane.object for pane in layout if isinstance(pane, pn.pane.Markdown)
+    )
+
+
+def test_the_multiway_plot_marks_outliers_too(ds):
+    page = MultiwayStats(datastore=ds, mark_outliers=True)
+    page.set_multichoice_options()
+    page.comparisons.value = list(page.comparisons.options.values())[:1]
+    assert stars_in(page.__panel__()) != []
+
+
+def test_the_pages_have_their_own_outlier_options(ds):
+    first, second = OnewayStats(datastore=ds), OnewayStats(datastore=ds)
+    first.mark_outliers = True
+    assert second.mark_outliers is False

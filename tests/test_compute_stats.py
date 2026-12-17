@@ -3,9 +3,11 @@
 import itertools
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from tseda.compute import (
+    outlier_windows,
     sample_set_pairs,
     window_breakpoints,
     windowed_pairwise_stat,
@@ -229,3 +231,49 @@ def test_sample_set_pairs_keeps_every_pair_when_a_suffixed_label_is_taken():
     assert len(pairs) == 10
     assert sorted(pairs.values()) == sorted(itertools.combinations(names, 2))
     assert pairs["a & b & c (0, 1)"] == (0, 4)
+
+
+def test_outlier_windows_mark_the_tails_of_each_column():
+    values = np.arange(100, dtype=float)
+    df = pd.DataFrame({"a": values, "b": values[::-1] * 10}, index=values)
+    marked = outlier_windows(df, tail=0.05)
+    assert marked.index.equals(df.index)
+    assert list(marked.columns) == ["a", "b"]
+    assert marked.dtypes.eq(bool).all()
+    # Quantiles are per column: the 5% lowest and 5% highest of each.
+    assert marked["a"].sum() == marked["b"].sum() == 10
+    assert marked["a"].iloc[[0, 1, 2, 3, 4, 95, 96, 97, 98, 99]].all()
+    assert marked["b"].iloc[[0, 1, 2, 3, 4, 95, 96, 97, 98, 99]].all()
+
+
+def test_outlier_windows_use_the_distribution_of_their_own_column():
+    # 100 is extreme within "a" but ordinary within "b".
+    df = pd.DataFrame(
+        {
+            "a": [1.0, 2.0, 3.0, 4.0, 100.0],
+            "b": [100.0, 101.0, 102.0, 103.0, 100.0],
+        }
+    )
+    marked = outlier_windows(df, tail=0.1)
+    assert marked["a"].tolist() == [True, False, False, False, True]
+    assert marked["b"].tolist() == [False, False, False, True, False]
+
+
+def test_outlier_windows_ignore_missing_and_infinite_values():
+    df = pd.DataFrame(
+        {"a": [np.nan, np.inf, -np.inf, 1.0, 2.0, 3.0, 4.0, 5.0]}
+    )
+    marked = outlier_windows(df, tail=0.2)
+    assert not marked["a"].iloc[:3].any()
+    assert marked["a"].iloc[3:].tolist() == [True, False, False, False, True]
+
+
+def test_outlier_windows_of_flat_or_empty_columns_are_none():
+    df = pd.DataFrame({"flat": [2.0] * 5, "empty": [np.nan] * 5})
+    assert not outlier_windows(df).to_numpy().any()
+
+
+@pytest.mark.parametrize("tail", [0, -0.1, 0.5, 0.7, float("nan")])
+def test_outlier_windows_reject_a_bad_tail(tail):
+    with pytest.raises(ValueError, match="tail"):
+        outlier_windows(pd.DataFrame({"a": [1.0, 2.0]}), tail=tail)

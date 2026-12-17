@@ -19,6 +19,7 @@ from holoviews.plotting.util import process_cmap
 
 from tseda import config
 from tseda.compute import (
+    outlier_windows,
     sample_set_pairs,
     windowed_pairwise_stat,
     windowed_stat,
@@ -61,7 +62,21 @@ def shared_y_range(data, padding: float = 0.05) -> Range1d:
     return Range1d(start=low - margin, end=high + margin)
 
 
-def curves_and_boxplots(data, colors, ylabel) -> pn.Row:
+OUTLIER_TEXT = (
+    "Stars mark empirical outliers: windows below the {low:g}th or above "
+    "the {high:g}th percentile of the values of their own curve along the "
+    "genome. This describes the distribution only; it is not a test of "
+    "significance."
+)
+
+
+def outlier_note(tail_percent: float) -> pn.pane.Markdown:
+    """Explain what the stars on the curves mean."""
+    text = OUTLIER_TEXT.format(low=tail_percent, high=100 - tail_percent)
+    return pn.pane.Markdown(text)
+
+
+def curves_and_boxplots(data, colors, ylabel, marked=None) -> pn.Row:
     """Show windowed curves with a boxplot of their values beside them.
 
     The two plots share the y axis, so that zooming or panning one does the
@@ -71,19 +86,53 @@ def curves_and_boxplots(data, colors, ylabel) -> pn.Row:
         data: One row per window and one column per curve.
         colors: Colour of each column, by column name.
         ylabel: Label of the y axis of the curves.
+        marked: Optional boolean table like `data`; `True` windows get a
+            star on their curve.
 
     Returns:
         Row with the curves, which take most of the width, and the boxplot.
     """
     y_range = shared_y_range(data)
     curves = WindowedCurves(
-        data=data, colors=colors, ylabel=ylabel, y_range=y_range
+        data=data,
+        colors=colors,
+        ylabel=ylabel,
+        y_range=y_range,
+        marked=marked,
     )
     boxes = WindowedBoxplots(data=data, colors=colors, y_range=y_range)
     return pn.Row(curves, boxes, sizing_mode="stretch_width")
 
 
-class OnewayStats(View):
+class OutlierMarking(View):
+    """Base class of the statistics plots that can mark outlier windows."""
+
+    mark_outliers = param.Boolean(
+        default=False,
+        doc="Mark windows in the tails of the distribution with a star.",
+    )
+    outlier_tail = param.Number(
+        label="Outlier tail (%)",
+        default=2.5,
+        bounds=(0.1, 10),
+        step=0.1,
+        doc="Percent of the windows in each tail that are marked.",
+    )
+
+    def outliers_of(self, data):
+        """Return the windows to mark in `data`, or `None` if off."""
+        if not self.mark_outliers:
+            return None
+        return outlier_windows(data, tail=self.outlier_tail / 100)
+
+    def outlier_notes(self) -> list:
+        """Return the explanation of the stars, or nothing if off."""
+        if not self.mark_outliers:
+            return []
+        return [outlier_note(self.outlier_tail)]
+
+
+class OnewayStats(OutlierMarking):
     """This class defines a view for one-way population genetic statistics
     plots.
 
@@ -157,7 +206,9 @@ class OnewayStats(View):
         if self.datastore.tsm.ts.time_units != "uncalibrated":
             self.param.mode.objects = ["branch", "site"]
 
-    @param.depends("mode", "statistic", "window_size")
+    @param.depends(
+        "mode", "statistic", "window_size", "mark_outliers", "outlier_tail"
+    )
     def __panel__(self) -> Union[pn.Column, pn.pane.Alert]:
         """Returns the plot.
 
@@ -178,11 +229,14 @@ class OnewayStats(View):
         )
         names = selection.names_of(sample_sets)
         data.columns = [names[key] for key in data.columns]
+        marked = self.outliers_of(data)
         plots = curves_and_boxplots(
-            data, selection.color_by_name(), self.statistic
+            data, selection.color_by_name(), self.statistic, marked
         )
         return pn.Column(
-            plots, pn.pane.Markdown(ONEWAY_FIG_TEXT[self.statistic])
+            plots,
+            *self.outlier_notes(),
+            pn.pane.Markdown(ONEWAY_FIG_TEXT[self.statistic]),
         )
 
     def sidebar(self) -> pn.Card:
@@ -195,6 +249,8 @@ class OnewayStats(View):
             self.param.mode,
             self.param.statistic,
             self.param.window_size,
+            self.param.mark_outliers,
+            self.param.outlier_tail,
             collapsed=False,
             title="Oneway statistics plotting options",
             header_background=config.SIDEBAR_BACKGROUND,
@@ -203,7 +259,7 @@ class OnewayStats(View):
         )
 
 
-class MultiwayStats(View):
+class MultiwayStats(OutlierMarking):
     """This class defines a view for multi-way population genetic statistics
     plots.
 
@@ -336,7 +392,13 @@ class MultiwayStats(View):
         )
 
     @pn.depends(
-        "mode", "statistic", "window_size", "colormap", "comparisons.value"
+        "mode",
+        "statistic",
+        "window_size",
+        "colormap",
+        "comparisons.value",
+        "mark_outliers",
+        "outlier_tail",
     )
     def __panel__(self):
         """Returns the multiway plot.
@@ -384,9 +446,12 @@ class MultiwayStats(View):
         colors = {
             sspair: colormap_list[i] for i, sspair in enumerate(data.columns)
         }
-        plots = curves_and_boxplots(data, colors, self.statistic)
+        marked = self.outliers_of(data)
+        plots = curves_and_boxplots(data, colors, self.statistic, marked)
         return pn.Column(
-            plots, pn.pane.Markdown(MULTIWAY_FIG_TEXT[self.statistic])
+            plots,
+            *self.outlier_notes(),
+            pn.pane.Markdown(MULTIWAY_FIG_TEXT[self.statistic]),
         )
 
     def sidebar(self) -> pn.Card:
@@ -399,6 +464,8 @@ class MultiwayStats(View):
             self.param.mode,
             self.param.statistic,
             self.param.window_size,
+            self.param.mark_outliers,
+            self.param.outlier_tail,
             self.comparisons,
             self.param.colormap,
             collapsed=False,

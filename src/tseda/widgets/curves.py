@@ -54,6 +54,14 @@ class WindowedCurves(Viewer):
             "entry get the default colour cycle."
         ),
     )
+    marked = param.DataFrame(
+        default=None,
+        doc=(
+            "Windows to mark with a star on their curve: a boolean table "
+            "with the index and columns of `data`, `True` for a marked "
+            "window. By default nothing is marked."
+        ),
+    )
     xlabel = param.String(default="Genome position (bp)", doc="x axis label")
     ylabel = param.String(default="Statistic", doc="y axis label")
     legend_position = param.Selector(
@@ -83,6 +91,7 @@ class WindowedCurves(Viewer):
     @param.depends(
         "data",
         "colors",
+        "marked",
         "xlabel",
         "ylabel",
         "legend_position",
@@ -109,6 +118,7 @@ class WindowedCurves(Viewer):
                 self._make_curve(self.data, name, position, statistic)
                 for name in self.data.columns
             ]
+            curves += self._make_markers(position, statistic)
         overlay = hv.Overlay(curves).opts(
             legend_position=self.legend_position,
             height=self.height,
@@ -134,6 +144,38 @@ class WindowedCurves(Viewer):
         if name in self.colors:
             curve = curve.opts(color=self.colors[name])
         return curve
+
+    def _make_markers(
+        self, position: hv.Dimension, statistic: hv.Dimension
+    ) -> list[hv.Scatter]:
+        """Return one set of stars per column that has marked windows.
+
+        The stars have no label, so they do not appear in the legend.
+        """
+        if self.marked is None:
+            return []
+        if self.marked.shape != self.data.shape:
+            raise ValueError(
+                f"`marked` has shape {self.marked.shape} but `data` has "
+                f"shape {self.data.shape}"
+            )
+        markers = []
+        for i, name in enumerate(self.data.columns):
+            rows = self.marked.iloc[:, i].to_numpy(dtype=bool)
+            if not rows.any():
+                continue
+            stars = hv.Scatter(
+                (
+                    self.data.index.to_numpy()[rows],
+                    self.data[name].to_numpy()[rows],
+                ),
+                position,
+                statistic,
+            ).opts(marker="star", size=12, line_color="black")
+            if name in self.colors:
+                stars = stars.opts(color=self.colors[name])
+            markers.append(stars)
+        return markers
 
     def __panel__(self) -> pn.pane.HoloViews:
         """Return the pane that Panel displays for this widget."""
