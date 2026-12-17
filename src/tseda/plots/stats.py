@@ -489,16 +489,21 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
             self._refreshing = False
 
     def _chosen_pairs_are_relabelled(self, options: dict) -> bool:
-        """Tell whether a chosen pair has another label in `options`."""
+        """Tell whether a chosen pair has another label in `options`.
+
+        A pair is the same pair whichever set comes first.
+        """
         old_labels = {
-            pair: label
+            frozenset(pair): label
             for label, pair in dict(self.comparisons.options).items()
         }
-        new_labels = {pair: label for label, pair in options.items()}
+        new_labels = {
+            frozenset(pair): label for label, pair in options.items()
+        }
         return any(
-            pair in old_labels
-            and pair in new_labels
-            and old_labels[pair] != new_labels[pair]
+            frozenset(pair) in old_labels
+            and frozenset(pair) in new_labels
+            and old_labels[frozenset(pair)] != new_labels[frozenset(pair)]
             for pair in self._chosen
         )
 

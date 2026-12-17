@@ -576,6 +576,25 @@ def test_a_pair_stays_chosen_when_its_sets_change_places(small_ts):
     assert curve_names(plot) == ["A-B"]
 
 
+def test_a_renamed_pair_gets_its_new_label_after_its_sets_changed_places(
+    small_ts,
+):
+    sets = {"A": [0, 1], "B": [2, 3], "C": [4, 5]}
+    plot = MultiwayStatsPlot(ts=small_ts, sample_sets=sets, window_size=50)
+    plot.comparisons.value = [("A", "B")]
+    model = plot.comparisons.get_root()
+    plot.sample_sets = {
+        "B": [2, 3],
+        "A": [0, 1],
+        "C": [4, 5],
+        "D": [6, 7],
+    }
+    assert model.value == ["B & A"]
+    plot.names = {"A": "Renamed"}
+    assert model.value == ["B & Renamed"]
+    assert curve_names(plot) == ["Renamed-B"]
+
+
 def test_a_pair_set_in_code_keeps_its_order(small_ts):
     sets = {"A": [0, 1], "B": [2, 3]}
     plot = MultiwayStatsPlot(ts=small_ts, sample_sets=sets, window_size=50)
