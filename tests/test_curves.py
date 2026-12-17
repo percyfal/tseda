@@ -4,6 +4,7 @@ import holoviews as hv
 import pandas as pd
 import panel as pn
 import pytest
+from bokeh.models import Legend
 
 from tseda.widgets import WindowedCurves
 
@@ -67,3 +68,74 @@ def test_renders_to_bokeh_model(df):
     widget = WindowedCurves(data=df)
     root = pn.panel(widget).get_root()
     assert root is not None
+
+
+def stars(overlay):
+    """Return the marker layers of an overlay (curves have labels)."""
+    return [layer for layer in overlay if not layer.label]
+
+
+def test_no_stars_by_default(df):
+    assert stars(WindowedCurves(data=df).curves()) == []
+
+
+def test_marked_windows_get_a_star_on_their_curve(df):
+    marked = pd.DataFrame(
+        {"a": [False, False, True], "b": [True, False, True]}, index=df.index
+    )
+    overlay = WindowedCurves(
+        data=df, marked=marked, colors={"a": "#111111", "b": "#222222"}
+    ).curves()
+    first, second = stars(overlay)
+    assert list(first.dimension_values(0)) == [200.0]
+    assert list(first.dimension_values(1)) == [3.0]
+    assert list(second.dimension_values(0)) == [0.0, 200.0]
+    assert list(second.dimension_values(1)) == [3.0, 1.0]
+    assert labels(overlay)[:2] == ["a", "b"]  # curves come first
+
+
+def test_a_curve_without_marked_windows_gets_no_star(df):
+    marked = pd.DataFrame(
+        {"a": [False] * 3, "b": [False, True, False]}, index=df.index
+    )
+    layers = stars(WindowedCurves(data=df, marked=marked).curves())
+    assert len(layers) == 1
+    assert list(layers[0].dimension_values(1)) == [2.0]
+
+
+def test_the_stars_are_not_in_the_legend(df):
+    marked = pd.DataFrame({"a": [True] * 3, "b": [True] * 3}, index=df.index)
+    widget = WindowedCurves(data=df, marked=marked)
+    scatters = [
+        layer for layer in widget.curves() if isinstance(layer, hv.Scatter)
+    ]
+    assert len(scatters) == 2
+    root = pn.panel(widget).get_root()
+    legend = next(iter(root.select({"type": Legend})))
+    assert [item.label.value for item in legend.items] == ["a", "b"]
+
+
+def test_new_marked_windows_redraw_the_plot(df):
+    widget = WindowedCurves(data=df)
+    assert stars(widget._pane.object) == []
+    widget.marked = pd.DataFrame(
+        {"a": [True, False, False], "b": [False] * 3}, index=df.index
+    )
+    assert len(stars(widget._pane.object)) == 1
+
+
+def test_marked_windows_must_fit_the_data(df):
+    widget = WindowedCurves(data=df)
+    with pytest.raises(ValueError, match="shape"):
+        WindowedCurves(data=df, marked=df.iloc[:2] > 0)
+    assert widget.marked is None
+
+
+def test_marked_windows_are_checked_also_when_there_are_no_curves():
+    empty = pd.DataFrame(index=[0, 1])
+    marked = pd.DataFrame({"a": [True, False]})
+    with pytest.raises(ValueError, match="shape"):
+        WindowedCurves(data=empty, marked=marked)
+    # A matching (empty) table, or none, still gives an empty plot.
+    assert len(WindowedCurves(data=empty, marked=empty > 0).curves()) == 1
+    assert len(WindowedCurves(data=empty).curves()) == 1

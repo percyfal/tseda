@@ -10,6 +10,7 @@ from .individuals import individual_populations
 from .stats import (
     ONEWAY_STATS,
     PAIRWISE_STATS,
+    outlier_windows,
     sample_set_pairs,
     window_breakpoints,
     windowed_pairwise_stat,
@@ -30,6 +31,7 @@ __all__ = [
     "individual_populations",
     "lonlat_to_mercator",
     "node_css",
+    "outlier_windows",
     "sample_nodes",
     "sample_set_pairs",
     "tree_index_at",

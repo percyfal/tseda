@@ -276,3 +276,45 @@ def windowed_pairwise_stat(
         index=breakpoints[:-1],
         columns=pd.Index(list(pairs), tupleize_cols=False),
     )
+
+
+def outlier_windows(data: pd.DataFrame, tail: float = 0.025) -> pd.DataFrame:
+    """Find the windows whose value is extreme within their own series.
+
+    A window is an outlier if its value is below the `tail` quantile or
+    above the `1 - tail` quantile of the finite values of its column,
+    i.e. of that series along the whole genome. This is an empirical
+    description of the distribution only: it is not a significance test and
+    uses no null model or correction for testing many windows.
+
+    Args:
+        data: Statistic values; one row per window, one column per series.
+        tail: Fraction of the values in each tail, between 0 and 0.5
+            (exclusive).
+
+    Returns:
+        Boolean data frame with the index and columns of `data`; `True`
+        marks an outlier window. Missing and infinite values are never
+        outliers, and a column without finite values has none.
+
+    Raises:
+        ValueError: If `tail` is not between 0 and 0.5 (exclusive).
+
+    Examples:
+        >>> df = pd.DataFrame({"a": [0.0, 1.0, 2.0, 3.0, 100.0]})
+        >>> outlier_windows(df, tail=0.1)["a"].tolist()
+        [True, False, False, False, True]
+    """
+    if not 0 < tail < 0.5:
+        raise ValueError(f"tail must be between 0 and 0.5, got {tail!r}")
+    values = data.to_numpy(dtype=float)
+    marked = np.zeros(values.shape, dtype=bool)
+    for column in range(values.shape[1]):
+        finite = np.isfinite(values[:, column])
+        if not finite.any():
+            continue
+        low, high = np.quantile(values[finite, column], [tail, 1 - tail])
+        marked[finite, column] = (values[finite, column] < low) | (
+            values[finite, column] > high
+        )
+    return pd.DataFrame(marked, index=data.index, columns=data.columns)
