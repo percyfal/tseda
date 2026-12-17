@@ -90,23 +90,35 @@ class WindowedBoxplots(Viewer):
     def _labels(self) -> list[str]:
         """Return the label of each column, which names its box.
 
-        This is the column name as text. If two columns give the same text
-        (for example `1` and `"1"`), their labels are made distinct, so that
-        they do not share a box.
+        This is the column name as text. If the text of a column is already
+        taken (for example `1` and `"1"`), a number is added, so that no two
+        columns share a box.
         """
-        labels = [str(name) for name in self.data.columns]
-        repeated = {label for label in labels if labels.count(label) > 1}
-        return [
-            repr(name) if label in repeated else label
-            for name, label in zip(self.data.columns, labels, strict=True)
-        ]
+        labels: list[str] = []
+        for name in self.data.columns:
+            label = str(name)
+            count = 1
+            while label in labels:
+                count += 1
+                label = f"{name} ({count})"
+            labels.append(label)
+        return labels
 
     def _values(self, labels: list[str]) -> pd.DataFrame:
-        """Return the finite values, one row per value, labelled by box."""
-        frame = self.data.copy()
-        frame.columns = labels
-        frame = frame.replace([np.inf, -np.inf], np.nan)
-        return frame.melt(var_name="series", value_name="value").dropna()
+        """Return the finite values, one row per value, labelled by box.
+
+        The table is built from the values and not with `DataFrame.melt`, so
+        that a column may have any name (`melt` fails for one called
+        "value").
+        """
+        values = self.data.to_numpy(dtype=float)
+        long = pd.DataFrame(
+            {
+                "series": np.repeat(labels, values.shape[0]),
+                "value": values.T.ravel(),
+            }
+        )
+        return long[np.isfinite(long["value"])]
 
     def boxes(self) -> hv.BoxWhisker:
         """Build the boxplot from the current parameters.

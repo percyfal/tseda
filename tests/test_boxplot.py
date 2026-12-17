@@ -128,3 +128,20 @@ def test_infinite_values_are_left_out_like_missing_ones():
     boxes = WindowedBoxplots(data=data).boxes()
     assert series(boxes) == ["b"]
     assert list(boxes.data["value"]) == [1.0]
+
+
+def test_many_columns_with_the_same_text_still_get_their_own_boxes():
+    data = pd.DataFrame(
+        {1: [1.0, 2.0], "1": [10.0, 20.0], "'1'": [100.0, 200.0]}
+    )
+    boxes = WindowedBoxplots(data=data).boxes()
+    pooled = boxes.data.groupby("series")["value"].apply(sorted).tolist()
+    assert sorted(pooled) == [[1.0, 2.0], [10.0, 20.0], [100.0, 200.0]]
+
+
+@pytest.mark.parametrize("name", ["value", "series"])
+def test_a_column_may_have_any_name(name):
+    data = pd.DataFrame({name: [1.0, 2.0], "b": [3.0, 4.0]})
+    boxes = WindowedBoxplots(data=data).boxes()
+    assert sorted(series(boxes)) == sorted([name, "b"])
+    assert len(boxes.data) == 4
