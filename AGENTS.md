@@ -27,7 +27,9 @@ starting a task. Do not add `.claude/` to git or to `.gitignore`.
 Layers; dependencies point downward only:
 
 ```text
-app/        composes pages, sidebars, template (Panel)
+app/        composes pages, sidebars, template (Panel); pages in vpages/
+plots       tree sequence + plain sample sets in; calls compute, composes
+            widgets, has its own controls (tseda/plots/, being introduced)
 selection   which samples / sample sets / windows are active
 compute     pure functions on tskit objects and DataFrames (tseda/compute/)
 widgets     plotting widgets: plain inputs in, draw, emit events
@@ -35,6 +37,19 @@ widgets     plotting widgets: plain inputs in, draw, emit events
 
 - Widgets take plain inputs (arrays, DataFrames, `tskit.TreeSequence`,
   colour maps) as `param` parameters. They never import `DataStore`.
+- Plots (`tseda/plots/`) are the plots a notebook user wants: they take a
+  `tskit.TreeSequence` and plain inputs (`sample_sets: dict`, names,
+  colours), call `compute` and compose widgets, and carry their own
+  options as `param` parameters plus a `controls` panel, so the same
+  plot and options work in a notebook and in the app. They never import
+  `DataStore`, `selection` or `vpages`. A page in `vpages/` only reads the
+  datastore and the selection, passes plain inputs to a plot, puts the
+  plot's `controls` in its sidebar and passes selection changes on.
+  Notebooks import `tseda.plots`, never `vpages`.
+- The package is being introduced: the statistics page moves first, then
+  one page at a time. Until a page has moved, its plotting and options
+  are still in `vpages/` (legacy, see above); do not add new features
+  there, but build them as a plot in `tseda/plots/` when you can.
 - Compute code does no plotting, holds no Panel widgets and keeps no
   application state, so it can be tested and used from notebooks.
 - Work in very small steps; each step should leave the app working.
@@ -77,6 +92,7 @@ Only prepare or open a pull request when asked. Target branch is
 | `src/tseda/`         | Python package                                              |
 | `src/tseda/compute/` | pure computation on `tskit` objects                         |
 | `src/tseda/widgets/` | plotting widgets (`param.Parameterized` + `__panel__`)      |
+| `src/tseda/plots/`   | tree sequence plots with controls (notebook and app; new)   |
 | `src/tseda/vpages/`  | application pages (partly legacy, keep them thin)           |
 | `docs/`              | project documentation                                       |
 | `tests/`             | pytest tests (doctests also run via `--doctest-modules`)    |
@@ -117,7 +133,7 @@ environment or the lock file.
   hand-format.
 - Ruff checks docstrings (Google style) and extra rule families. Legacy
   modules are exempt via `per-file-ignores` in `pyproject.toml`; new code
-  (`compute/`, `widgets/`, tests) must pass without exemptions. Do not
+  (`compute/`, `widgets/`, `plots/`, tests) must pass without exemptions. Do not
   add new entries to that list, and do not silence a rule with `noqa`
   unless the reason is stated next to it.
 - Type checking: `uv run basedpyright` (slow; run by hand or as the
@@ -125,7 +141,7 @@ environment or the lock file.
 - CLI commands are defined in `src/tseda/__main__.py` with `click`.
   Shared options are small decorator helpers (e.g. `log_filter_option`,
   `log_level`); reuse them instead of redeclaring options.
-- New compute functions and widgets get a test in `tests/` that uses a
+- New compute functions, widgets and plots get a test in `tests/` that uses a
   tiny synthetic input (e.g. `tskit.Tree.generate_balanced`) rather
   than a large data file.
 
