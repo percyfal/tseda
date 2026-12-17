@@ -1,5 +1,6 @@
 """Tests for the statistics plots, which need no datastore."""
 
+import holoviews as hv
 import pandas as pd
 import panel as pn
 import pytest
@@ -105,6 +106,27 @@ def test_sets_with_the_same_label_each_get_a_curve(small_ts):
     plot.names = {1: "same", "1": "same"}
     assert curve_names(plot) == ["same", "same (2)"]
     assert box_names(plot) == ["same", "same (2)"]
+
+
+def test_a_set_with_a_suffixed_label_keeps_the_colour_of_its_name(small_ts):
+    plot = OnewayStatsPlot(
+        ts=small_ts,
+        sample_sets={0: [0, 1], 1: [2, 3], 2: [4, 5]},
+        names={0: "x", 1: "x", 2: "x (2)"},
+        colors={"x": "red", "x (2)": "blue"},
+        window_size=50,
+    )
+    labels = ["x", "x (2)", "x (2) (2)"]
+    want = {"x": "red", "x (2)": "red", "x (2) (2)": "blue"}
+    assert curve_names(plot) == labels
+    curve_colors = {}
+    for layer in curves_of(plot):
+        if layer.label:
+            style = hv.Store.lookup_options("bokeh", layer, "style")
+            curve_colors[layer.label] = style.kwargs.get("color")
+    assert curve_colors == want
+    boxes = plot.__panel__()[0][1].object
+    assert boxes.opts.get().kwargs["cmap"] == want
 
 
 def test_the_data_needs_a_tree_sequence_and_a_sample_set(ts):

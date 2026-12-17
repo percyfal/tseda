@@ -259,27 +259,38 @@ class OnewayStatsPlot(Viewer):
             windows=windows_from_size(self.ts, self.window_size),
             mode=self.mode,
         )
-        data.columns = self._labels(list(data.columns))
+        data.columns = [label for label, _ in self._labels(data.columns)]
         return data
 
-    def _labels(self, keys: list) -> list[str]:
-        """Return the label of each sample set, which names its curve.
+    def _labels(self, keys) -> list[tuple[str, str]]:
+        """Return the label and the name of each sample set.
 
-        This is the name of the set, or the key as text if it has none. If
-        the label is already taken (two sets with one name, or keys `1`
-        and `"1"`), a number is added, so that every set gets its own
-        curve.
+        The name is the name of the set, or the key as text if it has none.
+        The label names the curve: it is the name, unless that is already
+        taken (two sets with one name, or keys `1` and `"1"`), in which
+        case a number is added, so that every set gets its own curve.
         """
-        labels: list[str] = []
+        pairs: list[tuple[str, str]] = []
+        taken: set[str] = set()
         for key in keys:
             name = self.names.get(key, str(key))
             label = name
             count = 1
-            while label in labels:
+            while label in taken:
                 count += 1
                 label = f"{name} ({count})"
-            labels.append(label)
-        return labels
+            taken.add(label)
+            pairs.append((label, name))
+        return pairs
+
+    def _label_colors(self) -> dict[str, str]:
+        """Return the colour of each label: that of the name of the set."""
+        pairs = self._labels(self.sample_sets)
+        return {
+            label: self.colors[name]
+            for label, name in pairs
+            if name in self.colors
+        }
 
     def _build(self) -> list:
         """Make the contents of the plot from the current parameters."""
@@ -293,7 +304,9 @@ class OnewayStatsPlot(Viewer):
         if self.mark_outliers:
             marked = outlier_windows(data, tail=self.outlier_tail / 100)
             notes.append(outlier_note(self.outlier_tail))
-        plots = curves_and_boxplots(data, self.colors, self.statistic, marked)
+        plots = curves_and_boxplots(
+            data, self._label_colors(), self.statistic, marked
+        )
         caption = pn.pane.Markdown(ONEWAY_FIG_TEXT[self.statistic])
         return [plots, *notes, caption]
 
