@@ -3,7 +3,7 @@
 import panel as pn
 import pytest
 
-from tseda.plots import OnewayStatsPlot
+from tseda.plots import MultiwayStatsPlot, OnewayStatsPlot
 from tseda.vpages.stats import MultiwayStats, OnewayStats
 
 
@@ -24,9 +24,11 @@ def multiway():
 
     def show(ds, comparisons=None):
         page = MultiwayStats(datastore=ds)
-        page.set_multichoice_options()
-        chosen = comparisons or list(page.comparisons.options.values())[:1]
-        page.comparisons.value = chosen
+        page.__panel__()
+        chosen = (
+            comparisons or list(page.plot.comparisons.options.values())[:1]
+        )
+        page.plot.comparisons.value = chosen
         return page.__panel__()
 
     return show
@@ -65,13 +67,13 @@ def test_a_set_without_a_row_is_labelled_in_the_multiway_plot(
 
 def test_the_multiway_options_follow_the_selected_sets(ds):
     page = MultiwayStats(datastore=ds)
-    page.set_multichoice_options()
+    page.__panel__()
     count = len(ds.selection.sample_sets_of())
-    assert len(page.comparisons.options) == count * (count - 1) // 2
+    assert len(page.plot.comparisons.options) == count * (count - 1) // 2
     first = next(iter(ds.selection.sample_sets_of()))
     ds.selection.choose_sets([first])
-    page.set_multichoice_options()
-    assert page.comparisons.options == {}
+    assert page.__panel__() is page.sample_select_warning
+    assert page.plot.comparisons.options == {}
 
 
 def test_the_oneway_plot_shows_the_new_name_when_shown_again(ds):
@@ -81,28 +83,33 @@ def test_the_oneway_plot_shows_the_new_name_when_shown_again(ds):
     assert "Renamed" in curve_names(layout)
 
 
-def shown(page):
-    """Return the pane of a page, as the browser binds it."""
-    return pn.panel(page.__panel__)
+def test_the_multiway_page_gives_the_selection_to_its_plot(ds):
+    page = MultiwayStats(datastore=ds)
+    assert isinstance(page.plot, MultiwayStatsPlot)
+    page.__panel__()
+    selection = ds.selection
+    sample_sets = selection.sample_sets_of()
+    assert page.plot.sample_sets == sample_sets
+    assert page.plot.names == selection.names_of(sample_sets)
 
 
-def options_of(page):
-    """Return the choices offered by the comparisons of a page.
-
-    A choice is the pair of sample set ids; the page shows the names.
-    """
-    options = dict(page.comparisons.param.values()["options"])
-    return list(options.values())
-
-
-def test_the_comparisons_of_a_page_are_its_own(ds):
+def test_a_choice_redraws_only_the_page_it_was_made_on(ds):
     first = MultiwayStats(datastore=ds)
     second = MultiwayStats(datastore=ds)
-    first.set_multichoice_options()
-    assert first.comparisons is not second.comparisons
-    assert options_of(first)
-    assert options_of(second) == []
-    assert list(MultiwayStats.comparisons.param.values()["options"]) == []
+    first_layout, second_layout = first.__panel__(), second.__panel__()
+    first_choice, second_choice = list(
+        first.plot.comparisons.options.values()
+    )[:2]
+
+    first.plot.comparisons.value = [first_choice]
+    assert second.plot.comparisons.value == []
+    assert curve_names(first_layout) == [label_of(ds, first_choice)]
+    assert "Select which" in second_layout[0].object
+
+    second.plot.comparisons.value = [second_choice]
+    assert first.plot.comparisons.value == [first_choice]
+    assert curve_names(second_layout) == [label_of(ds, second_choice)]
+    assert curve_names(first_layout) == [label_of(ds, first_choice)]
 
 
 def label_of(ds, comparison):
@@ -112,43 +119,13 @@ def label_of(ds, comparison):
     return f"{names[first]}-{names[second]}"
 
 
-def drawn(pane):
-    """Return the curve labels of a shown page, or its message.
-
-    `ParamMethod` keeps what it has drawn in `_pane`; it has no public
-    accessor for it.
-    """
-    inner = pane._pane
-    if isinstance(inner, pn.Column):
-        return curve_names(inner)
-    return inner.object
-
-
-def test_a_choice_redraws_only_the_page_it_was_made_on(ds):
-    first = MultiwayStats(datastore=ds)
-    second = MultiwayStats(datastore=ds)
-    for page in (first, second):
-        page.set_multichoice_options()
-    first_pane, second_pane = shown(first), shown(second)
-    second_before = drawn(second_pane)
-    first_choice, second_choice = options_of(first)[:2]
-
-    first.comparisons.value = [first_choice]
-    assert second.comparisons.value == []
-    assert drawn(first_pane) == [label_of(ds, first_choice)]
-    assert drawn(second_pane) == second_before
-
-    second.comparisons.value = [second_choice]
-    assert first.comparisons.value == [first_choice]
-    assert drawn(second_pane) == [label_of(ds, second_choice)]
-    assert drawn(first_pane) == [label_of(ds, first_choice)]
-
-
 def test_the_options_show_the_names_of_the_sample_sets(ds):
     page = MultiwayStats(datastore=ds)
-    page.set_multichoice_options()
+    page.__panel__()
     names = ds.selection.names()
-    for label, (first, second) in page.comparisons.options.items():
+    options = page.plot.comparisons.options
+    assert options
+    for label, (first, second) in options.items():
         assert label == f"{names[first]} & {names[second]}"
 
 
@@ -156,34 +133,35 @@ def test_the_options_follow_a_renamed_sample_set(ds):
     first, second = list(ds.selection.sample_sets_of())[:2]
     ds.selection.rename_sample_set(first, "Renamed")
     page = MultiwayStats(datastore=ds)
-    page.set_multichoice_options()
+    page.__panel__()
     other = ds.selection.names()[second]
-    assert page.comparisons.options[f"Renamed & {other}"] == (first, second)
+    options = page.plot.comparisons.options
+    assert options[f"Renamed & {other}"] == (first, second)
 
 
 def test_a_chosen_pair_is_drawn_when_the_names_contain_an_ampersand(ds):
     first, second = list(ds.selection.sample_sets_of())[:2]
     ds.selection.rename_sample_set(first, "A & B")
     page = MultiwayStats(datastore=ds)
-    page.set_multichoice_options()
+    page.__panel__()
     other = ds.selection.names()[second]
-    page.comparisons.value = [(first, second)]
-    layout = page.__panel__()
-    assert curve_names(layout) == [f"A & B-{other}"]
+    page.plot.comparisons.value = [(first, second)]
+    assert curve_names(page.__panel__()) == [f"A & B-{other}"]
 
 
 def test_the_browser_gets_the_new_label_of_a_chosen_renamed_pair(ds):
     first, second = list(ds.selection.sample_sets_of())[:2]
     page = MultiwayStats(datastore=ds)
-    page.set_multichoice_options()
-    page.comparisons.value = [(first, second)]
-    model = page.comparisons.get_root()
+    page.__panel__()
+    comparisons = page.plot.comparisons
+    comparisons.value = [(first, second)]
+    model = comparisons.get_root()
     old_label = model.value[0]
     ds.selection.rename_sample_set(first, "Renamed")
-    page.set_multichoice_options()
+    page.__panel__()
     other = ds.selection.names()[second]
     assert model.value == [f"Renamed & {other}"] != [old_label]
-    assert page.comparisons.value == [(first, second)]
+    assert comparisons.value == [(first, second)]
 
 
 def test_the_oneway_plot_has_a_box_for_every_curve(ds):
@@ -243,11 +221,22 @@ def test_the_oneway_page_marks_outliers_when_its_plot_does(ds):
     assert stars_in(page.__panel__()) != []
 
 
-def test_the_multiway_plot_marks_outliers_too(ds):
-    page = MultiwayStats(datastore=ds, mark_outliers=True)
-    page.set_multichoice_options()
-    page.comparisons.value = list(page.comparisons.options.values())[:1]
+def test_the_multiway_page_marks_outliers_when_its_plot_does(ds):
+    page = MultiwayStats(datastore=ds)
+    page.__panel__()
+    page.plot.comparisons.value = list(page.plot.comparisons.options.values())[
+        :1
+    ]
+    assert stars_in(page.__panel__()) == []
+    page.plot.mark_outliers = True
     assert stars_in(page.__panel__()) != []
+
+
+def test_the_multiway_sidebar_shows_the_options_and_the_pairs(ds):
+    page = MultiwayStats(datastore=ds)
+    card = page.sidebar()
+    assert page.plot.comparisons in card[0]
+    assert card.title == "Multiway statistics plotting options"
 
 
 def test_the_pages_have_their_own_plot(ds):
@@ -255,3 +244,9 @@ def test_the_pages_have_their_own_plot(ds):
     first.plot.mark_outliers = True
     assert first.plot is not second.plot
     assert second.plot.mark_outliers is False
+
+
+def test_the_multiway_pages_have_their_own_plot_and_comparisons(ds):
+    first, second = MultiwayStats(datastore=ds), MultiwayStats(datastore=ds)
+    assert first.plot is not second.plot
+    assert first.plot.comparisons is not second.plot.comparisons

@@ -5,9 +5,10 @@ import pandas as pd
 import panel as pn
 import pytest
 from bokeh.models import Plot
+from holoviews.plotting.util import process_cmap
 
-from tseda.plots import OnewayStatsPlot
-from tseda.plots.stats import shared_y_range
+from tseda.plots import MultiwayStatsPlot, OnewayStatsPlot
+from tseda.plots.stats import COLORMAPS, shared_y_range
 
 NAMES = {0: "CEU", 1: "CHB", 2: "YRI"}
 
@@ -293,3 +294,230 @@ def test_the_shared_y_range_fits_the_values_with_some_room():
 def test_the_shared_y_range_of_flat_or_empty_data_has_a_span(value):
     y_range = shared_y_range(pd.DataFrame({"a": [value, value]}))
     assert y_range.end > y_range.start
+
+
+# Multiway plot
+
+
+@pytest.fixture
+def multiway(ts, sample_sets):
+    """Return a plot of the pair CEU & CHB (keys 0 and 1)."""
+    plot = MultiwayStatsPlot(
+        ts=ts, sample_sets=sample_sets, names=NAMES, window_size=100_000
+    )
+    plot.comparisons.value = [(0, 1)]
+    return plot
+
+
+def style_colors(plot):
+    """Return the colour of each curve of a plot, by label."""
+    colors = {}
+    for layer in curves_of(plot):
+        if layer.label:
+            style = hv.Store.lookup_options("bokeh", layer, "style")
+            colors[layer.label] = style.kwargs.get("color")
+    return colors
+
+
+def test_the_multiway_options_are_the_pairs_of_the_sample_sets(multiway):
+    assert multiway.comparisons.options == {
+        "CEU & CHB": (0, 1),
+        "CEU & YRI": (0, 2),
+        "CHB & YRI": (1, 2),
+    }
+
+
+def test_there_is_a_curve_and_a_box_for_every_chosen_pair(multiway):
+    assert curve_names(multiway) == ["CEU-CHB"]
+    multiway.comparisons.value = [(0, 1), (2, 1)]
+    assert curve_names(multiway) == ["CEU-CHB", "YRI-CHB"]
+    assert box_names(multiway) == ["CEU-CHB", "YRI-CHB"]
+
+
+def test_the_multiway_plot_asks_for_what_it_needs(ts, sample_sets):
+    assert "two sample sets" in texts_of(MultiwayStatsPlot())
+    one = MultiwayStatsPlot(ts=ts, sample_sets={0: sample_sets[0]})
+    assert "two sample sets" in texts_of(one)
+    plot = MultiwayStatsPlot(ts=ts, sample_sets=sample_sets)
+    assert "Select which sample sets to compare" in texts_of(plot)
+    plot.comparisons.value = [(0, 1)]
+    assert "Select which sample sets" not in texts_of(plot)
+
+
+def test_the_multiway_data_holds_the_statistic_of_each_pair(small_ts):
+    plot = MultiwayStatsPlot(
+        ts=small_ts,
+        sample_sets={"a": [0, 1, 2, 3], "b": [4, 5, 6, 7]},
+        window_size=50,
+    )
+    plot.comparisons.value = [("a", "b")]
+    plot.statistic = "divergence"
+    # Of the 16 pairs between the sets, 4 differ at the site at 10 and 8 at
+    # the site at 30 (first window); 16, 8 and 4 pairs differ at the sites
+    # at 50, 70 and 90 (second). Divergence is the mean per pair, divided by
+    # the span of the window.
+    expected = pd.DataFrame(
+        {"a-b": [(4 + 8) / 16 / 50, (16 + 8 + 4) / 16 / 50]},
+        index=[0.0, 50.0],
+    )
+    pd.testing.assert_frame_equal(plot.data(), expected, check_freq=False)
+    plot.statistic = "Fst"
+    sets = [[0, 1, 2, 3], [4, 5, 6, 7]]
+    want = small_ts.Fst(sets, indexes=[(0, 1)], windows=[0, 50, 100])
+    assert plot.data().to_numpy() == pytest.approx(want, nan_ok=True)
+
+
+def test_the_multiway_data_needs_a_chosen_pair(ts, sample_sets):
+    plot = MultiwayStatsPlot(ts=ts, sample_sets=sample_sets)
+    with pytest.raises(ValueError, match="pair"):
+        plot.data()
+    with pytest.raises(ValueError, match="pair"):
+        MultiwayStatsPlot().data()
+
+
+def test_pairs_with_the_same_label_each_get_a_curve(small_ts):
+    plot = MultiwayStatsPlot(
+        ts=small_ts,
+        sample_sets={0: [0, 1], 1: [2, 3], 2: [4, 5]},
+        names={0: "x", 1: "x", 2: "x"},
+        window_size=50,
+    )
+    plot.comparisons.value = [(0, 1), (0, 2)]
+    assert list(plot.data().columns) == ["x-x", "x-x (2)"]
+    assert curve_names(plot) == ["x-x", "x-x (2)"]
+    assert box_names(plot) == ["x-x", "x-x (2)"]
+
+
+def test_the_pairs_get_the_colours_of_the_colormap_in_order(multiway):
+    multiway.comparisons.value = [(0, 1), (0, 2), (1, 2)]
+
+    def expected(name):
+        cmap = COLORMAPS[name]
+        return process_cmap(cmap.name, provider=cmap.provider)[:3]
+
+    labels = ["CEU-CHB", "CEU-YRI", "CHB-YRI"]
+    assert list(style_colors(multiway).values()) == expected("glasbey_dark")
+    multiway.colormap = "glasbey_light"
+    assert list(style_colors(multiway)) == labels
+    assert list(style_colors(multiway).values()) == expected("glasbey_light")
+    assert expected("glasbey_light") != expected("glasbey_dark")
+
+
+def test_a_pair_of_a_set_that_is_not_given_is_not_drawn(multiway, sample_sets):
+    multiway.comparisons.value = [(0, 1), (0, 2)]
+    assert curve_names(multiway) == ["CEU-CHB", "CEU-YRI"]
+    multiway.sample_sets = {0: sample_sets[0], 1: sample_sets[1]}
+    assert curve_names(multiway) == ["CEU-CHB"]
+    assert multiway.comparisons.options == {"CEU & CHB": (0, 1)}
+    # The pair stays chosen, so it comes back with its set.
+    multiway.sample_sets = sample_sets
+    assert curve_names(multiway) == ["CEU-CHB", "CEU-YRI"]
+
+
+def test_the_options_follow_a_renamed_sample_set(multiway):
+    multiway.names = {**NAMES, 0: "Renamed"}
+    assert multiway.comparisons.options["Renamed & CHB"] == (0, 1)
+    assert curve_names(multiway) == ["Renamed-CHB"]
+
+
+def test_a_chosen_pair_is_drawn_when_the_names_contain_an_ampersand(multiway):
+    multiway.names = {**NAMES, 0: "A & B"}
+    assert curve_names(multiway) == ["A & B-CHB"]
+
+
+def test_the_browser_gets_the_new_label_of_a_chosen_renamed_pair(multiway):
+    model = multiway.comparisons.get_root()
+    old_label = model.value[0]
+    multiway.names = {**NAMES, 0: "Renamed"}
+    assert model.value == ["Renamed & CHB"] != [old_label]
+    assert multiway.comparisons.value == [(0, 1)]
+
+
+def test_a_renamed_pair_is_drawn_once(multiway):
+    builds = []
+    original = multiway._build
+
+    def counting():
+        builds.append(1)
+        return original()
+
+    multiway._build = counting
+    multiway.names = {**NAMES, 0: "Renamed"}
+    assert len(builds) == 1
+
+
+def test_several_multiway_parameters_are_applied_with_one_redraw(multiway):
+    builds = []
+    original = multiway._build
+
+    def counting():
+        builds.append(1)
+        return original()
+
+    multiway._build = counting
+    multiway.param.update(
+        statistic="divergence", window_size=200_000, colormap="glasbey_light"
+    )
+    assert len(builds) == 1
+
+
+def test_the_multiway_plots_have_their_own_comparisons(multiway, ts):
+    other = MultiwayStatsPlot(ts=ts, sample_sets=multiway.sample_sets)
+    assert other.comparisons is not multiway.comparisons
+    assert other.comparisons.value == []
+    other.comparisons.value = [(1, 2)]
+    assert multiway.comparisons.value == [(0, 1)]
+    assert curve_names(multiway) == ["CEU-CHB"]
+
+
+def test_a_new_multiway_statistic_and_window_size_redraw_the_plot(multiway):
+    assert "Fst" in texts_of(multiway)
+    multiway.statistic = "divergence"
+    assert "divergence" in texts_of(multiway)
+    multiway.window_size = 500_000
+    assert multiway.data().shape == (2, 1)
+
+
+def test_the_multiway_plot_marks_outliers_when_asked(multiway):
+    assert stars_of(multiway) == []
+    multiway.param.update(mark_outliers=True, window_size=20_000)
+    assert stars_of(multiway) != []
+    assert "not a test of significance" in texts_of(multiway)
+
+
+def test_the_multiway_plot_has_the_modes_that_fit_its_trees(small_ts, ts):
+    plot = MultiwayStatsPlot(ts=small_ts, mode="branch")
+    assert plot.param.mode.objects == ["branch", "site"]
+    plot.param.update(ts=ts, window_size=100_000)
+    assert plot.mode == "site"
+    with pytest.raises(ValueError, match="not available"):
+        MultiwayStatsPlot(ts=ts, mode="branch")
+
+
+def test_the_multiway_controls_hold_the_options_and_the_choice_of_pairs(
+    multiway,
+):
+    controls = multiway.controls
+    assert multiway.comparisons in controls
+    options, _, colormap = controls
+    for name in ["mode", "statistic", "window_size", "mark_outliers"]:
+        assert options.widget(name) is not None
+    colormap.widget("colormap").value = "glasbey_light"
+    assert multiway.colormap == "glasbey_light"
+    options.widget("statistic").value = "divergence"
+    assert "divergence" in texts_of(multiway)
+
+
+def test_several_oneway_options_are_applied_with_one_redraw(plot):
+    builds = []
+    original = plot._build
+
+    def counting():
+        builds.append(1)
+        return original()
+
+    plot._build = counting
+    plot.param.update(
+        statistic="Tajimas_D", window_size=200_000, mark_outliers=True
+    )
+    assert len(builds) == 1

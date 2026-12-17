@@ -174,7 +174,7 @@ import json
 
 import tszip
 
-from tseda.plots import OnewayStatsPlot
+from tseda.plots import MultiwayStatsPlot, OnewayStatsPlot
 
 ts = tszip.load("../tests/data/test.trees.tsz")
 names = {
@@ -207,6 +207,19 @@ plot.data().head()
 
 To compare two settings, make a second plot; each plot has its own
 options.
+
+`MultiwayStatsPlot` plots a statistic between pairs of sample sets. Its
+`controls` include the choice of pairs, which lists the pairs by the
+names of the sample sets (for example `CHB & YRI`); in code, set the
+pairs of sample set keys to compare:
+
+```{python }
+multiway = MultiwayStatsPlot(
+    ts=ts, sample_sets=sample_sets, names=names, window_size=50_000
+)
+multiway.comparisons.value = [(0, 1), (0, 2)]
+pn.Row(multiway.controls, multiway)
+```
 
 ## Accessing vpages
 
@@ -315,7 +328,7 @@ pairs by the names of the sample sets (for example `CHB & YRI`), or set
 the pairs of sample set ids to compare:
 
 ```{python }
-stats.multiway.comparisons.value = [(0, 1), (0, 2)]
+stats.multiway.plot.comparisons.value = [(0, 1), (0, 2)]
 stats.multiway
 ```
 

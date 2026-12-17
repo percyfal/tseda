@@ -7,6 +7,6 @@ plot works in a notebook and in the application. Plots do not import the
 datastore, the selection or the pages.
 """
 
-from .stats import OnewayStatsPlot
+from .stats import MultiwayStatsPlot, OnewayStatsPlot
 
-__all__ = ["OnewayStatsPlot"]
+__all__ = ["MultiwayStatsPlot", "OnewayStatsPlot"]
