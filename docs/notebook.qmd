@@ -174,7 +174,12 @@ import json
 
 import tszip
 
-from tseda.plots import MultiwayStatsPlot, OnewayStatsPlot
+from tseda.plots import (
+    GNNBarPlot,
+    GNNHaplotypePlot,
+    MultiwayStatsPlot,
+    OnewayStatsPlot,
+)
 
 ts = tszip.load("../tests/data/test.trees.tsz")
 names = {
@@ -219,6 +224,39 @@ multiway = MultiwayStatsPlot(
 )
 multiway.comparisons.value = [(0, 1), (0, 2)]
 pn.Row(multiway.controls, multiway)
+```
+
+`GNNBarPlot` shows the genealogical nearest neighbour (GNN) proportions of
+every sample as stacked bars, grouped by sample set. Hover over a bar to
+see its individual, if you give the names of the individuals:
+
+```{python }
+bars = GNNBarPlot(
+    ts=ts,
+    sample_sets=sample_sets,
+    names=names,
+    individual_names={
+        individual.id: json.loads(individual.metadata)["SM"]
+        for individual in ts.individuals()
+    },
+)
+pn.Row(bars.controls, bars)
+```
+
+`GNNHaplotypePlot` shows the GNN proportions of haplotypes along the
+genome, one plot for each of the sample nodes you give it, here the two
+nodes of one individual. These values are calculated on the fly and may
+be slow for large samples:
+
+```{python }
+haplotypes = GNNHaplotypePlot(
+    ts=ts,
+    sample_sets=sample_sets,
+    names=names,
+    nodes=ts.individual(12).nodes.tolist(),
+    window_size=100_000,
+)
+pn.Row(haplotypes.controls, haplotypes)
 ```
 
 ## Accessing vpages

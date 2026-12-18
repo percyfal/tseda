@@ -27,12 +27,16 @@ def use_sample_sets(ds, monkeypatch, sample_sets):
     )
 
 
-def test_vbar_page_draws_a_bar_per_sample_grouped_by_set_name(ds, monkeypatch):
+def test_vbar_page_gives_the_selection_to_the_plot(ds, monkeypatch):
     sample_sets = populated(ds, 2)
     use_sample_sets(ds, monkeypatch, sample_sets)
-    widget = VBar(datastore=ds).__panel__()
-    assert isinstance(widget, StackedBar)
+    page = VBar(datastore=ds)
+    layout = page.__panel__()
+    assert layout is page.plot.__panel__()
     names = ds.selection.names()
+    colors = ds.selection.color_by_name()
+    widget = page.plot.bars
+    assert isinstance(widget, StackedBar)
     expected = [
         (names[key], node)
         for key, nodes in sample_sets.items()
@@ -40,14 +44,16 @@ def test_vbar_page_draws_a_bar_per_sample_grouped_by_set_name(ds, monkeypatch):
     ]
     assert widget.data.index.tolist() == expected
     assert widget.data.columns.tolist() == [names[key] for key in sample_sets]
-    assert widget.details.index.equals(widget.data.index)
-    assert list(widget.details.columns) == ["individual", "name"]
+    for column in widget.data.columns:
+        assert widget.colors[column] == colors[column]
 
 
 def test_vbar_page_hover_details_belong_to_the_sample(ds, monkeypatch):
     use_sample_sets(ds, monkeypatch, populated(ds, 2))
     ts = ds.tsm.ts
-    details = VBar(datastore=ds).__panel__().details
+    page = VBar(datastore=ds)
+    page.__panel__()
+    details = page.plot.bars.details
     for node in (3, 6):
         individual = ts.node(node).individual
         # Nodes and individuals are numbered differently (two nodes each).
@@ -58,164 +64,136 @@ def test_vbar_page_hover_details_belong_to_the_sample(ds, monkeypatch):
         assert row["name"] == expected
 
 
-def test_vbar_page_colours_follow_the_sample_set_names(ds, monkeypatch):
-    use_sample_sets(ds, monkeypatch, populated(ds, 2))
-    widget = VBar(datastore=ds).__panel__()
-    by_name = ds.selection.color_by_name()
-    for column in widget.data.columns:
-        assert widget.colors[column] == by_name[column]
-
-
 def test_vbar_page_drops_sample_sets_without_nodes(ds, monkeypatch):
     sample_sets = {**populated(ds, 2), 99: []}
     use_sample_sets(ds, monkeypatch, sample_sets)
-    widget = VBar(datastore=ds).__panel__()
+    page = VBar(datastore=ds)
+    page.__panel__()
     names = ds.selection.names()
     expected = [names[key] for key in populated(ds, 2)]
-    assert widget.data.columns.tolist() == expected
-
-
-def test_vbar_page_sorts_by_the_chosen_sample_set(ds, monkeypatch):
-    use_sample_sets(ds, monkeypatch, populated(ds, 2))
-    page = VBar(datastore=ds)
-    name = next(iter(ds.selection.names().values()))
-    page.sorting = name
-    page.sort_order = "Descending"
-    widget = page.__panel__()
-    assert widget.sort_by == name
-    assert widget.sort_order == "Descending"
+    assert page.plot.bars.data.columns.tolist() == expected
+    assert page.plot.param.sorting.objects == ["", *expected]
 
 
 def test_vbar_page_warns_if_no_sample_set_has_nodes(ds, monkeypatch):
     use_sample_sets(ds, monkeypatch, {99: []})
-    assert isinstance(VBar(datastore=ds).__panel__(), pn.pane.Alert)
-
-
-def test_vbar_page_sort_options_are_the_plotted_sample_sets(ds, monkeypatch):
-    # An unselected set, or one without nodes, cannot be a sort column.
-    sample_sets = {**populated(ds, 1), 99: []}
-    use_sample_sets(ds, monkeypatch, sample_sets)
     page = VBar(datastore=ds)
-    plotted = [ds.selection.names()[key] for key in populated(ds, 1)]
-    page.__panel__()
-    assert page.param.sorting.objects == ["", *plotted]
+    assert page.__panel__() is page.warning_pane
+    assert page.plot.bars is None
 
 
-def test_vbar_page_clears_a_sort_choice_that_is_no_longer_plotted(
-    ds, monkeypatch
-):
+def test_vbar_page_follows_a_changed_selection(ds, monkeypatch):
     names = ds.selection.names()
     first, second = list(populated(ds, 2))
     use_sample_sets(ds, monkeypatch, populated(ds, 2))
     page = VBar(datastore=ds)
-    page.sorting = names[second]
-    assert page.__panel__().sort_by == names[second]
+    page.__panel__()
+    page.plot.sorting = names[second]
+    assert page.plot.bars.sort_by == names[second]
     use_sample_sets(ds, monkeypatch, {first: populated(ds, 2)[first]})
-    widget = page.__panel__()
-    assert page.sorting is None
-    assert widget.sort_by is None
-    assert widget.data.columns.tolist() == [names[first]]
+    page.__panel__()
+    assert page.plot.sorting is None
+    assert page.plot.bars.data.columns.tolist() == [names[first]]
 
 
-def test_vbar_page_sort_direction_is_disabled_without_a_sort_column(
-    ds, monkeypatch
-):
-    use_sample_sets(ds, monkeypatch, populated(ds, 2))
+def test_vbar_page_has_the_options_of_the_plot_in_the_sidebar(ds):
     page = VBar(datastore=ds)
-    select = page.sidebar()[1]
-    assert select.disabled
-    page.sorting = next(iter(ds.selection.names().values()))
-    assert not select.disabled
+    card = page.sidebar()
+    assert len(card) == 1
+    assert len(card[0]) == 2  # sort by, sort order
 
 
-def haplotype_widgets(ds, page):
-    nodes = ds.selection.individuals["nodes"][page.individual_id]
-    return page.plots(nodes, populated_sample_sets(ds))
+def haplotype_areas(ds, page):
+    page.__panel__()
+    return page.plot.areas
 
 
 def test_haplotype_page_draws_an_area_plot_per_node(ds):
-    page = GNNHaplotype(datastore=ds, individual_id=0, window_size=50000)
+    page = GNNHaplotype(datastore=ds, individual_id=0)
+    page.plot.window_size = 50000
     nodes = ds.selection.individuals["nodes"][0]
-    widgets = haplotype_widgets(ds, page)
-    assert len(widgets) == len(nodes)
+    areas = haplotype_areas(ds, page)
+    assert len(areas) == len(nodes)
     ts = ds.tsm.ts
     windows = windows_from_size(ts, 50000)
     names = ds.selection.names()
     sample_sets = populated_sample_sets(ds)
-    for node, widget in zip(nodes, widgets, strict=True):
+    colors = ds.selection.color_by_name()
+    for node, area in zip(nodes, areas, strict=True):
         expected = gnn_haplotypes(ts, [node], sample_sets, windows)
-        assert widget.data.index.tolist() == [
+        assert area.data.index.tolist() == [
             (start, end) for _, start, end in expected.index
         ]
-        assert widget.data.columns.tolist() == [names[k] for k in sample_sets]
+        assert area.data.columns.tolist() == [names[k] for k in sample_sets]
         np.testing.assert_allclose(
-            widget.data.to_numpy(), expected.to_numpy(), equal_nan=True
+            area.data.to_numpy(), expected.to_numpy(), equal_nan=True
         )
-
-
-def test_haplotype_page_plots_differ_between_haplotypes(ds):
-    page = GNNHaplotype(datastore=ds, individual_id=0, window_size=50000)
-    first, second = haplotype_widgets(ds, page)[:2]
-    assert not np.array_equal(
-        first.data.to_numpy(), second.data.to_numpy(), equal_nan=True
-    )
-
-
-def test_haplotype_page_colours_follow_the_sample_set_names(ds):
-    page = GNNHaplotype(datastore=ds, individual_id=0, window_size=50000)
-    by_name = ds.selection.color_by_name()
-    for widget in haplotype_widgets(ds, page):
-        for column in widget.data.columns:
-            assert widget.colors[column] == by_name[column]
+        for column in area.data.columns:
+            assert area.colors[column] == colors[column]
 
 
 def test_haplotype_page_headings_name_the_nodes(ds):
-    page = GNNHaplotype(datastore=ds, individual_id=0, window_size=50000)
+    page = GNNHaplotype(datastore=ds, individual_id=0)
     nodes = ds.selection.individuals["nodes"][0]
     headings = [
-        w.object for w in page.__panel__() if type(w) is pn.pane.Markdown
+        w.object
+        for w in page.__panel__().objects[-1]
+        if type(w) is pn.pane.Markdown
     ]
     assert headings == [
         f"### Haplotype {i} (sample id {node})" for i, node in enumerate(nodes)
     ]
 
 
-def test_haplotype_page_shows_one_plot_pane_per_node(ds):
-    page = GNNHaplotype(datastore=ds, individual_id=0, window_size=50000)
-    nodes = ds.selection.individuals["nodes"][0]
-    panes = [w for w in page.__panel__() if isinstance(w, pn.pane.Bokeh)]
-    assert len(panes) == len(nodes)
-    # Each pane shows the data of its own node (not one plot twice).
-    data = page.gnn(nodes, populated_sample_sets(ds))
-    for pane, node in zip(panes, nodes, strict=True):
-        shown = pane.object.renderers[0].data_source.data
-        expected = data.xs(node, level="node")
-        for position, name in enumerate(expected.columns):
-            np.testing.assert_allclose(
-                shown[f"s{position}"],
-                np.repeat(expected[name].to_numpy(), 2),  # drawn as steps
-            )
-    first, second = (p.object.renderers[0].data_source.data for p in panes[:2])
-    assert not np.allclose(first["s0"], second["s0"])
+def test_haplotype_page_shows_the_plot_of_its_own_individual(ds):
+    page = GNNHaplotype(datastore=ds, individual_id=0)
+    column = page.__panel__()
+    assert page.plot.__panel__() in column.objects
+    first = [a.data.to_numpy() for a in page.plot.areas]
+    page.individual_id = 1
+    column = page.__panel__()
+    assert page.plot.__panel__() in column.objects
+    second = [a.data.to_numpy() for a in page.plot.areas]
+    nodes = ds.selection.individuals["nodes"][1]
+    assert page.plot.nodes == [int(node) for node in nodes]
+    assert not np.array_equal(first[0], second[0], equal_nan=True)
 
 
 def test_haplotype_page_warns_if_no_sample_set_has_nodes(ds, monkeypatch):
     use_sample_sets(ds, monkeypatch, {99: []})
     page = GNNHaplotype(datastore=ds, individual_id=0)
     column = page.__panel__()
-    assert not any(isinstance(w, pn.pane.Bokeh) for w in column)
+    assert page.plot.__panel__() not in column.objects
     assert page.warning_pane.visible
 
 
 def test_haplotype_page_asks_for_an_individual_id(ds):
-    column = GNNHaplotype(datastore=ds).__panel__()
-    assert not any(isinstance(w, pn.pane.Bokeh) for w in column)
+    page = GNNHaplotype(datastore=ds)
+    column = page.__panel__()
+    assert page.plot.__panel__() not in column.objects
+    assert page.plot.areas == []
+
+
+def test_haplotype_page_rejects_an_unknown_individual(ds):
+    page = GNNHaplotype(datastore=ds, individual_id=10_000)
+    column = page.__panel__()
+    assert page.plot.__panel__() not in column.objects
+    assert page.individual_id_warning.visible
+
+
+def test_the_options_of_the_plot_are_in_the_sidebar(ds):
+    page = GNNHaplotype(datastore=ds)
+    card = page.sidebar()
+    labels = [getattr(w, "name", None) for w in card[1]]
+    assert card[0].name == "Individual id"
+    assert labels == ["Window size", "Link x-axes"]
 
 
 def linked_page(ds, monkeypatch):
     use_sample_sets(ds, monkeypatch, populated(ds, 2))
     page = IGNNPage(datastore=ds)
-    return page, page.geomap.__panel__(), page.vbar.__panel__()
+    page.vbar.__panel__()
+    return page, page.geomap.__panel__(), page.vbar.plot.bars
 
 
 def test_the_page_links_the_map_and_the_bars_by_individual(ds, monkeypatch):
@@ -244,8 +222,8 @@ def test_a_rebuilt_bar_plot_keeps_the_highlight(ds, monkeypatch):
     page, geomap, old = linked_page(ds, monkeypatch)
     individual = int(geomap.data.index[0])
     geomap.highlighted = [individual]
-    page.vbar.sorting = next(iter(ds.selection.names().values()))
-    new = page.vbar.__panel__()
+    page.vbar.plot.sorting = next(iter(ds.selection.names().values()))
+    new = page.vbar.plot.bars
     assert new is not old
     assert new.highlighted == page.highlight.nodes()
     geomap.highlighted = []
@@ -275,11 +253,13 @@ def test_the_page_makes_its_own_highlight_when_it_is_given_none(ds):
 def test_the_page_does_not_read_the_legacy_tables(no_legacy_tables):
     ds = no_legacy_tables
     names = set(ds.selection.names().values())
-    widget = VBar(datastore=ds).__panel__()
-    assert isinstance(widget, StackedBar)
-    assert set(widget.data.columns) <= names
-    haplotypes = GNNHaplotype(datastore=ds, individual_id=0, window_size=50000)
-    assert any(isinstance(w, pn.pane.Bokeh) for w in haplotypes.__panel__())
+    bars = VBar(datastore=ds)
+    bars.__panel__()
+    assert isinstance(bars.plot.bars, StackedBar)
+    assert set(bars.plot.bars.data.columns) <= names
+    haplotypes = GNNHaplotype(datastore=ds, individual_id=0)
+    haplotypes.__panel__()
+    assert len(haplotypes.plot.areas) == 2
     page = IGNNPage(datastore=ds)
     assert page.highlight.param.values()["individual_nodes"]
     page.__panel__()
@@ -287,25 +267,26 @@ def test_the_page_does_not_read_the_legacy_tables(no_legacy_tables):
 
 def test_a_set_without_a_row_is_labelled_and_grey(ds_unnamed):
     ds = ds_unnamed
-    widget = VBar(datastore=ds).__panel__()
+    bars = VBar(datastore=ds)
+    bars.__panel__()
+    widget = bars.plot.bars
     assert "Set -1" in widget.data.columns
     assert "Set -1" in widget.data.index.get_level_values("sample set")
     assert widget.param.values()["colors"]["Set -1"] == NO_COLOR
-    page = GNNHaplotype(datastore=ds, individual_id=0, window_size=50000)
-    sample_sets = populated_sample_sets(ds)
-    assert "Set -1" in page.gnn(
-        ds.selection.individuals["nodes"][0], sample_sets
-    )
-    plots = page.plots(ds.selection.individuals["nodes"][0], sample_sets)
-    assert plots[0].param.values()["colors"]["Set -1"] == NO_COLOR
+    page = GNNHaplotype(datastore=ds, individual_id=0)
+    page.__panel__()
+    area = page.plot.areas[0]
+    assert "Set -1" in area.data.columns
+    assert area.param.values()["colors"]["Set -1"] == NO_COLOR
 
 
 def test_a_rename_is_shown_when_the_page_is_shown_again(ds):
     first = next(iter(ds.selection.sample_sets_of()))
     ds.selection.rename_sample_set(first, "Renamed")
-    widget = VBar(datastore=ds).__panel__()
-    assert "Renamed" in widget.data.columns
-    assert "Renamed" in widget.colors
+    page = VBar(datastore=ds)
+    page.__panel__()
+    assert "Renamed" in page.plot.bars.data.columns
+    assert "Renamed" in page.plot.bars.colors
 
 
 def test_the_bar_plot_is_unlinked_when_the_warning_replaces_it(
@@ -314,6 +295,7 @@ def test_the_bar_plot_is_unlinked_when_the_warning_replaces_it(
     page, geomap, bars = linked_page(ds, monkeypatch)
     use_sample_sets(ds, monkeypatch, {})
     assert page.vbar.__panel__() is page.vbar.warning_pane
+    assert page.vbar.plot.bars is None
     individual = int(geomap.data.index[0])
     geomap.highlighted = [individual]
     assert bars.highlighted == []  # the old plot no longer follows
@@ -322,40 +304,3 @@ def test_the_bar_plot_is_unlinked_when_the_warning_replaces_it(
     bars.highlighted = [int(ds.tsm.ts.individual(individual).nodes[0])]
     bars.highlighted = []
     assert page.highlight.individuals == [individual]
-
-
-def test_haplotype_plots_share_their_x_axis_by_default(ds):
-    page = GNNHaplotype(datastore=ds, individual_id=0, window_size=50000)
-    first, second = haplotype_widgets(ds, page)[:2]
-    assert page.link_x_axes
-    assert first.x_range is not None
-    assert first.x_range is second.x_range
-    assert first.figure().x_range is second.figure().x_range
-
-
-def test_haplotype_plots_keep_their_own_x_axes_when_not_linked(ds):
-    page = GNNHaplotype(
-        datastore=ds, individual_id=0, window_size=50000, link_x_axes=False
-    )
-    first, second = haplotype_widgets(ds, page)[:2]
-    assert first.x_range is None
-    assert first.figure().x_range is not second.figure().x_range
-
-
-def test_the_link_is_made_again_when_the_plots_are_redrawn(ds):
-    page = GNNHaplotype(datastore=ds, individual_id=0, window_size=50000)
-    before = {
-        w.object.x_range for w in page.__panel__() if type(w) is pn.pane.Bokeh
-    }
-    page.window_size = 100000
-    after = {
-        w.object.x_range for w in page.__panel__() if type(w) is pn.pane.Bokeh
-    }
-    assert len(before) == len(after) == 1
-    assert before != after  # a new individual or window size starts unzoomed
-
-
-def test_the_option_is_in_the_sidebar(ds):
-    page = GNNHaplotype(datastore=ds)
-    labels = [getattr(w, "name", None) for w in page.sidebar()]
-    assert "Link x-axes" in labels

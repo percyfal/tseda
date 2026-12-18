@@ -20,12 +20,10 @@ from typing import Union
 import pandas as pd
 import panel as pn
 import param
-from bokeh.models import DataRange1d
 
 from tseda import config, selection
-from tseda.compute import gnn_haplotypes, gnn_samples, windows_from_size
+from tseda.plots import GNNBarPlot, GNNHaplotypePlot
 from tseda.selection import Highlight, individual_nodes, link_highlight
-from tseda.widgets import StackedArea, StackedBar
 
 from .core import View
 from .map import GeoMap
@@ -48,43 +46,27 @@ def populated_sample_sets(datastore) -> dict:
 
 
 class GNNHaplotype(View):
-    """Make GNN haplotype plot. This class creates a Panel object that displays
-    a GNN haplotype plot for a selected individual.
+    """View of the GNN haplotype plot of one individual.
+
+    The plot itself, with its options, is `GNNHaplotypePlot`
+    (`tseda.plots`), which knows nothing about the datastore. This page
+    reads the individual and the current selection, gives the nodes of the
+    individual and the sample sets to the plot, and shows the options of
+    the plot in the sidebar.
 
     Attributes:
         individual_id (int): the ID of the individual to visualize (0-indexed).
         Defaults to None.
-        window_size (int): The size of the window to use for visualization.
-        Defaults to 10000. Must be greater than 0.
+        plot: The `GNNHaplotypePlot` of this page.
         warning_pane (pn.Alert): a warning panel that is displayed if no
         samples are selected.
         individual_id_warning (pn.Alert): a warning panel that is displayed
         if an invalid individual ID is entered.
-
-    Methods:
-        gnn(nodes, sample_sets) -> pd.DataFrame: gets the data for the plots.
-        plots(nodes, sample_sets) -> list[StackedArea]: one plot per node.
-        __panel__() -> pn.Column: Defines the layout of the main content area
-        or sends out a warning message if the user input isn't valid.
-        sidebar() -> pn.Card: Defines the layout of the sidebar content area.
     """
 
     individual_id = param.Integer(
         default=None,
         doc="Individual ID (0-indexed)",
-    )
-
-    window_size = param.Integer(
-        default=10000, bounds=(1, None), doc="Size of window"
-    )
-
-    link_x_axes = param.Boolean(
-        default=True,
-        label="Link x-axes",
-        doc=(
-            "Zoom and pan the plots of the haplotypes together. They keep "
-            "their own x-axes if this is off."
-        ),
     )
 
     own_widgets = ("warning_pane", "individual_id_warning")
@@ -102,51 +84,9 @@ class GNNHaplotype(View):
         visible=False,
     )
 
-    def gnn(self, nodes: list, sample_sets: dict) -> pd.DataFrame:
-        """Creates the data for the haplotype GNN plots.
-
-        Args:
-            nodes (list): The sample node ids (haplotypes) of the individual.
-            sample_sets (dict): Sample set id mapped to a non-empty list of
-            sample node ids, as returned by `populated_sample_sets`.
-
-        Returns:
-            pd.DataFrame: One row per node and window, indexed by (node,
-            start, end), with the GNN proportions of each sample set
-            (labelled by name) as columns.
-        """
-        names = self.datastore.selection.names_of(sample_sets)
-        ts = self.datastore.tsm.ts
-        windows = windows_from_size(ts, self.window_size)
-        df = gnn_haplotypes(ts, nodes, sample_sets, windows)
-        df.columns = [names[key] for key in df.columns]
-        return df
-
-    def plots(self, nodes: list, sample_sets: dict) -> list[StackedArea]:
-        """Creates one area plot per haplotype.
-
-        Args:
-            nodes (list): The sample node ids (haplotypes) of the individual.
-            sample_sets (dict): Sample set id mapped to a non-empty list of
-            sample node ids, as returned by `populated_sample_sets`.
-
-        Returns:
-            list[StackedArea]: The plot of each node, in the order of
-            `nodes`.
-        """
-        data = self.gnn(nodes, sample_sets)
-        colors = self.datastore.selection.colors_of(sample_sets)
-        # One range shared by the plots links their x-axes. It is made for
-        # each call, so a new individual or window size starts unzoomed.
-        x_range = DataRange1d() if self.link_x_axes else None
-        return [
-            StackedArea(
-                data=data.xs(node, level="node"),
-                colors=colors,
-                x_range=x_range,
-            )
-            for node in nodes
-        ]
+    def __init__(self, **params):
+        super().__init__(**params)
+        self.plot = GNNHaplotypePlot(ts=self.datastore.tsm.ts)
 
     def check_inputs(self, inds: pd.core.frame.DataFrame) -> tuple:
         """Checks the inputs to the GNN Haplotype plot.
@@ -195,18 +135,18 @@ class GNNHaplotype(View):
             self.individual_id_warning.visible = True
             return (None, info_column)
 
-    @pn.depends("individual_id", "window_size", "link_x_axes")
-    def __panel__(self, **params) -> pn.Column:
-        """Returns the main content for the GNN Haplotype plot which is
-        retrieved from the `datastore.tsm.ts` attribute.
+    @pn.depends("individual_id")
+    def __panel__(self) -> pn.Column:
+        """Returns the plot of the individual, drawn from the selection.
 
         Returns:
-            pn.Column: One `StackedArea` per haplotype of the individual,
-            or a warning message if the input isn't validated.
+            pn.Column: The plot of the haplotypes of the individual, or a
+            warning message if the input isn't validated. A new window
+            size or axis link changes the plot itself.
         """
 
-        inds = self.datastore.selection.individuals
-        nodes, info_column = self.check_inputs(inds)
+        selection = self.datastore.selection
+        nodes, info_column = self.check_inputs(selection.individuals)
         if nodes is None:
             return info_column
         sample_sets = populated_sample_sets(self.datastore)
@@ -219,12 +159,13 @@ class GNNHaplotype(View):
         column = pn.Column(header, self.warning_pane)
         if not sample_sets:
             return column
-        plots = self.plots(nodes, sample_sets)
-        for i, (node, plot) in enumerate(zip(nodes, plots, strict=True)):
-            column.append(
-                pn.pane.Markdown(f"### Haplotype {i} (sample id {node})")
-            )
-            column.append(plot)
+        self.plot.param.update(
+            nodes=[int(node) for node in nodes],
+            sample_sets=sample_sets,
+            names=selection.names_of(sample_sets),
+            colors=selection.colors_of(sample_sets),
+        )
+        column.append(self.plot)
         return column
 
     def sidebar(self) -> pn.Card:
@@ -237,8 +178,7 @@ class GNNHaplotype(View):
         """
         return pn.Card(
             self.param.individual_id,
-            self.param.window_size,
-            self.param.link_x_axes,
+            self.plot.controls,
             self.individual_id_warning,
             collapsed=False,
             title="GNN haplotype options",
@@ -249,41 +189,22 @@ class GNNHaplotype(View):
 
 
 class VBar(View):
-    """Make VBar plot of GNN output. This class creates a Panel object that
-    displays a VBar plot of the sample sets.
+    """View of the GNN bar plot of the selected samples.
+
+    The plot itself, with its sort options, is `GNNBarPlot`
+    (`tseda.plots`), which knows nothing about the datastore or the
+    selection. This page reads the current selection each time it is shown
+    and gives it to the plot, shows the options of the plot in the sidebar,
+    and links the bars of the plot to `highlight`.
 
     Attributes:
-        sorting (pn.Selector): the selected population to base the sort order
-        on.
-        sort_order (pn.Selector): the selected sorting order
-        (Ascending/Descending)
+        plot: The `GNNBarPlot` of this page.
         highlight (Highlight): Optional model shared with other plots.
         The bars of the highlighted individuals are selected, and
         brushing bars sets it. Without it the plot is not linked.
         warning_pane (pn.Alert): a warning panel that is displayed if no
         samples are selected.
-
-    Methods:
-        gnn() -> pd.DataFrame: gets the data for the GNN VBar plot.
-        __panel__() -> pn.panel: creates the panel containing the GNN VBar
-        plot.
-        sidebar() -> pn.Card: defines the layout of the sidebar content area
-        for the VBar options.
     """
-
-    sorting = param.Selector(
-        doc="Select what population to base the sort order on. Default is "
-        "to sort by sample index",
-        allow_None=True,
-        default=None,
-        label="Sort by",
-    )
-
-    sort_order = param.Selector(
-        doc="Select the sorting order.",
-        objects=["Ascending", "Descending"],
-        default="Ascending",
-    )
 
     own_widgets = ("warning_pane",)
 
@@ -296,6 +217,11 @@ class VBar(View):
     def __init__(self, **params):
         super().__init__(**params)
         self._unlink = None
+        self.plot = GNNBarPlot(ts=self.datastore.tsm.ts)
+        # The plot makes a new bar widget at each redraw: link each one.
+        self.plot.param.watch(self._link, "bars")
+        self.param.watch(self._link, "highlight")
+        self._link()
 
     def _unlink_plot(self) -> None:
         """Stop the plot that was shown last from reacting to `highlight`."""
@@ -303,106 +229,41 @@ class VBar(View):
             self._unlink()
             self._unlink = None
 
-    def _link(self, widget: StackedBar) -> None:
-        """Link the new plot to `highlight`, and unlink the old one."""
+    def _link(self, *events) -> None:
+        """Link the plot shown to `highlight`, and unlink the old one."""
         self._unlink_plot()
-        if self.highlight is not None:
+        if self.highlight is not None and self.plot.bars is not None:
             self._unlink = link_highlight(
                 self.highlight,
-                widget,
+                self.plot.bars,
                 Highlight.nodes,
                 Highlight.set_nodes,
             )
 
-    def populated_sample_sets(self) -> dict:
-        """Returns the selected sample sets that have samples.
-
-        A sample set whose individuals have no nodes has nothing to plot.
-        The sort options are set to the sample sets returned, and a sort
-        choice that is no longer among them is cleared. This runs each time
-        the plot is drawn: the options follow the current selection, and the
-        page is drawn each time it is shown.
-
-        Returns:
-            dict: Sample set id mapped to a list of sample node ids.
-        """
-        sample_sets = populated_sample_sets(self.datastore)
-        names = self.datastore.selection.names_of(sample_sets)
-        plotted = [names[key] for key in sample_sets]
-        self.param.sorting.objects = [""] + plotted
-        if self.sorting not in (None, "", *plotted):
-            self.sorting = None
-        return sample_sets
-
-    def gnn(self, sample_sets: dict) -> pd.DataFrame:
-        """Creates the data for the GNN VBar plot.
-
-        Args:
-            sample_sets (dict): Sample set id mapped to a non-empty list of
-            sample node ids, as returned by `populated_sample_sets`.
-
-        Returns:
-            pd.DataFrame: One row per sample, indexed by (sample set
-            name, sample node id), with the GNN proportions of each sample
-            set (labelled by name) as columns.
-        """
-        names = self.datastore.selection.names_of(sample_sets)
-        df = gnn_samples(self.datastore.tsm.ts, sample_sets)
-        groups = [
-            names[key] for key, nodes in sample_sets.items() for _ in nodes
-        ]
-        df.columns = [names[key] for key in df.columns]
-        df.index = pd.MultiIndex.from_arrays(
-            [groups, df.index], names=["sample set", "sample"]
-        )
-        return df
-
-    def details(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Collects the individual of each sample for the hover tooltip.
-
-        Args:
-            df (pd.DataFrame): The table returned by `gnn`.
-
-        Returns:
-            pd.DataFrame: The individual id and name of each row of `df`.
-        """
-        inds = self.datastore.selection.individuals
-        sample2ind = self.datastore.selection.sample2ind()
-        individuals = [
-            sample2ind[node] for node in df.index.get_level_values(1)
-        ]
-        return pd.DataFrame(
-            {
-                "individual": individuals,
-                "name": inds.loc[individuals, "name"].tolist(),
-            },
-            index=df.index,
-        )
-
-    @pn.depends("sorting", "sort_order")
-    def __panel__(self) -> Union[StackedBar, pn.pane.Alert]:
-        """Returns the main content of the plot which is retrieved from the
-        `datastore.tsm.ts` attribute by the gnn() function.
+    def __panel__(self) -> Union[pn.Column, pn.pane.Alert]:
+        """Returns the plot, drawn from the current selection.
 
         Returns:
             pn.pane.Alert: a warning pane telling the user that it needs to
             select a sample.
-            StackedBar: the GNN VBar plot.
+            pn.Column: the GNN bar plot.
         """
-        sample_sets = self.populated_sample_sets()
-        if len(sample_sets) < 1:
-            self._unlink_plot()  # no plot is shown any more
-            return self.warning_pane
-        df = self.gnn(sample_sets)
-        widget = StackedBar(
-            data=df,
-            details=self.details(df),
-            colors=self.datastore.selection.colors_of(sample_sets),
-            sort_by=self.sorting or None,
-            sort_order=self.sort_order,
+        selection = self.datastore.selection
+        sample_sets = populated_sample_sets(self.datastore)
+        self.plot.param.update(
+            sample_sets=sample_sets,
+            names=selection.names_of(sample_sets),
+            colors=selection.colors_of(sample_sets),
+            individual_names=self.individual_names(),
         )
-        self._link(widget)
-        return widget
+        if len(sample_sets) < 1:
+            return self.warning_pane
+        return self.plot.__panel__()
+
+    def individual_names(self) -> dict:
+        """Returns the name of each individual, for the hover tooltip."""
+        inds = self.datastore.selection.individuals
+        return inds["name"].to_dict()
 
     def sidebar(self):
         """Returns the content of the sidbar options for the VBar plot.
@@ -411,14 +272,8 @@ class VBar(View):
             pn.Card: The layout for the sidebar content area connected to the
             VBar plot.
         """
-        # The sort direction has no effect until a sort column is chosen.
-        sort_order = pn.widgets.Select.from_param(
-            self.param.sort_order,
-            disabled=pn.bind(lambda sorting: not sorting, self.param.sorting),
-        )
         return pn.Card(
-            self.param.sorting,
-            sort_order,
+            self.plot.controls,
             collapsed=False,
             title="GNN VBar options",
             header_background=config.SIDEBAR_BACKGROUND,
