@@ -46,8 +46,8 @@ widgets     plotting widgets: plain inputs in, draw, emit events
   datastore and the selection, passes plain inputs to a plot, puts the
   plot's `controls` in its sidebar and passes selection changes on.
   Notebooks import `tseda.plots`, never `vpages`.
-- The package is being introduced: the statistics, iGNN and structure
-  pages have moved, the other pages follow one at a time. Until a page
+- The package is being introduced: the statistics, iGNN, structure and
+  trees pages have moved, the other pages follow one at a time. Until a page
   has moved, its plotting and options are still in `vpages/` (legacy, see
   above); do not add new features there, but build them as a plot in
   `tseda/plots/` when you can.

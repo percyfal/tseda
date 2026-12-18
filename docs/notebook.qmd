@@ -181,6 +181,7 @@ from tseda.plots import (
     GNNHaplotypePlot,
     MultiwayStatsPlot,
     OnewayStatsPlot,
+    TreePlot,
 )
 
 ts = tszip.load("../tests/data/test.trees.tsz")
@@ -238,6 +239,20 @@ pn.Row(
     GNNClusterPlot(ts=ts, sample_sets=sample_sets, names=names),
     FstPlot(ts=ts, sample_sets=sample_sets, names=names),
 )
+```
+
+`TreePlot` draws local trees: the tree at a genome `position` (or at a
+`tree_index`) and the trees after it. Give it node colours (here the
+colour of the population of each sample) and the samples to outline; the
+slider and the buttons move along the sequence:
+
+```{python }
+palette = {0: "#e4ae38", 1: "#5da899", 2: "#aa4499"}
+colors = {
+    node: palette[key] for key, nodes in sample_sets.items() for node in nodes
+}
+tree_plot = TreePlot(ts=ts, colors=colors, position=10_000)
+pn.Row(tree_plot.controls, tree_plot)
 ```
 
 `GNNBarPlot` shows the genealogical nearest neighbour (GNN) proportions of
@@ -394,7 +409,7 @@ the tree sequence:
 ```{python }
 #| eval: true
 trees = vpages.PAGES[5](datastore=ds)
-trees.data.position = 10_000
+trees.data.plot.position = 10_000
 trees
 ```
 
@@ -403,10 +418,10 @@ trees.sidebar()
 ```
 
 The slider can be used to modify the current position. The trees page
-actually renders the `trees.data` attribute, which is where we can
-also set tree attributes manually. For instance, to increase the
+actually renders the `TreePlot` in `trees.data.plot`, which is where we
+can also set tree attributes manually. For instance, to increase the
 number of shown trees to three, we can set
-`trees.data.num_trees.value=3`.
+`trees.data.plot.num_trees = 3`.
 
 ## Conclusion
 
