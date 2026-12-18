@@ -576,6 +576,22 @@ def test_a_pair_that_is_away_comes_back_in_its_place(small_ts):
     assert style_colors(plot)["A-B"] == next(iter(colors.values()))
 
 
+def test_a_pair_that_is_away_keeps_its_place_when_an_earlier_one_goes(
+    small_ts,
+):
+    sets = {"A": [0, 1], "B": [2, 3], "C": [4, 5], "D": [6, 7]}
+    plot = MultiwayStatsPlot(ts=small_ts, sample_sets=sets, window_size=50)
+    plot.comparisons.value = [("A", "C"), ("A", "B"), ("C", "D")]
+    plot.comparisons.get_root()
+    plot.sample_sets = {"A": [0, 1], "C": [4, 5], "D": [6, 7]}
+    assert curve_names(plot) == ["A-C", "C-D"]
+    plot.comparisons.value = [("C", "D")]
+    plot.sample_sets = sets
+    assert curve_names(plot) == ["A-B", "C-D"]
+    plot.comparisons.value = [("A", "B"), ("C", "D"), ("A", "C")]
+    assert curve_names(plot) == ["A-B", "C-D", "A-C"]
+
+
 def test_a_pair_stays_chosen_when_its_sets_change_places(small_ts):
     sets = {"A": [0, 1], "B": [2, 3], "C": [4, 5]}
     plot = MultiwayStatsPlot(ts=small_ts, sample_sets=sets, window_size=50)

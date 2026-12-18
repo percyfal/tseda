@@ -135,6 +135,48 @@ def unique_labels(texts: list[str]) -> list[str]:
     return labels
 
 
+def put_back_pairs_that_are_away(
+    old: list[tuple], shown: list[tuple], available: set[frozenset]
+) -> list[tuple]:
+    """Add the chosen pairs that are away to the pairs the widget shows.
+
+    A pair of a set that is taken away is not shown, but stays chosen. It
+    is put right after the nearest pair before it in `old` that is still
+    chosen, or first if there is none, so that it comes back in its place
+    (and with the colour of its place) however the other choices changed.
+
+    Args:
+        old: The chosen pairs before the change, in order.
+        shown: The chosen pairs after the change, as the widget has them.
+        available: The pairs, as sets of two keys, that the widget offers.
+
+    Returns:
+        The chosen pairs: those in `shown`, and those of `old` that are
+        not available.
+
+    Examples:
+        >>> old = [("A", "C"), ("A", "B"), ("C", "D")]
+        >>> available = {frozenset(("A", "C")), frozenset(("C", "D"))}
+        >>> put_back_pairs_that_are_away(old, [("C", "D")], available)
+        [('A', 'B'), ('C', 'D')]
+        >>> both = [("A", "C"), ("C", "D")]
+        >>> put_back_pairs_that_are_away(old, both, available)
+        [('A', 'C'), ('A', 'B'), ('C', 'D')]
+    """
+    chosen = list(shown)
+    for place, pair in enumerate(old):
+        if frozenset(pair) in available:
+            continue
+        keys = [frozenset(other) for other in chosen]
+        position = 0
+        for before in reversed(old[:place]):
+            if frozenset(before) in keys:
+                position = keys.index(frozenset(before)) + 1
+                break
+        chosen.insert(position, pair)
+    return chosen
+
+
 class _WindowedStatsPlot(Viewer):
     """What the one-way and the multiway plot have in common.
 
@@ -465,13 +507,9 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
             else pair
             for pair in event.new
         ]
-        # A pair that is away keeps its place among the chosen pairs, so
-        # that it comes back with its curve order and colour.
-        chosen = list(shown)
-        for place, pair in enumerate(self._chosen):
-            if frozenset(pair) not in available:
-                chosen.insert(min(place, len(chosen)), pair)
-        self._chosen = chosen
+        self._chosen = put_back_pairs_that_are_away(
+            self._chosen, shown, available
+        )
         self._redraw()
 
     def _before_build(self) -> None:
