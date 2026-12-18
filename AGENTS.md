@@ -46,12 +46,19 @@ widgets     plotting widgets: plain inputs in, draw, emit events
   datastore and the selection, passes plain inputs to a plot, puts the
   plot's `controls` in its sidebar and passes selection changes on.
   Notebooks import `tseda.plots`, never `vpages`.
-- The package is being introduced: the statistics page moves first, then
-  one page at a time. Until a page has moved, its plotting and options
-  are still in `vpages/` (legacy, see above); do not add new features
-  there, but build them as a plot in `tseda/plots/` when you can.
+- The package is being introduced: the statistics page has moved, the
+  other pages follow one at a time. Until a page has moved, its plotting
+  and options are still in `vpages/` (legacy, see above); do not add new
+  features there, but build them as a plot in `tseda/plots/` when you can.
 - Compute code does no plotting, holds no Panel widgets and keeps no
   application state, so it can be tested and used from notebooks.
+- `tests/test_layering.py` enforces the import rules: `compute`, `widgets`
+  and `plots` never import `vpages`, `datastore` or `app`; `plots` does not
+  import `selection`; `widgets` import neither `plots` nor `selection`;
+  `compute` imports neither `widgets`, `plots`, `selection` nor Panel,
+  HoloViews or Bokeh; `selection` imports neither the app layers, `plots`
+  nor `widgets`. If the test fails, move the code down a layer rather
+  than loosening the test.
 - Work in very small steps; each step should leave the app working.
 
 ### Branching
