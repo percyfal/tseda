@@ -52,7 +52,9 @@ class GNNHaplotype(View):
     (`tseda.plots`), which knows nothing about the datastore. This page
     reads the individual and the current selection, gives the nodes of the
     individual and the sample sets to the plot, and shows the options of
-    the plot in the sidebar.
+    the plot in the sidebar. The plot shows the selection as it was when
+    the page was last drawn (see `tseda.selection_model`: pages do not watch
+    the selection); draw the page again after changing the selection.
 
     Attributes:
         individual_id (int): the ID of the individual to visualize (0-indexed).
@@ -195,7 +197,9 @@ class VBar(View):
     (`tseda.plots`), which knows nothing about the datastore or the
     selection. This page reads the current selection each time it is shown
     and gives it to the plot, shows the options of the plot in the sidebar,
-    and links the bars of the plot to `highlight`.
+    and links the bars of the plot to `highlight`. The plot shows the
+    selection as it was when the page was last drawn (pages do not watch the
+    selection); draw the page again after changing the selection.
 
     Attributes:
         plot: The `GNNBarPlot` of this page.
