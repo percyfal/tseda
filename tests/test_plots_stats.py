@@ -604,6 +604,21 @@ def test_a_pair_set_in_code_keeps_its_order(small_ts):
     assert curve_names(plot) == ["B-A"]
 
 
+def test_a_pair_keeps_its_order_when_another_pair_is_chosen(small_ts):
+    sets = {"A": [0, 1], "B": [2, 3], "C": [4, 5]}
+    plot = MultiwayStatsPlot(ts=small_ts, sample_sets=sets, window_size=50)
+    plot.comparisons.value = [("B", "A")]
+    plot.window_size = 100  # the widget now shows the pair as (A, B)
+    assert plot.comparisons.value == [("A", "B")]
+    plot.comparisons.value = [("A", "B"), ("A", "C")]
+    assert curve_names(plot) == ["B-A", "A-C"]
+    # A pair that was taken away and is chosen again is a new choice, and
+    # takes the order of the widget.
+    plot.comparisons.value = [("A", "C")]
+    plot.comparisons.value = [("A", "B"), ("A", "C")]
+    assert curve_names(plot) == ["A-B", "A-C"]
+
+
 def test_the_same_sets_in_another_order_redraw_when_triggered(small_ts):
     sets = {"A": [0, 1], "B": [2, 3], "C": [4, 5]}
     plot = MultiwayStatsPlot(ts=small_ts, sample_sets=sets, window_size=50)

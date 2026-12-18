@@ -446,7 +446,9 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
         """Take a choice made in the widget, in code or in the browser.
 
         The widget only holds the pairs that are available, so the chosen
-        pairs that are not available stay chosen.
+        pairs that are not available stay chosen. A pair that the edit did
+        not touch keeps its order; a pair that is new or changed takes the
+        order the widget gives it.
         """
         if self._refreshing:
             return
@@ -456,7 +458,17 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
         hidden = [
             pair for pair in self._chosen if frozenset(pair) not in available
         ]
-        self._chosen = [*event.new, *hidden]
+        # The widget shows a pair in the order of the current options. A pair
+        # the edit left alone keeps the order it was given in.
+        stored = {frozenset(pair): pair for pair in self._chosen}
+        unchanged = set(event.old)
+        shown = [
+            stored[frozenset(pair)]
+            if pair in unchanged and frozenset(pair) in stored
+            else pair
+            for pair in event.new
+        ]
+        self._chosen = [*shown, *hidden]
         self._redraw()
 
     def _before_build(self) -> None:
