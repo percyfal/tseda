@@ -9,9 +9,12 @@ datastore, the selection or the pages.
 
 from .gnn import GNNBarPlot, GNNHaplotypePlot
 from .stats import MultiwayStatsPlot, OnewayStatsPlot
+from .structure import FstPlot, GNNClusterPlot
 
 __all__ = [
+    "FstPlot",
     "GNNBarPlot",
+    "GNNClusterPlot",
     "GNNHaplotypePlot",
     "MultiwayStatsPlot",
     "OnewayStatsPlot",

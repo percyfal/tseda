@@ -14,8 +14,8 @@ import holoviews as hv
 import panel as pn
 import param
 
-from tseda.compute import fst_matrix, gnn_mean
-from tseda.widgets import Heatmap
+from tseda.plots import FstPlot, GNNClusterPlot
+from tseda.selection import drop_empty
 
 from .core import View
 
@@ -23,15 +23,17 @@ hv.extension("bokeh")
 pn.extension(sizing_mode="stretch_width")
 
 
-class GNN(View):
-    """Makes the GNN plot.
+class _StructureView(View):
+    """View of a structure plot: gives it the selection and shows it.
+
+    The plot itself is in `tseda.plots` and knows nothing about the
+    datastore. This page reads the current selection each time it is shown
+    and gives it to the plot.
 
     Attributes:
-        warnimng_pane (pn.pane.Alert): A warning message that is activated
+        plot: The plot of this page, made by `make_plot`.
+        warning_pane (pn.pane.Alert): A warning message that is activated
         if less than two sample sets are selected.
-
-    Methods:
-        __panel__() -> Union[pn.Column, pn.pane.Alert]: Defines the GNN plot.
     """
 
     own_widgets = ("warning_pane",)
@@ -42,88 +44,47 @@ class GNN(View):
         alert_type="warning",
     )
 
+    def make_plot(self, ts):
+        """Return the plot of this page for the tree sequence `ts`."""
+        raise NotImplementedError
+
+    def __init__(self, **params):
+        super().__init__(**params)
+        self.plot = self.make_plot(self.datastore.tsm.ts)
+
     def __panel__(self) -> Union[pn.Column, pn.pane.Alert]:
-        """Returns the GNN cluster plot as a heatmap or a warning message if
-        less than 2 samples are selected.
+        """Returns the plot, drawn from the current selection.
 
         Returns:
-            Union[pn.Column, pn.pane.Alert]: The layout for the GNN cluster
-            plot with a descriptive markdown element or a warning message.
+            Union[pn.Column, pn.pane.Alert]: The layout of the plot, or a
+            warning message if less than 2 sample sets with samples are
+            selected.
         """
         selection = self.datastore.selection
-        selected = selection.sample_sets_of()
         # A sample set whose individuals have no nodes has nothing to plot.
-        sample_sets = {k: nodes for k, nodes in selected.items() if nodes}
+        sample_sets = drop_empty(selection.sample_sets_of())
+        self.plot.param.update(
+            sample_sets=sample_sets, names=selection.names_of(sample_sets)
+        )
         if len(sample_sets) <= 1:
             return self.warning_pane
-        else:
-            ts = self.datastore.tsm.ts
-            names = selection.names_of(sample_sets)
-            mean_gnn = gnn_mean(ts, sample_sets)
-            mean_gnn.index = [names[key] for key in mean_gnn.index]
-            mean_gnn.columns = [names[key] for key in mean_gnn.columns]
-            # Rows ordered by name, as before.
-            mean_gnn = mean_gnn.sort_index()
-            # Z-score normalization here!
-            return pn.Column(
-                Heatmap(data=mean_gnn),
-                pn.pane.Markdown(
-                    "**GNN cluster plot** - This heatmap visualizes the "
-                    "genealogical relationships between individuals based on "
-                    "the proportions of their genealogical nearest neighbors "
-                    "(GNN).",
-                    sizing_mode="stretch_width",
-                ),
-                pn.pane.Markdown("FIXME: dendrogram and Z-score\n"),
-            )
+        return self.plot.__panel__()
 
 
-class Fst(View):
-    """Makes the Fst plot.
+class GNN(_StructureView):
+    """View of the GNN cluster plot (`tseda.plots.GNNClusterPlot`)."""
 
-    Attributes:
-        warnimng_pane (pn.pane.Alert): A warning message that is activated
-        if less than two sample sets are selected.
+    def make_plot(self, ts):
+        """Return the GNN cluster plot for the tree sequence `ts`."""
+        return GNNClusterPlot(ts=ts)
 
-    Methods:
-        __panel__() -> Union[pn.Column, pn.pane.Alert]: Defines the Fst plot.
-    """
 
-    own_widgets = ("warning_pane",)
+class Fst(_StructureView):
+    """View of the Fst plot (`tseda.plots.FstPlot`)."""
 
-    warning_pane = pn.pane.Alert(
-        """Please select at least 2 samples to visualize this graph.
-        Sample selection is done on the Individuals page.""",
-        alert_type="warning",
-    )
-
-    def __panel__(self) -> Union[pn.Column, pn.pane.Alert]:
-        """Returns the Fst plot as a heatmap or a warning message if less than
-        2 samples are selected.
-
-        Returns:
-            Union[pn.Column, pn.pane.Alert]: The layout for the Fst
-            plot with a descriptive markdown element or a warning message.
-        """
-        selection = self.datastore.selection
-        sample_sets = selection.sample_sets_of()
-        if len(sample_sets) <= 1:
-            return self.warning_pane
-        else:
-            ts = self.datastore.tsm.ts
-            names = selection.names_of(sample_sets)
-            df = fst_matrix(ts, sample_sets)
-            df.index = [names[key] for key in df.index]
-            df.columns = [names[key] for key in df.columns]
-            return pn.Column(
-                Heatmap(data=df),
-                pn.pane.Markdown(
-                    "**Fst Plot** - Shows the fixation index (Fst) between "
-                    "different sample sets, allowing comparison of genetic "
-                    "diversity across populations.",
-                    sizing_mode="stretch_width",
-                ),
-            )
+    def make_plot(self, ts):
+        """Return the Fst plot for the tree sequence `ts`."""
+        return FstPlot(ts=ts)
 
 
 class StructurePage(View):

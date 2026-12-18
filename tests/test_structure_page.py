@@ -16,41 +16,57 @@ def use_sample_sets(ds, monkeypatch, sample_sets):
     )
 
 
-def test_gnn_page_drops_sample_sets_without_nodes(ds, monkeypatch):
+def labels(page):
+    """Return the labels of the heatmap of a page that has been shown."""
+    data = page.plot.heatmap.data
+    return set(data.index) | set(data.columns)
+
+
+def shown(plot_class, ds):
+    page = plot_class(datastore=ds)
+    page.__panel__()
+    return page
+
+
+def test_the_page_gives_the_selection_to_the_plot(ds, monkeypatch):
+    sample_sets = populated(ds, 2)
+    use_sample_sets(ds, monkeypatch, sample_sets)
+    names = ds.selection.names()
+    expected = {names[key] for key in sample_sets}
+    for plot in (GNN, Fst):
+        page = plot(datastore=ds)
+        assert page.__panel__() is page.plot.__panel__()
+        assert page.plot.sample_sets == sample_sets
+        assert labels(page) == expected
+
+
+def test_the_pages_drop_sample_sets_without_nodes(ds, monkeypatch):
     sample_sets = {**populated(ds, 2), 99: []}
     use_sample_sets(ds, monkeypatch, sample_sets)
-    page = GNN(datastore=ds).__panel__()
-    element = page[0].object
     names = ds.selection.names()
-    expected = sorted(names[key] for key in populated(ds, 2))
-    assert list(element.data["row"]) == expected
-    assert sorted(element.data["column"]) == expected
+    expected = {names[key] for key in populated(ds, 2)}
+    for plot in (GNN, Fst):
+        assert labels(shown(plot, ds)) == expected
 
 
-def test_gnn_page_warns_if_fewer_than_two_sets_have_nodes(ds, monkeypatch):
+def test_the_pages_warn_if_fewer_than_two_sets_have_nodes(ds, monkeypatch):
     sample_sets = {**populated(ds, 1), 99: []}
     use_sample_sets(ds, monkeypatch, sample_sets)
-    page = GNN(datastore=ds).__panel__()
-    assert isinstance(page, pn.pane.Alert)
+    for plot in (GNN, Fst):
+        page = plot(datastore=ds)
+        assert isinstance(page.__panel__(), pn.pane.Alert)
+        assert page.plot.heatmap is None
 
 
-def labels(page):
-    """Return the labels of the heatmap in a shown page."""
-    data = page[0].object.data
-    return set(data["row"]) | set(data["column"])
-
-
-def test_the_structure_plots_do_not_read_the_legacy_tables(no_legacy_tables):
+def test_the_plots_do_not_read_the_legacy_tables(no_legacy_tables):
     names = set(no_legacy_tables.selection.names().values())
     for plot in (GNN, Fst):
-        page = plot(datastore=no_legacy_tables).__panel__()
-        assert labels(page) <= names
+        assert labels(shown(plot, no_legacy_tables)) <= names
 
 
 def test_a_set_without_a_row_is_labelled_with_its_id(ds_unnamed):
     for plot in (GNN, Fst):
-        page = plot(datastore=ds_unnamed).__panel__()
-        assert "Set -1" in labels(page)
+        assert "Set -1" in labels(shown(plot, ds_unnamed))
 
 
 def test_a_set_named_like_the_fallback_does_not_stop_the_plots(ds_unnamed):
@@ -59,12 +75,11 @@ def test_a_set_named_like_the_fallback_does_not_stop_the_plots(ds_unnamed):
     )
     ds_unnamed.selection.rename_sample_set(first, "Set -1")
     for plot in (GNN, Fst):
-        page = plot(datastore=ds_unnamed).__panel__()
-        assert {"Set -1", "Set -1 (no row)"} <= labels(page)
+        assert {"Set -1", "Set -1 (no row)"} <= labels(shown(plot, ds_unnamed))
 
 
 def test_the_plots_show_the_new_name_when_shown_again(ds):
     first = next(iter(ds.selection.sample_sets_of()))
     ds.selection.rename_sample_set(first, "Renamed")
     for plot in (GNN, Fst):
-        assert "Renamed" in labels(plot(datastore=ds).__panel__())
+        assert "Renamed" in labels(shown(plot, ds))

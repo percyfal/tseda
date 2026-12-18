@@ -175,7 +175,9 @@ import json
 import tszip
 
 from tseda.plots import (
+    FstPlot,
     GNNBarPlot,
+    GNNClusterPlot,
     GNNHaplotypePlot,
     MultiwayStatsPlot,
     OnewayStatsPlot,
@@ -224,6 +226,18 @@ multiway = MultiwayStatsPlot(
 )
 multiway.comparisons.value = [(0, 1), (0, 2)]
 pn.Row(multiway.controls, multiway)
+```
+
+`GNNClusterPlot` and `FstPlot` show population structure as heatmaps with
+one row and one column per sample set: the mean GNN proportions between the
+sets, and $F_{st}$. They have no options; give them other sample sets or
+names and they redraw:
+
+```{python }
+pn.Row(
+    GNNClusterPlot(ts=ts, sample_sets=sample_sets, names=names),
+    FstPlot(ts=ts, sample_sets=sample_sets, names=names),
+)
 ```
 
 `GNNBarPlot` shows the genealogical nearest neighbour (GNN) proportions of
