@@ -20,15 +20,17 @@ import tseda
 SOURCE = Path(tseda.__file__).parent
 
 APPLICATION = {"tseda.vpages", "tseda.datastore", "tseda.app"}
+SELECTION = {"tseda.selection", "tseda.selection_model"}
 PLOTTING_LIBRARIES = {"panel", "holoviews", "bokeh"}
 
 # Modules (a package or a file) and the modules they must not import.
 FORBIDDEN = {
     "compute": APPLICATION
-    | {"tseda.plots", "tseda.widgets", "tseda.selection"}
+    | SELECTION
+    | {"tseda.plots", "tseda.widgets"}
     | PLOTTING_LIBRARIES,
-    "widgets": APPLICATION | {"tseda.plots", "tseda.selection"},
-    "plots": APPLICATION | {"tseda.selection"},
+    "widgets": APPLICATION | SELECTION | {"tseda.plots"},
+    "plots": APPLICATION | SELECTION,
     "selection.py": APPLICATION | {"tseda.plots", "tseda.widgets"},
     "selection_model.py": APPLICATION | {"tseda.plots", "tseda.widgets"},
 }
@@ -134,6 +136,28 @@ def test_a_layer_does_not_import_the_layers_above_it(target):
 def test_the_check_finds_an_import_of_the_application(line):
     imported = imported_modules(line, "tseda.plots.stats", is_package=False)
     assert violations(imported, APPLICATION) != []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "from tseda.selection import Highlight",
+        "from tseda.selection_model import Selection",
+        "import tseda.selection_model",
+        "from tseda import selection_model",
+    ],
+)
+@pytest.mark.parametrize("layer", ["compute", "widgets", "plots"])
+def test_the_check_finds_an_import_of_the_selection(layer, line):
+    imported = imported_modules(line, f"tseda.{layer}.x", is_package=False)
+    assert violations(imported, FORBIDDEN[layer]) != []
+
+
+def test_the_check_does_not_mistake_a_module_with_a_similar_name():
+    imported = imported_modules(
+        "from tseda.selection_tools import x", "tseda.plots.x", False
+    )
+    assert violations(imported, SELECTION) == []
 
 
 def test_the_check_finds_an_import_inside_a_function():
