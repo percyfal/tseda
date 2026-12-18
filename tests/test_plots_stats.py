@@ -556,8 +556,24 @@ def test_a_choice_made_while_a_pair_is_unavailable_keeps_that_pair(small_ts):
     plot.comparisons.value = [("A", "C")]
     assert curve_names(plot) == ["A-C"]
     plot.sample_sets = sets
-    assert curve_names(plot) == ["A-C", "A-B"]
-    assert plot.comparisons.value == [("A", "C"), ("A", "B")]
+    assert curve_names(plot) == ["A-B", "A-C"]
+    assert plot.comparisons.value == [("A", "B"), ("A", "C")]
+
+
+def test_a_pair_that_is_away_comes_back_in_its_place(small_ts):
+    sets = {"A": [0, 1], "B": [2, 3], "C": [4, 5], "D": [6, 7]}
+    plot = MultiwayStatsPlot(ts=small_ts, sample_sets=sets, window_size=50)
+    plot.comparisons.value = [("A", "B")]
+    plot.comparisons.get_root()
+    plot.sample_sets = {"A": [0, 1], "C": [4, 5], "D": [6, 7]}
+    plot.comparisons.value = [("A", "C"), ("C", "D")]
+    assert curve_names(plot) == ["A-C", "C-D"]
+    colors = style_colors(plot)
+    plot.sample_sets = sets
+    assert curve_names(plot) == ["A-B", "A-C", "C-D"]
+    # Each pair gets the colour of its place, so A-B takes the first.
+    assert list(style_colors(plot)) == ["A-B", "A-C", "C-D"]
+    assert style_colors(plot)["A-B"] == next(iter(colors.values()))
 
 
 def test_a_pair_stays_chosen_when_its_sets_change_places(small_ts):
