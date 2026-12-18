@@ -19,6 +19,8 @@ from tseda.compute import (
 )
 from tseda.widgets import WindowedBoxplots, WindowedCurves
 
+from ._checks import check_unique_names
+
 ONEWAY_FIG_TEXT = {
     "Tajimas_D": "**Oneway Tajimas_D plot** - Lorem Ipsum",
     "diversity": "**Oneway Diversity plot** - Lorem Ipsum",
@@ -106,35 +108,6 @@ def curves_and_boxplots(data, colors, ylabel, marked=None) -> pn.Row:
     return pn.Row(curves, boxes, sizing_mode="stretch_width")
 
 
-def unique_labels(texts: list[str]) -> list[str]:
-    """Make labels of texts that are all different.
-
-    The first of equal texts keeps its text; the next ones get a number
-    added (`x`, `x (2)`, `x (3)`), so that every curve has its own label.
-
-    Args:
-        texts: One text per curve, in order; may hold equal texts.
-
-    Returns:
-        One label per text, all different.
-
-    Examples:
-        >>> unique_labels(["x", "y", "x", "x"])
-        ['x', 'y', 'x (2)', 'x (3)']
-    """
-    labels: list[str] = []
-    taken: set[str] = set()
-    for text in texts:
-        label = text
-        count = 1
-        while label in taken:
-            count += 1
-            label = f"{text} ({count})"
-        taken.add(label)
-        labels.append(label)
-    return labels
-
-
 def put_back_pairs_that_are_away(
     old: list[tuple], shown: list[tuple], available: set[frozenset]
 ) -> list[tuple]:
@@ -217,7 +190,9 @@ class _WindowedStatsPlot(Viewer):
         default={},
         doc=(
             "Sample set key mapped to its name, which labels the curve. "
-            "A key without a name is labelled by the key itself."
+            "A key without a name is labelled by the key itself. The "
+            "sample sets must have different names; the plot raises "
+            "`ValueError` otherwise."
         ),
     )
     mode = param.Selector(
@@ -276,8 +251,18 @@ class _WindowedStatsPlot(Viewer):
         raise NotImplementedError
 
     def _redraw(self) -> None:
+        self._check_names()
         self._before_build()
         self._layout[:] = self._build()
+
+    def _check_names(self) -> None:
+        """Check the names of the sample sets, also if nothing is drawn.
+
+        Raises:
+            ValueError: If two sample sets have the same name.
+        """
+        keys = list(self.sample_sets)
+        check_unique_names(keys, [self._name_of(key) for key in keys])
 
     def _offer_modes(self) -> None:
         """Offer branch mode only if the trees are calibrated."""
@@ -382,12 +367,13 @@ class OnewayStatsPlot(_WindowedStatsPlot):
 
         Returns:
             One row per window, indexed by window start, and one column per
-            sample set, named by `names` (with a number added to a name
-            that another set has).
+            sample set, named by `names`.
 
         Raises:
-            ValueError: If there is no tree sequence or no sample set.
+            ValueError: If there is no tree sequence or no sample set, or
+                if two sample sets have the same name.
         """
+        self._check_names()
         if self.ts is None or len(self.sample_sets) == 0:
             raise ValueError("A tree sequence and a sample set are needed")
         data = windowed_stat(
@@ -397,19 +383,17 @@ class OnewayStatsPlot(_WindowedStatsPlot):
             windows=windows_from_size(self.ts, self.window_size),
             mode=self.mode,
         )
-        data.columns = unique_labels(self._names_of(data.columns))
+        data.columns = self._names_of(data.columns)
         return data
 
     def _names_of(self, keys) -> list[str]:
         return [self._name_of(key) for key in keys]
 
     def _label_colors(self) -> dict[str, str]:
-        """Return the colour of each label: that of the name of the set."""
-        names = self._names_of(self.sample_sets)
-        labels = unique_labels(names)
+        """Return the colour of each set, by its name, if `colors` has it."""
         return {
-            label: self.colors[name]
-            for label, name in zip(labels, names, strict=True)
+            name: self.colors[name]
+            for name in self._names_of(self.sample_sets)
             if name in self.colors
         }
 
@@ -604,13 +588,15 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
 
         Returns:
             One row per window, indexed by window start, and one column per
-            pair, named `<name>-<name>` (with a number added to a name that
-            another pair has), in the order the pairs were chosen.
+            pair, named `<name>-<name>`, in the order the pairs were chosen.
 
         Raises:
             ValueError: If there is no tree sequence, or no pair of sample
-                sets is chosen.
+                sets is chosen, if two sample sets have the same name, or
+                if two pairs get the same label (the names `a-b` and `c`
+                and the names `a` and `b-c` both give `a-b-c`).
         """
+        self._check_names()
         pairs = self.pairs()
         if self.ts is None or not pairs:
             raise ValueError(
@@ -624,12 +610,16 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
             windows=windows_from_size(self.ts, self.window_size),
             mode=self.mode,
         )
-        data.columns = unique_labels(
-            [
-                f"{self._name_of(first)}-{self._name_of(second)}"
-                for first, second in data.columns
-            ]
-        )
+        labels = [
+            f"{self._name_of(first)}-{self._name_of(second)}"
+            for first, second in data.columns
+        ]
+        if len(set(labels)) != len(labels):
+            raise ValueError(
+                "Two chosen pairs have the same label; give the sample "
+                f"sets names that make different labels: {labels}"
+            )
+        data.columns = labels
         return data
 
     def _pair_colors(self, labels: list[str]) -> dict[str, str]:

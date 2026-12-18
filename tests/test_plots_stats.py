@@ -96,38 +96,95 @@ def test_the_data_holds_the_statistic_of_each_set_in_each_window(small_ts):
     )
 
 
-def test_sets_with_the_same_label_each_get_a_curve(small_ts):
+SAME_NAME_SETS = {"a": [0, 1, 2, 3], "b": [4, 5, 6, 7]}
+
+
+def test_a_name_label_and_a_key_label_may_not_clash(small_ts):
+    # A set without a name is labelled by its key, which can equal the
+    # name of another set.
+    with pytest.raises(ValueError, match="same name '1'"):
+        OnewayStatsPlot(
+            ts=small_ts,
+            sample_sets={1: [0, 1, 2, 3], "x": [4, 5, 6, 7]},
+            names={"x": "1"},
+            window_size=50,
+        )
+
+
+def test_sets_with_the_same_name_are_refused(small_ts):
+    with pytest.raises(ValueError, match="same name 'x'"):
+        OnewayStatsPlot(
+            ts=small_ts,
+            sample_sets=SAME_NAME_SETS,
+            names={"a": "x", "b": "x"},
+            window_size=50,
+        )
+
+
+def test_a_later_equal_name_is_refused_and_nothing_is_redrawn(small_ts):
+    plot = OnewayStatsPlot(
+        ts=small_ts, sample_sets=SAME_NAME_SETS, window_size=50
+    )
+    shown = list(plot.__panel__())
+    with pytest.raises(ValueError, match="same name 'x'"):
+        plot.names = {"a": "x", "b": "x"}
+    assert list(plot.__panel__()) == shown
+
+
+def test_equal_names_are_refused_when_nothing_would_be_drawn(small_ts):
+    with pytest.raises(ValueError, match="same name 'x'"):
+        OnewayStatsPlot(
+            sample_sets=SAME_NAME_SETS, names={"a": "x", "b": "x"}
+        )  # no tree sequence
+    plot = OnewayStatsPlot(ts=small_ts, window_size=50)
+    with pytest.raises(ValueError, match="same name 'x'"):
+        plot.param.update(
+            sample_sets=SAME_NAME_SETS, names={"a": "x", "b": "x"}
+        )
+
+
+def test_the_data_refuses_equal_names(small_ts):
     plot = OnewayStatsPlot(
         ts=small_ts,
-        sample_sets={1: [0, 1, 2, 3], "1": [4, 5, 6, 7]},
+        sample_sets=SAME_NAME_SETS,
+        names={"a": "y", "b": "z"},
         window_size=50,
     )
-    assert list(plot.data().columns) == ["1", "1 (2)"]
-    assert curve_names(plot) == ["1", "1 (2)"]
-    plot.names = {1: "same", "1": "same"}
-    assert curve_names(plot) == ["same", "same (2)"]
-    assert box_names(plot) == ["same", "same (2)"]
+    # Changing the dict in place does not redraw, but `data` still checks.
+    plot.names["b"] = "y"
+    with pytest.raises(ValueError, match="same name 'y'"):
+        plot.data()
 
 
-def test_a_set_with_a_suffixed_label_keeps_the_colour_of_its_name(small_ts):
+def test_different_names_that_look_alike_are_allowed(small_ts):
+    plot = OnewayStatsPlot(
+        ts=small_ts,
+        sample_sets=SAME_NAME_SETS,
+        names={"a": "x", "b": "x (2)"},
+        window_size=50,
+    )
+    assert curve_names(plot) == ["x", "x (2)"]
+
+
+def test_a_set_keeps_the_colour_of_its_name(small_ts):
     plot = OnewayStatsPlot(
         ts=small_ts,
         sample_sets={0: [0, 1], 1: [2, 3], 2: [4, 5]},
-        names={0: "x", 1: "x", 2: "x (2)"},
+        names={0: "x", 1: "y", 2: "x (2)"},
         colors={"x": "red", "x (2)": "blue"},
         window_size=50,
     )
-    labels = ["x", "x (2)", "x (2) (2)"]
-    want = {"x": "red", "x (2)": "red", "x (2) (2)": "blue"}
-    assert curve_names(plot) == labels
+    want = {"x": "red", "x (2)": "blue"}
+    assert curve_names(plot) == ["x", "y", "x (2)"]
     curve_colors = {}
     for layer in curves_of(plot):
-        if layer.label:
+        if layer.label and layer.label in want:
             style = hv.Store.lookup_options("bokeh", layer, "style")
             curve_colors[layer.label] = style.kwargs.get("color")
     assert curve_colors == want
     boxes = plot.__panel__()[0][1].object
-    assert boxes.opts.get().kwargs["cmap"] == want
+    cmap = boxes.opts.get().kwargs["cmap"]
+    assert {name: cmap[name] for name in want} == want  # "y" has a default
 
 
 def test_the_data_needs_a_tree_sequence_and_a_sample_set(ts):
@@ -375,17 +432,52 @@ def test_the_multiway_data_needs_a_chosen_pair(ts, sample_sets):
         MultiwayStatsPlot().data()
 
 
-def test_pairs_with_the_same_label_each_get_a_curve(small_ts):
+def test_the_multiway_plot_refuses_equal_names(small_ts):
+    with pytest.raises(ValueError, match="same name 'x'"):
+        MultiwayStatsPlot(
+            ts=small_ts,
+            sample_sets={0: [0, 1], 1: [2, 3], 2: [4, 5]},
+            names={0: "x", 1: "x", 2: "z"},
+            window_size=50,
+        )
+
+
+def test_the_multiway_plot_refuses_equal_names_without_a_pair(small_ts):
+    plot = MultiwayStatsPlot(ts=small_ts, window_size=50)
+    with pytest.raises(ValueError, match="same name 'x'"):
+        plot.param.update(
+            sample_sets={0: [0, 1], 1: [2, 3]}, names={0: "x", 1: "x"}
+        )
+    plot = MultiwayStatsPlot(
+        ts=small_ts, sample_sets={0: [0, 1], 1: [2, 3]}, window_size=50
+    )
+    with pytest.raises(ValueError, match="same name 'x'"):
+        plot.names = {0: "x", 1: "x"}
+
+
+def test_a_refused_name_leaves_the_pair_choice_as_it_was(small_ts):
     plot = MultiwayStatsPlot(
         ts=small_ts,
-        sample_sets={0: [0, 1], 1: [2, 3], 2: [4, 5]},
-        names={0: "x", 1: "x", 2: "x"},
+        sample_sets={0: [0, 1], 1: [2, 3]},
+        names={0: "a", 1: "b"},
         window_size=50,
     )
-    plot.comparisons.value = [(0, 1), (0, 2)]
-    assert list(plot.data().columns) == ["x-x", "x-x (2)"]
-    assert curve_names(plot) == ["x-x", "x-x (2)"]
-    assert box_names(plot) == ["x-x", "x-x (2)"]
+    with pytest.raises(ValueError, match="same name"):
+        plot.names = {0: "x", 1: "x"}
+    assert list(plot.comparisons.options) == ["a & b"]
+
+
+def test_pairs_whose_labels_would_be_equal_are_refused(small_ts):
+    # The names `a-b` and `c`, and `a` and `b-c`, both give the label
+    # `a-b-c`.
+    plot = MultiwayStatsPlot(
+        ts=small_ts,
+        sample_sets={0: [0, 1], 1: [2, 3], 2: [4, 5], 3: [6, 7]},
+        names={0: "a-b", 1: "c", 2: "a", 3: "b-c"},
+        window_size=50,
+    )
+    with pytest.raises(ValueError, match="same label"):
+        plot.comparisons.value = [(0, 1), (2, 3)]
 
 
 def test_the_pairs_get_the_colours_of_the_colormap_in_order(multiway):
