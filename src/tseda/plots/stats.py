@@ -1,15 +1,19 @@
 """Windowed population genetic statistics along the genome."""
 
+import holoviews as hv
 import numpy as np
 import pandas as pd
 import panel as pn
 import param
 import tskit
 from bokeh.models import Range1d
+from holoviews.plotting.util import process_cmap
 from panel.viewable import Viewer
 
 from tseda.compute import (
     outlier_windows,
+    sample_set_pairs,
+    windowed_pairwise_stat,
     windowed_stat,
     windows_from_size,
 )
@@ -18,6 +22,19 @@ from tseda.widgets import WindowedBoxplots, WindowedCurves
 ONEWAY_FIG_TEXT = {
     "Tajimas_D": "**Oneway Tajimas_D plot** - Lorem Ipsum",
     "diversity": "**Oneway Diversity plot** - Lorem Ipsum",
+}
+
+MULTIWAY_FIG_TEXT = {
+    "Fst": "**Multiway Fst plot** - Lorem Ipsum",
+    "divergence": "**Multiway divergence plot** - Lorem Ipsum",
+}
+
+COLORMAPS = {
+    cm.name: cm
+    for cm in hv.plotting.util.list_cmaps(
+        records=True, category="Categorical", reverse=False
+    )
+    if cm.name.startswith("glasbey")
 }
 
 OUTLIER_TEXT = (
@@ -89,26 +106,97 @@ def curves_and_boxplots(data, colors, ylabel, marked=None) -> pn.Row:
     return pn.Row(curves, boxes, sizing_mode="stretch_width")
 
 
-class OnewayStatsPlot(Viewer):
-    """Plot a one-way statistic of sample sets along the genome.
+def unique_labels(texts: list[str]) -> list[str]:
+    """Make labels of texts that are all different.
 
-    Shows one curve and one box per sample set, in the colour of the set.
-    The plot is made once and updated: assign to a parameter (or use
-    `param.update` for several at once) and it redraws, whether the
-    parameter is changed in code or with the widgets of `controls`.
-    Assign a new dict to `sample_sets`, `names` or `colors`; changing one
-    in place does not redraw.
+    The first of equal texts keeps its text; the next ones get a number
+    added (`x`, `x (2)`, `x (3)`), so that every curve has its own label.
+
+    Args:
+        texts: One text per curve, in order; may hold equal texts.
+
+    Returns:
+        One label per text, all different.
 
     Examples:
-        >>> ts = tskit.Tree.generate_balanced(8).tree_sequence
-        >>> plot = OnewayStatsPlot(
-        ...     ts=ts,
-        ...     sample_sets={"a": [0, 1, 2, 3], "b": [4, 5, 6, 7]},
-        ...     window_size=1,
-        ... )
-        >>> plot.data().shape
-        (1, 2)
+        >>> unique_labels(["x", "y", "x", "x"])
+        ['x', 'y', 'x (2)', 'x (3)']
     """
+    labels: list[str] = []
+    taken: set[str] = set()
+    for text in texts:
+        label = text
+        count = 1
+        while label in taken:
+            count += 1
+            label = f"{text} ({count})"
+        taken.add(label)
+        labels.append(label)
+    return labels
+
+
+def put_back_pairs_that_are_away(
+    old: list[tuple], shown: list[tuple], available: set[frozenset]
+) -> list[tuple]:
+    """Add the chosen pairs that are away to the pairs the widget shows.
+
+    A pair of a set that is taken away is not shown, but stays chosen. It
+    is put right after the nearest pair before it in `old` that is still
+    chosen, or first if there is none, so that it comes back in its place
+    (and with the colour of its place) however the other choices changed.
+
+    Args:
+        old: The chosen pairs before the change, in order.
+        shown: The chosen pairs after the change, as the widget has them.
+        available: The pairs, as sets of two keys, that the widget offers.
+
+    Returns:
+        The chosen pairs: those in `shown`, and those of `old` that are
+        not available.
+
+    Examples:
+        >>> old = [("A", "C"), ("A", "B"), ("C", "D")]
+        >>> available = {frozenset(("A", "C")), frozenset(("C", "D"))}
+        >>> put_back_pairs_that_are_away(old, [("C", "D")], available)
+        [('A', 'B'), ('C', 'D')]
+        >>> both = [("A", "C"), ("C", "D")]
+        >>> put_back_pairs_that_are_away(old, both, available)
+        [('A', 'C'), ('A', 'B'), ('C', 'D')]
+    """
+    chosen = list(shown)
+    for place, pair in enumerate(old):
+        if frozenset(pair) in available:
+            continue
+        keys = [frozenset(other) for other in chosen]
+        position = 0
+        for before in reversed(old[:place]):
+            if frozenset(before) in keys:
+                position = keys.index(frozenset(before)) + 1
+                break
+        chosen.insert(position, pair)
+    return chosen
+
+
+class _WindowedStatsPlot(Viewer):
+    """What the one-way and the multiway plot have in common.
+
+    Holds the tree sequence, the sample sets and their names, the options
+    that both plots have (mode, window size, outlier stars), and redraws the
+    plot when one of them changes. A subclass adds its statistic, its other
+    options and `_build`, which makes the contents of the plot.
+    """
+
+    # The parameters that redraw the plot. One watcher serves them all, so
+    # that a batched `param.update` redraws once.
+    _watched = (
+        "ts",
+        "sample_sets",
+        "names",
+        "mode",
+        "window_size",
+        "mark_outliers",
+        "outlier_tail",
+    )
 
     ts = param.ClassSelector(
         class_=tskit.TreeSequence,
@@ -119,7 +207,10 @@ class OnewayStatsPlot(Viewer):
         default={},
         doc=(
             "Sample set key mapped to the list of its sample node ids; "
-            "one curve per key, in this order."
+            "the plot shows these sets, in this order. Assigning the same "
+            "sets in another order does not redraw (a dict equals another "
+            "with the same items); call `param.trigger('sample_sets')` "
+            "for that."
         ),
     )
     names = param.Dict(
@@ -127,13 +218,6 @@ class OnewayStatsPlot(Viewer):
         doc=(
             "Sample set key mapped to its name, which labels the curve. "
             "A key without a name is labelled by the key itself."
-        ),
-    )
-    colors = param.Dict(
-        default={},
-        doc=(
-            "Mapping from sample set name to colour. Names without an "
-            "entry get a colour from a default palette."
         ),
     )
     mode = param.Selector(
@@ -146,11 +230,6 @@ class OnewayStatsPlot(Viewer):
             "trees the mode goes back to `site`. It is not checked when "
             "set, so that `ts` and `mode` can be changed together."
         ),
-    )
-    statistic = param.Selector(
-        objects=["Tajimas_D", "diversity"],
-        default="diversity",
-        doc="Statistic. Names correspond to tskit method names.",
     )
     window_size = param.Integer(
         default=10000, bounds=(1, None), doc="Size of window"
@@ -175,6 +254,8 @@ class OnewayStatsPlot(Viewer):
         """
         super().__init__(**params)
         self._layout = pn.Column(sizing_mode="stretch_width")
+        self._setup()
+        self.param.watch(self._update, list(self._watched))
         requested = self.mode
         self._offer_modes()
         if requested not in self.param.mode.objects:
@@ -182,6 +263,20 @@ class OnewayStatsPlot(Viewer):
                 f"Mode {requested!r} is not available for these trees; "
                 f"use one of {self.param.mode.objects}"
             )
+        self._redraw()
+
+    def _setup(self) -> None:
+        """Make what a subclass needs before the first drawing."""
+
+    def _before_build(self) -> None:
+        """Bring what a subclass keeps up to date before each drawing."""
+
+    def _build(self) -> list:
+        """Make the contents of the plot from the current parameters."""
+        raise NotImplementedError
+
+    def _redraw(self) -> None:
+        self._before_build()
         self._layout[:] = self._build()
 
     def _offer_modes(self) -> None:
@@ -205,22 +300,65 @@ class OnewayStatsPlot(Viewer):
         self.mode = "site"
         return True
 
-    @param.depends(
-        "ts",
-        "sample_sets",
-        "names",
-        "colors",
-        "mode",
-        "statistic",
-        "window_size",
-        "mark_outliers",
-        "outlier_tail",
-        watch=True,
-    )
-    def _update(self) -> None:
+    def _update(self, *events) -> None:
+        """Redraw after a change; one call serves a batched update."""
         if self._fix_mode():
             return  # setting the mode has redrawn the plot
-        self._layout[:] = self._build()
+        self._redraw()
+
+    def _outliers(self, data: pd.DataFrame) -> tuple:
+        """Return the windows to mark and the note that explains the stars.
+
+        Both are empty if marking is off.
+        """
+        if not self.mark_outliers:
+            return None, []
+        marked = outlier_windows(data, tail=self.outlier_tail / 100)
+        return marked, [outlier_note(self.outlier_tail)]
+
+    def _name_of(self, key) -> str:
+        return self.names.get(key, str(key))
+
+    def __panel__(self) -> pn.Column:
+        """Return the layout that Panel displays for this plot."""
+        return self._layout
+
+
+class OnewayStatsPlot(_WindowedStatsPlot):
+    """Plot a one-way statistic of sample sets along the genome.
+
+    Shows one curve and one box per sample set, in the colour of the set.
+    The plot is made once and updated: assign to a parameter (or use
+    `param.update` for several at once) and it redraws, whether the
+    parameter is changed in code or with the widgets of `controls`.
+    Assign a new dict to `sample_sets`, `names` or `colors`; changing one
+    in place does not redraw.
+
+    Examples:
+        >>> ts = tskit.Tree.generate_balanced(8).tree_sequence
+        >>> plot = OnewayStatsPlot(
+        ...     ts=ts,
+        ...     sample_sets={"a": [0, 1, 2, 3], "b": [4, 5, 6, 7]},
+        ...     window_size=1,
+        ... )
+        >>> plot.data().shape
+        (1, 2)
+    """
+
+    _watched = (*_WindowedStatsPlot._watched, "colors", "statistic")
+
+    colors = param.Dict(
+        default={},
+        doc=(
+            "Mapping from sample set name to colour. Names without an "
+            "entry get a colour from a default palette."
+        ),
+    )
+    statistic = param.Selector(
+        objects=["Tajimas_D", "diversity"],
+        default="diversity",
+        doc="Statistic. Names correspond to tskit method names.",
+    )
 
     @property
     def controls(self) -> pn.Param:
@@ -259,36 +397,19 @@ class OnewayStatsPlot(Viewer):
             windows=windows_from_size(self.ts, self.window_size),
             mode=self.mode,
         )
-        data.columns = [label for label, _ in self._labels(data.columns)]
+        data.columns = unique_labels(self._names_of(data.columns))
         return data
 
-    def _labels(self, keys) -> list[tuple[str, str]]:
-        """Return the label and the name of each sample set.
-
-        The name is the name of the set, or the key as text if it has none.
-        The label names the curve: it is the name, unless that is already
-        taken (two sets with one name, or keys `1` and `"1"`), in which
-        case a number is added, so that every set gets its own curve.
-        """
-        pairs: list[tuple[str, str]] = []
-        taken: set[str] = set()
-        for key in keys:
-            name = self.names.get(key, str(key))
-            label = name
-            count = 1
-            while label in taken:
-                count += 1
-                label = f"{name} ({count})"
-            taken.add(label)
-            pairs.append((label, name))
-        return pairs
+    def _names_of(self, keys) -> list[str]:
+        return [self._name_of(key) for key in keys]
 
     def _label_colors(self) -> dict[str, str]:
         """Return the colour of each label: that of the name of the set."""
-        pairs = self._labels(self.sample_sets)
+        names = self._names_of(self.sample_sets)
+        labels = unique_labels(names)
         return {
             label: self.colors[name]
-            for label, name in pairs
+            for label, name in zip(labels, names, strict=True)
             if name in self.colors
         }
 
@@ -299,17 +420,246 @@ class OnewayStatsPlot(Viewer):
                 pn.pane.Markdown("**Give a sample set to see this plot.**")
             ]
         data = self.data()
-        marked = None
-        notes = []
-        if self.mark_outliers:
-            marked = outlier_windows(data, tail=self.outlier_tail / 100)
-            notes.append(outlier_note(self.outlier_tail))
+        marked, notes = self._outliers(data)
         plots = curves_and_boxplots(
             data, self._label_colors(), self.statistic, marked
         )
         caption = pn.pane.Markdown(ONEWAY_FIG_TEXT[self.statistic])
         return [plots, *notes, caption]
 
-    def __panel__(self) -> pn.Column:
-        """Return the layout that Panel displays for this plot."""
-        return self._layout
+
+class MultiwayStatsPlot(_WindowedStatsPlot):
+    """Plot a statistic between pairs of sample sets along the genome.
+
+    Shows one curve and one box per chosen pair of sample sets. The pairs
+    are chosen with `comparisons`, a multi-choice widget that offers every
+    pair of the sample sets by their names (`CHB & YRI`); the value of a
+    choice is the pair of sample set keys. Pairs get colours from
+    `colormap`, in the order they were chosen. The plot is updated as
+    described for `OnewayStatsPlot`; a new choice in `comparisons` redraws
+    it too.
+
+    The plot remembers the chosen pairs. The widget shows the chosen pairs
+    that are available, so a pair of a set that is taken away is not drawn
+    and not shown, and comes back when the set does. A pair is the same
+    pair whichever set comes first; a pair set in code keeps its order.
+
+    Attributes:
+        comparisons: The widget to choose pairs with. Each plot has its own.
+
+    Examples:
+        >>> ts = tskit.Tree.generate_balanced(8).tree_sequence
+        >>> plot = MultiwayStatsPlot(
+        ...     ts=ts,
+        ...     sample_sets={"a": [0, 1, 2, 3], "b": [4, 5, 6, 7]},
+        ...     window_size=1,
+        ... )
+        >>> list(plot.comparisons.options)
+        ['a & b']
+        >>> plot.comparisons.value = [("a", "b")]
+        >>> plot.data().shape
+        (1, 1)
+    """
+
+    _watched = (*_WindowedStatsPlot._watched, "statistic", "colormap")
+
+    statistic = param.Selector(
+        objects=["Fst", "divergence"],
+        default="Fst",
+        doc="Statistic. Names correspond to tskit method names.",
+    )
+    colormap = param.Selector(
+        objects=list(COLORMAPS),
+        default="glasbey_dark",
+        doc="Holoviews colormap for sample set pairs",
+    )
+
+    def _setup(self) -> None:
+        self._refreshing = False
+        self._chosen: list[tuple] = []
+        self.comparisons = pn.widgets.MultiChoice(
+            name="Comparisons",
+            description="Choose pairs of sample sets to compare.",
+            value=[],
+        )
+        self.comparisons.param.watch(self._comparisons_changed, "value")
+
+    def _comparisons_changed(self, event) -> None:
+        """Take a choice made in the widget, in code or in the browser.
+
+        The widget only holds the pairs that are available, so the chosen
+        pairs that are not available stay chosen, in their place. A pair
+        that the edit did not touch keeps its order; a pair that is new or
+        changed takes the order the widget gives it.
+        """
+        if self._refreshing:
+            return
+        available = {
+            frozenset(pair) for pair in self.comparisons.options.values()
+        }
+        # The widget shows a pair in the order of the current options. A pair
+        # the edit left alone keeps the order it was given in.
+        stored = {frozenset(pair): pair for pair in self._chosen}
+        unchanged = set(event.old)
+        shown = [
+            stored[frozenset(pair)]
+            if pair in unchanged and frozenset(pair) in stored
+            else pair
+            for pair in event.new
+        ]
+        self._chosen = put_back_pairs_that_are_away(
+            self._chosen, shown, available
+        )
+        self._redraw()
+
+    def _before_build(self) -> None:
+        """Offer the pairs of the current sample sets in `comparisons`.
+
+        The options show the names of the sets; the value of a choice is
+        the pair of keys. The widget shows the chosen pairs that are
+        available. If a set was renamed, the chosen pairs stay chosen and
+        the browser is told their new labels.
+        """
+        names = {key: self._name_of(key) for key in self.sample_sets}
+        options = sample_set_pairs(names)
+        relabelled = self._chosen_pairs_are_relabelled(options)
+        by_pair = {frozenset(pair): pair for pair in options.values()}
+        shown = [
+            by_pair[frozenset(pair)]
+            for pair in self._chosen
+            if frozenset(pair) in by_pair
+        ]
+        self._refreshing = True
+        try:
+            self.comparisons.options = options
+            self.comparisons.value = shown
+            if relabelled:
+                # Setting the options does not update the labels the
+                # browser holds for the chosen pairs; sending the unchanged
+                # value does.
+                self.comparisons.param.trigger("value")
+        finally:
+            self._refreshing = False
+
+    def _chosen_pairs_are_relabelled(self, options: dict) -> bool:
+        """Tell whether a chosen pair has another label in `options`.
+
+        A pair is the same pair whichever set comes first.
+        """
+        old_labels = {
+            frozenset(pair): label
+            for label, pair in dict(self.comparisons.options).items()
+        }
+        new_labels = {
+            frozenset(pair): label for label, pair in options.items()
+        }
+        return any(
+            frozenset(pair) in old_labels
+            and frozenset(pair) in new_labels
+            and old_labels[frozenset(pair)] != new_labels[frozenset(pair)]
+            for pair in self._chosen
+        )
+
+    @property
+    def controls(self) -> pn.Column:
+        """The widgets of the options, with the choice of pairs."""
+        options = pn.Param(
+            self,
+            parameters=[
+                "mode",
+                "statistic",
+                "window_size",
+                "mark_outliers",
+                "outlier_tail",
+            ],
+            show_name=False,
+            margin=0,
+            sizing_mode="stretch_width",
+        )
+        colormap = pn.Param(
+            self,
+            parameters=["colormap"],
+            show_name=False,
+            margin=0,
+            sizing_mode="stretch_width",
+        )
+        return pn.Column(
+            options,
+            self.comparisons,
+            colormap,
+            margin=0,
+            sizing_mode="stretch_width",
+        )
+
+    def pairs(self) -> list[tuple]:
+        """Return the chosen pairs whose sample sets are in `sample_sets`."""
+        return [
+            (first, second)
+            for first, second in self._chosen
+            if first in self.sample_sets and second in self.sample_sets
+        ]
+
+    def data(self) -> pd.DataFrame:
+        """Compute the statistic of each chosen pair in windows.
+
+        Returns:
+            One row per window, indexed by window start, and one column per
+            pair, named `<name>-<name>` (with a number added to a name that
+            another pair has), in the order the pairs were chosen.
+
+        Raises:
+            ValueError: If there is no tree sequence, or no pair of sample
+                sets is chosen.
+        """
+        pairs = self.pairs()
+        if self.ts is None or not pairs:
+            raise ValueError(
+                "A tree sequence and a chosen pair of sample sets are needed"
+            )
+        data = windowed_pairwise_stat(
+            self.ts,
+            self.sample_sets,
+            pairs,
+            stat=self.statistic,
+            windows=windows_from_size(self.ts, self.window_size),
+            mode=self.mode,
+        )
+        data.columns = unique_labels(
+            [
+                f"{self._name_of(first)}-{self._name_of(second)}"
+                for first, second in data.columns
+            ]
+        )
+        return data
+
+    def _pair_colors(self, labels: list[str]) -> dict[str, str]:
+        """Give each pair the next colour of the colormap.
+
+        The colours are used again if there are more pairs than colours.
+        """
+        cmap = COLORMAPS[self.colormap]
+        colors = process_cmap(cmap.name, provider=cmap.provider)
+        return {
+            label: colors[i % len(colors)] for i, label in enumerate(labels)
+        }
+
+    def _build(self) -> list:
+        """Make the contents of the plot from the current parameters."""
+        if self.ts is None or len(self.sample_sets) < 2:
+            return [
+                pn.pane.Markdown(
+                    "**Give at least two sample sets to see this plot.**"
+                )
+            ]
+        if not self.pairs():
+            return [
+                pn.pane.Markdown(
+                    "**Select which sample sets to compare to see this plot.**"
+                )
+            ]
+        data = self.data()
+        marked, notes = self._outliers(data)
+        colors = self._pair_colors(list(data.columns))
+        plots = curves_and_boxplots(data, colors, self.statistic, marked)
+        caption = pn.pane.Markdown(MULTIWAY_FIG_TEXT[self.statistic])
+        return [plots, *notes, caption]
