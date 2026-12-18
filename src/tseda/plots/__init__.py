@@ -7,6 +7,12 @@ plot works in a notebook and in the application. Plots do not import the
 datastore, the selection or the pages.
 """
 
+from .gnn import GNNBarPlot, GNNHaplotypePlot
 from .stats import MultiwayStatsPlot, OnewayStatsPlot
 
-__all__ = ["MultiwayStatsPlot", "OnewayStatsPlot"]
+__all__ = [
+    "GNNBarPlot",
+    "GNNHaplotypePlot",
+    "MultiwayStatsPlot",
+    "OnewayStatsPlot",
+]
