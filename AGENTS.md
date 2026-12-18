@@ -46,11 +46,11 @@ widgets     plotting widgets: plain inputs in, draw, emit events
   datastore and the selection, passes plain inputs to a plot, puts the
   plot's `controls` in its sidebar and passes selection changes on.
   Notebooks import `tseda.plots`, never `vpages`.
-- The package is being introduced: the statistics, iGNN, structure and
-  trees pages have moved, the other pages follow one at a time. Until a page
-  has moved, its plotting and options are still in `vpages/` (legacy, see
+- The package is being introduced: the statistics, iGNN, structure,
+  trees and map plots have moved, and the pages left in `vpages/` show
+  tables. Plotting and options still in `vpages/` are legacy (see
   above); do not add new features there, but build them as a plot in
-  `tseda/plots/` when you can.
+  `tseda/plots/`.
 - Compute code does no plotting, holds no Panel widgets and keeps no
   application state, so it can be tested and used from notebooks.
 - `tests/test_layering.py` enforces the import rules: `compute`, `widgets`

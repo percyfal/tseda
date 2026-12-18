@@ -172,6 +172,7 @@ file and make the sample sets from its populations:
 ```{python }
 import json
 
+import pandas as pd
 import tszip
 
 from tseda.plots import (
@@ -179,6 +180,7 @@ from tseda.plots import (
     GNNBarPlot,
     GNNClusterPlot,
     GNNHaplotypePlot,
+    MapPlot,
     MultiwayStatsPlot,
     OnewayStatsPlot,
     TreePlot,
@@ -239,6 +241,31 @@ pn.Row(
     GNNClusterPlot(ts=ts, sample_sets=sample_sets, names=names),
     FstPlot(ts=ts, sample_sets=sample_sets, names=names),
 )
+```
+
+`MapPlot` shows the sampling locations of individuals on map tiles. Give it
+a table with one row per point, indexed by a key (here the individual id),
+with the longitude and latitude in degrees, a colour, and the columns to
+show when hovering. Brushing points on the map sets `highlighted`, and
+assigning to `highlighted` selects points:
+
+```{python }
+metadata = {
+    individual.id: json.loads(individual.metadata)
+    for individual in ts.individuals()
+}
+people = pd.DataFrame.from_dict(metadata, orient="index")
+locations = people[["longitude", "latitude"]].assign(
+    color=people.population.map(
+        {"CEU": "#e4ae38", "CHB": "#5da899", "YRI": "#aa4499"}
+    )
+)
+map_plot = MapPlot(
+    locations=locations,
+    details=people[["name", "population"]],
+    tiles="WorldImagery",
+)
+pn.Row(map_plot.controls, map_plot)
 ```
 
 `TreePlot` draws local trees: the tree at a genome `position` (or at a

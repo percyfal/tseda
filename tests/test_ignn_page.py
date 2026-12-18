@@ -198,7 +198,7 @@ def linked_page(ds, monkeypatch):
 
 def test_the_page_links_the_map_and_the_bars_by_individual(ds, monkeypatch):
     page, geomap, bars = linked_page(ds, monkeypatch)
-    individual = int(geomap.data.index[0])
+    individual = int(geomap.locations.index[0])
     nodes = list(ds.tsm.ts.individual(individual).nodes)
     geomap.highlighted = [individual]
     assert sorted(bars.highlighted) == sorted(nodes)
@@ -209,7 +209,7 @@ def test_brushing_one_node_highlights_its_individual_on_the_map(
     ds, monkeypatch
 ):
     _page, geomap, bars = linked_page(ds, monkeypatch)
-    individual = int(geomap.data.index[0])
+    individual = int(geomap.locations.index[0])
     node = ds.tsm.ts.individual(individual).nodes[0]
     bars.highlighted = [int(node)]
     assert geomap.highlighted == [individual]
@@ -220,7 +220,7 @@ def test_brushing_one_node_highlights_its_individual_on_the_map(
 
 def test_a_rebuilt_bar_plot_keeps_the_highlight(ds, monkeypatch):
     page, geomap, old = linked_page(ds, monkeypatch)
-    individual = int(geomap.data.index[0])
+    individual = int(geomap.locations.index[0])
     geomap.highlighted = [individual]
     page.vbar.plot.sorting = next(iter(ds.selection.names().values()))
     new = page.vbar.plot.bars
@@ -296,7 +296,7 @@ def test_the_bar_plot_is_unlinked_when_the_warning_replaces_it(
     use_sample_sets(ds, monkeypatch, {})
     assert page.vbar.__panel__() is page.vbar.warning_pane
     assert page.vbar.plot.bars is None
-    individual = int(geomap.data.index[0])
+    individual = int(geomap.locations.index[0])
     geomap.highlighted = [individual]
     assert bars.highlighted == []  # the old plot no longer follows
     # A linked plot would clear the model. Both assignments change the
