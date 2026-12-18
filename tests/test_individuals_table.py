@@ -165,10 +165,10 @@ def test_the_map_is_drawn_again_when_the_selection_changes(store, monkeypatch):
     # Individual 3 is in no sample set of the table: it is drawn in grey.
     geomap = GeoMap(datastore=store)
     drawn = []
-    original = geomap.points
+    original = geomap.locations
     monkeypatch.setattr(
         geomap,
-        "points",
+        "locations",
         lambda: drawn.append(original().index.tolist()) or original(),
     )
     _ = pn.param.ParamMethod(geomap.__panel__)

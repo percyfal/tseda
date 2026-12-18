@@ -8,6 +8,7 @@ datastore, the selection or the pages.
 """
 
 from .gnn import GNNBarPlot, GNNHaplotypePlot
+from .map import MapPlot
 from .stats import MultiwayStatsPlot, OnewayStatsPlot
 from .structure import FstPlot, GNNClusterPlot
 from .trees import TreePlot
@@ -17,6 +18,7 @@ __all__ = [
     "GNNBarPlot",
     "GNNClusterPlot",
     "GNNHaplotypePlot",
+    "MapPlot",
     "MultiwayStatsPlot",
     "OnewayStatsPlot",
     "TreePlot",
