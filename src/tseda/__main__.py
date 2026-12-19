@@ -11,6 +11,7 @@ from tseda.logging import log_level
 from . import (
     app,  # noqa
     config,  # noqa
+    datasets,  # noqa
     model,  # noqa
 )
 from . import preprocess as preprocess_  # noqa
@@ -57,6 +58,43 @@ def preprocess(tszip_path, output):
         output = tszip_path.with_suffix(".tseda")
 
     preprocess_.preprocess(tszip_path, output, show_progress=True)
+
+
+@cli.command()
+@click.argument(
+    "name",
+    type=click.Choice(sorted(datasets.DATASETS)),
+    default="monkeyflower",
+)
+@click.option(
+    "--directory",
+    "-d",
+    type=click.Path(file_okay=False),
+    default=None,
+    help=(
+        "Directory to keep the file in (default: $TSEDA_DATA_DIR, or the "
+        "tseda directory of the user cache)"
+    ),
+)
+@log_filter_option()
+@log_level()
+def example(name, directory):
+    """Download an example data set and print the path of its tseda file.
+
+    The file is downloaded once, checked and kept; the path can be given to
+    `tseda serve`. The data sets are hosted on Zenodo.
+    """
+    dataset = datasets.DATASETS[name]
+    click.echo(f"{dataset.description} Licence: {dataset.license}.", err=True)
+    click.echo(f"DOI: https://doi.org/{dataset.doi}", err=True)
+    path = datasets.fetch(
+        dataset,
+        directory,
+        on_download=lambda data: click.echo(
+            f"Downloading {data.size / 1e6:.0f} MB, please wait ...", err=True
+        ),
+    )
+    click.echo(path)
 
 
 @cli.command()
