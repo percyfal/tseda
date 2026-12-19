@@ -37,6 +37,33 @@ from github, run
 python -m pip install git+https://github.com/percyfal/tseda
 ```
 
+## Example data
+
+A larger example data set is hosted on Zenodo
+([doi:10.5281/zenodo.25282768](https://doi.org/10.5281/zenodo.25282768)):
+a dated tree sequence of linkage group 4 of 37 bush monkeyflowers
+(*Diplacus*, formerly *Mimulus*; 74 haplotypes of 9 taxa, from the
+public bioproject PRJNA549183), already in the `tseda` format. It is
+114 MB and licensed
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); please cite
+the record when you use it. The workflow that made it is in
+[vcarg](https://github.com/percyfal/vcarg).
+
+The command `example` downloads the file once, checks it and keeps it in
+a cache directory (`$TSEDA_DATA_DIR`, or `tseda` in your user cache; use
+`--directory` to choose another). It prints the path of the file, so to
+open the data set in the app run
+
+```bash
+python -m tseda serve "$(python -m tseda example)"
+```
+
+In Python, `tseda.datasets.fetch()` returns the same path. The record has
+one version for now; new versions get new DOIs, which tseda pins, while
+the concept DOI
+[10.5281/zenodo.25282767](https://doi.org/10.5281/zenodo.25282767)
+always points to the latest.
+
 ## Features (WIP)
 
 - sample set editor to customize sample set definitions, names and

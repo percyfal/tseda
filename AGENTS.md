@@ -133,6 +133,9 @@ environment or the lock file.
   `uv run python -m tseda preprocess tests/data/test.trees.tsz`
 - Launch server:
   `uv run python -m tseda serve tests/data/test.trees.tsdate.tseda`
+- Download the example data set (Zenodo, 114 MB; `src/tseda/datasets.py`):
+  `uv run python -m tseda example`; it prints the path of the file. Tests
+  and CI never download it; they use the files in `tests/data/`.
 - Build documentation: `quarto render docs`
 
 ## Conventions
