@@ -6,8 +6,9 @@ import param
 import xyzservices.providers as xyz
 from panel.viewable import Viewer
 
-from tseda.compute import lonlat_to_mercator
+from tseda.compute import lonlat_to_mercator, mercator_extent
 from tseda.widgets import SampleMap
+from tseda.widgets.sample_map import WORLD_X, WORLD_Y
 
 TILES = {
     "WorldImagery": xyz.Esri.WorldImagery,
@@ -28,7 +29,9 @@ class MapPlot(Viewer):
     longitude and latitude in degrees and optionally a colour. The plot
     converts the coordinates to the projection of the tiles and draws them
     with the `SampleMap` widget. Points with a missing location are not
-    drawn. The map is interactive: brushing or tapping points sets
+    drawn. The map opens zoomed to the points, with some margin (the whole
+    world if no point has a location, or if `zoom` is off). The map is
+    interactive: brushing or tapping points sets
     `highlighted`, and assigning to `highlighted` selects those points.
     Link `highlighted` to other plots to select the same individuals
     everywhere.
@@ -52,7 +55,7 @@ class MapPlot(Viewer):
         [7, 8]
     """
 
-    _watched = ("locations", "details", "tiles")
+    _watched = ("locations", "details", "tiles", "zoom")
 
     locations = param.DataFrame(
         default=None,
@@ -76,6 +79,13 @@ class MapPlot(Viewer):
         objects=list(TILES),
         doc="Select XYZ tiles for map",
     )
+    zoom = param.Boolean(
+        default=True,
+        doc=(
+            "Open the map zoomed to the points. If off, or if no point has "
+            "a location, the map shows the whole world."
+        ),
+    )
     highlighted = param.List(
         default=[],
         doc=(
@@ -96,10 +106,10 @@ class MapPlot(Viewer):
 
     @property
     def controls(self) -> pn.Param:
-        """The widgets of the options: the map tiles."""
+        """The widgets of the options: the map tiles and the zoom."""
         return pn.Param(
             self,
-            parameters=["tiles"],
+            parameters=["tiles", "zoom"],
             show_name=False,
             margin=0,
             sizing_mode="stretch_width",
@@ -139,9 +149,19 @@ class MapPlot(Viewer):
     def _redraw(self) -> None:
         points = self.points()
         details = None if self.locations is None else self.details
+        x_range, y_range = self._ranges(points)
         self.view.param.update(
-            data=points, details=details, tiles=TILES[self.tiles]
+            data=points,
+            details=details,
+            tiles=TILES[self.tiles],
+            x_range=x_range,
+            y_range=y_range,
         )
+
+    def _ranges(self, points: pd.DataFrame) -> tuple[tuple, tuple]:
+        """Return the x and y range to open the map at."""
+        extent = mercator_extent(points.x, points.y) if self.zoom else None
+        return (WORLD_X, WORLD_Y) if extent is None else extent
 
     def _update(self, *events) -> None:
         """Redraw after a change; one call serves a batched update."""
