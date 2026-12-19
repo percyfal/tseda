@@ -4,7 +4,7 @@ import time
 import panel as pn
 from playwright.sync_api import expect
 
-from tseda import app
+from tseda import app, config
 
 CLICKS = 2
 
@@ -270,3 +270,34 @@ def test_sessions_do_not_share_their_choices(page, browser, port, tsm):
     assert second.selection.version == 0
     time.sleep(2)
     assert other_page.locator(new_cell, has_text="only_here").count() == 0
+
+
+def test_the_colour_editor_shows_only_the_colour(page, port, tsm):
+    # The list editor of Tabulator puts the label of the current colour,
+    # which is HTML, in a text box. Only the colour must be seen, and the
+    # text of the name editor must stay visible.
+    sessions = serve_sessions(tsm, port)
+    open_individuals_page(page, f"http://localhost:{port}")
+    wait_until(lambda: len(sessions) == 1)
+
+    colours = page.locator(".tabulator-cell[tabulator-field='color']")
+    colours.first.dblclick()
+    box = page.locator(".tabulator-cell.tabulator-editing input").first
+    expect(box).to_be_visible()
+    assert box.evaluate("e => getComputedStyle(e).color") == "rgba(0, 0, 0, 0)"
+    swatches = page.locator(".tabulator-edit-list-item")
+    expect(swatches.first).to_be_visible()
+    # Choosing a swatch changes the colour of the sample set of the row.
+    ds = sessions[0].datastore
+    first_set = int(ds.sample_sets_table.table.index[0])
+    chosen = config.COLORS[3]
+    assert ds.selection.sample_sets.color[first_set] != chosen
+    swatches.nth(3).click()
+    wait_until(lambda: ds.selection.sample_sets.color[first_set] == chosen)
+
+    names = page.locator(".tabulator-cell[tabulator-field='name']")
+    names.first.dblclick()
+    box = page.locator(".tabulator-cell.tabulator-editing input").first
+    expect(box).to_be_visible()
+    assert box.evaluate("e => getComputedStyle(e).color") != "rgba(0, 0, 0, 0)"
+    page.keyboard.press("Escape")

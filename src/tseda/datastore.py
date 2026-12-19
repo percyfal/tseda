@@ -122,6 +122,29 @@ class SampleSetsTable(Viewer):
     """
 
     columns = ["name", "color", "predefined"]
+    editor_stylesheets = [
+        """
+        .tabulator-cell[tabulator-field="color"].tabulator-editing input {
+            color: transparent !important;
+        }
+        .tabulator-cell[tabulator-field="color"].tabulator-editing
+            input::selection {
+            background: transparent !important;
+            color: transparent !important;
+        }
+        """
+    ]
+    """CSS for the table: show only the colour while a colour is edited.
+
+    The list editor of Tabulator puts the label of the current option in a
+    text box. The labels of the colours are HTML (a swatch), so the box
+    showed that markup. The cell already has the colour as background, so
+    hiding the text, and its selection, leaves the colour, and the dropdown
+    shows the swatches. The rule is limited to the colour column: the name
+    column must keep its visible text. `!important` is needed because the
+    theme of Tabulator sets the colour of the input again for a selected or
+    hovered row, with a more specific selector.
+    """
     editors = {
         "name": {"type": "input", "validator": "unique", "search": True},
         "color": {
@@ -391,6 +414,7 @@ class SampleSetsTable(Viewer):
             margin=10,
             formatters=self.formatters,
             editors=self.editors,
+            stylesheets=self.editor_stylesheets,
             # Follows the attachment, also for tables made before `attach`.
             disabled=self.param.selection.rx.is_(None),
             **kwargs,
