@@ -58,11 +58,17 @@ def test_a_data_set_that_is_there_is_not_downloaded_again(tmp_path):
     assert calls == [dataset]
 
 
-def test_a_changed_file_is_downloaded_again(tmp_path):
+def test_a_file_with_another_hash_is_never_replaced(tmp_path):
     dataset = make_dataset(tmp_path)
-    path = fetch(dataset, tmp_path / "cache")
-    path.write_bytes(b"corrupt")
-    assert fetch(dataset, tmp_path / "cache").read_bytes() == CONTENT
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    (cache / "tiny.tseda").write_bytes(b"my own work")
+    calls = []
+    with pytest.raises(ValueError, match="move or remove it"):
+        fetch(dataset, cache, on_download=calls.append)
+    assert calls == []
+    assert [p.name for p in cache.iterdir()] == ["tiny.tseda"]
+    assert (cache / "tiny.tseda").read_bytes() == b"my own work"
 
 
 def test_a_download_with_the_wrong_hash_is_refused_and_leaves_no_file(
@@ -72,16 +78,6 @@ def test_a_download_with_the_wrong_hash_is_refused_and_leaves_no_file(
     with pytest.raises(ValueError, match="not the registered"):
         fetch(dataset, tmp_path / "cache")
     assert list((tmp_path / "cache").iterdir()) == []
-
-
-def test_a_failed_download_does_not_replace_a_good_file(tmp_path):
-    dataset = make_dataset(tmp_path)
-    path = fetch(dataset, tmp_path / "cache")
-    path.write_bytes(b"corrupt")
-    broken = make_dataset(tmp_path, content=b"other", sha256=dataset.sha256)
-    with pytest.raises(ValueError, match="not the registered"):
-        fetch(broken, tmp_path / "cache")
-    assert not list((tmp_path / "cache").glob("*.part"))
 
 
 def test_a_download_larger_than_registered_is_stopped(tmp_path):

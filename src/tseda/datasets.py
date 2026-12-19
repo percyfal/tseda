@@ -101,10 +101,10 @@ def fetch(
     """Return the path of a data set, downloading it if it is not there.
 
     A file that is already in the directory is used if its hash is the
-    registered one; otherwise (a download that was interrupted long ago, or
-    a changed file) it is downloaded again. The file is written under a
-    temporary name and renamed when its hash is right, so a failed download
-    leaves no file that looks complete.
+    registered one. A file with that name and another hash is never
+    replaced, since it may be the user's own: move or remove it first. The
+    data are written under a temporary name and renamed when their hash is
+    right, so a failed download leaves no file that looks complete.
 
     Args:
         dataset: A name in `DATASETS`, or a `Dataset`.
@@ -117,8 +117,9 @@ def fetch(
         Path of the file.
 
     Raises:
-        ValueError: If the name is unknown, or if the downloaded file does
-            not have the registered hash (it is then removed).
+        ValueError: If the name is unknown, if the directory has a file of
+            that name with another hash, or if the downloaded data do not
+            have the registered hash (they are then removed).
         OSError: If the download fails (`urllib.error.URLError` is one).
     """
     if isinstance(dataset, str):
@@ -129,8 +130,14 @@ def fetch(
         dataset = DATASETS[dataset]
     folder = Path(directory) if directory is not None else default_directory()
     target = folder / dataset.filename
-    if target.exists() and sha256_of(target) == dataset.sha256:
-        return target
+    if target.exists():
+        if sha256_of(target) == dataset.sha256:
+            return target
+        raise ValueError(
+            f"{target} exists but is not the registered file of "
+            f"{dataset.name!r} (hash {dataset.sha256}); move or remove it, "
+            "or choose another directory"
+        )
     folder.mkdir(parents=True, exist_ok=True)
     if on_download is not None:
         on_download(dataset)
