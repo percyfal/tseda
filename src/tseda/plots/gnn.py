@@ -11,6 +11,14 @@ from tseda.widgets import StackedArea, StackedBar
 from ._base import SampleSetsPlot
 
 NO_PLOT_TEXT = "**Give a sample set to see this plot.**"
+BAR_TEXT = (
+    "**GNN bar plot** - The genealogical nearest neighbours (GNN) of each "
+    "sample, averaged over the genome: one bar per sample, grouped by "
+    "sample set. A bar is divided in colours that give the proportion of "
+    "the nearest neighbours of the sample that belong to each sample set, "
+    "so a sample that is mostly related to its own set has a bar of mostly "
+    "its own colour. Hover over a bar to see its sample and individual."
+)
 NO_HAPLOTYPE_TEXT = "**Give a sample set and a node to see this plot.**"
 
 
@@ -349,7 +357,7 @@ class GNNBarPlot(_GNNPlot):
             sort_order=self.sort_order,
         )
         self._show(bars)
-        return [bars]
+        return [bars, pn.pane.Markdown(BAR_TEXT)]
 
     def _show(self, bars: StackedBar | None) -> None:
         """Make `bars` the bar widget of the drawing."""

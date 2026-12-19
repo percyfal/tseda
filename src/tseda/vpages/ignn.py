@@ -350,10 +350,6 @@ class IGNNPage(View):
                 ),
                 pn.Column(
                     self.vbar,
-                    pn.pane.Markdown(
-                        "**vBar** - Lorem ipsum",
-                        sizing_mode="stretch_width",
-                    ),
                     name="VBar Plot",
                 ),
                 pn.Column(

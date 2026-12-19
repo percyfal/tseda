@@ -6,6 +6,7 @@ import numpy as np
 import panel as pn
 
 from tseda.compute import gnn_haplotypes, windows_from_size
+from tseda.plots.gnn import BAR_TEXT
 from tseda.selection import NO_COLOR, Highlight
 from tseda.vpages.ignn import (
     GNNHaplotype,
@@ -304,3 +305,13 @@ def test_the_bar_plot_is_unlinked_when_the_warning_replaces_it(
     bars.highlighted = [int(ds.tsm.ts.individual(individual).nodes[0])]
     bars.highlighted = []
     assert page.highlight.individuals == [individual]
+
+
+def test_the_bar_view_shows_the_caption_of_the_plot_once(ds):
+    page = VBar(datastore=ds)
+    captions = [
+        pane.object
+        for pane in page.__panel__().select(pn.pane.Markdown)
+        if pane.object.startswith("**GNN bar plot**")
+    ]
+    assert captions == [BAR_TEXT]

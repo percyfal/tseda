@@ -8,7 +8,12 @@ from bokeh.models import Plot
 from holoviews.plotting.util import process_cmap
 
 from tseda.plots import MultiwayStatsPlot, OnewayStatsPlot
-from tseda.plots.stats import COLORMAPS, shared_y_range
+from tseda.plots.stats import (
+    COLORMAPS,
+    MULTIWAY_FIG_TEXT,
+    ONEWAY_FIG_TEXT,
+    shared_y_range,
+)
 
 NAMES = {0: "CEU", 1: "CHB", 2: "YRI"}
 
@@ -805,3 +810,26 @@ def test_several_oneway_options_are_applied_with_one_redraw(plot):
         statistic="Tajimas_D", window_size=200_000, mark_outliers=True
     )
     assert len(builds) == 1
+
+
+@pytest.mark.parametrize("statistic", ONEWAY_FIG_TEXT)
+def test_the_oneway_caption_explains_the_statistic(plot, statistic):
+    plot.statistic = statistic
+    assert ONEWAY_FIG_TEXT[statistic] in texts_of(plot)
+    assert "Lorem" not in texts_of(plot)
+
+
+@pytest.mark.parametrize("statistic", MULTIWAY_FIG_TEXT)
+def test_the_multiway_caption_explains_the_statistic(multiway, statistic):
+    multiway.statistic = statistic
+    assert MULTIWAY_FIG_TEXT[statistic] in texts_of(multiway)
+    assert "Lorem" not in texts_of(multiway)
+
+
+@pytest.mark.parametrize(
+    "text", [*ONEWAY_FIG_TEXT.values(), *MULTIWAY_FIG_TEXT.values()]
+)
+def test_every_caption_tells_how_to_read_the_curves_and_boxes(text):
+    assert text.startswith("**")
+    assert "x axis is the start of the window" in text
+    assert "boxes beside the curves" in text

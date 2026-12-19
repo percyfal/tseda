@@ -6,6 +6,7 @@ import pytest
 
 from tseda.compute import gnn_haplotypes, gnn_samples, windows_from_size
 from tseda.plots import GNNBarPlot, GNNHaplotypePlot
+from tseda.plots.gnn import BAR_TEXT
 from tseda.widgets import StackedBar
 
 SETS = {"a": [0, 1, 2, 3], "b": [4, 5, 6, 7]}
@@ -171,6 +172,16 @@ def test_a_set_without_nodes_is_left_out(small_ts):
     )
     assert plot.bars.data.columns.tolist() == ["Alpha", "Beta"]
     assert plot.param.sorting.objects == ["", "Alpha", "Beta"]
+
+
+def test_the_bar_plot_has_a_caption_below_the_bars(small_ts):
+    plot = GNNBarPlot(ts=small_ts, sample_sets=SETS, names=NAMES)
+    contents = list(plot.__panel__())
+    assert isinstance(contents[0], pn.pane.Bokeh)  # the bars
+    assert contents[-1].object == BAR_TEXT
+    assert texts_of(plot) == [BAR_TEXT]
+    assert "Lorem" not in BAR_TEXT
+    assert BAR_TEXT.startswith("**GNN bar plot**")
 
 
 def test_without_sets_with_nodes_there_is_a_text_and_no_bars(small_ts):
