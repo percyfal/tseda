@@ -11,6 +11,7 @@ Examples:
 
 import hashlib
 import os
+import tempfile
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -138,16 +139,31 @@ def fetch(
 
 
 def _download(dataset: Dataset, target: Path) -> None:
-    """Download a data set to `target`, if the hash is right."""
-    partial = target.with_name(target.name + ".part")
+    """Download a data set to `target`, if size and hash are right.
+
+    The data go to a temporary file of their own in the same folder, so
+    that overlapping downloads of the same data set never publish or remove
+    each other's files. At most the registered number of bytes is written.
+    """
+    handle, name = tempfile.mkstemp(
+        dir=target.parent, prefix=target.name + ".", suffix=".part"
+    )
+    partial = Path(name)
     digest = hashlib.sha256()
+    written = 0
     try:
         with (
+            os.fdopen(handle, "wb") as out,
             urllib.request.urlopen(dataset.url, timeout=60) as response,
-            open(partial, "wb") as handle,
         ):
             while chunk := response.read(CHUNK_SIZE):
-                handle.write(chunk)
+                written += len(chunk)
+                if written > dataset.size:
+                    raise ValueError(
+                        f"The download of {dataset.name!r} is larger than "
+                        f"the registered {dataset.size} bytes; stopped"
+                    )
+                out.write(chunk)
                 digest.update(chunk)
         if digest.hexdigest() != dataset.sha256:
             raise ValueError(

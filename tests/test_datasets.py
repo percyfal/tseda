@@ -1,6 +1,7 @@
 """Tests for the example data sets, which download from local files."""
 
 import hashlib
+from dataclasses import replace
 
 import pytest
 
@@ -81,6 +82,27 @@ def test_a_failed_download_does_not_replace_a_good_file(tmp_path):
     with pytest.raises(ValueError, match="not the registered"):
         fetch(broken, tmp_path / "cache")
     assert not list((tmp_path / "cache").glob("*.part"))
+
+
+def test_a_download_larger_than_registered_is_stopped(tmp_path):
+    dataset = replace(make_dataset(tmp_path), size=3)
+    with pytest.raises(ValueError, match="larger than the registered 3"):
+        fetch(dataset, tmp_path / "cache")
+    assert list((tmp_path / "cache").iterdir()) == []
+
+
+def test_a_download_leaves_another_downloads_partial_file_alone(tmp_path):
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    other = cache / "tiny.tseda.part"
+    other.write_bytes(b"half of another download")
+    path = fetch(make_dataset(tmp_path), cache)
+    assert path.read_bytes() == CONTENT
+    assert other.read_bytes() == b"half of another download"
+    assert sorted(p.name for p in cache.iterdir()) == [
+        "tiny.tseda",
+        "tiny.tseda.part",
+    ]
 
 
 def test_a_missing_source_raises_an_os_error(tmp_path):
