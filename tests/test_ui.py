@@ -2,6 +2,7 @@ import socket
 import time
 
 import panel as pn
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect
 
 from tseda import app, config
@@ -292,8 +293,21 @@ def test_the_colour_editor_shows_only_the_colour(page, port, tsm):
     first_set = int(ds.sample_sets_table.table.index[0])
     chosen = config.COLORS[3]
     assert ds.selection.sample_sets.color[first_set] != chosen
-    swatches.nth(3).click()
-    wait_until(lambda: ds.selection.sample_sets.color[first_set] == chosen)
+
+    def choose_swatch():
+        # The table can be drawn again while the list is open, which
+        # detaches the list; then open the editor again.
+        try:
+            swatches.nth(3).click(timeout=3000)
+        except PlaywrightTimeoutError:
+            page.keyboard.press("Escape")
+            colours.first.dblclick()
+
+    retry_until(
+        choose_swatch,
+        lambda: ds.selection.sample_sets.color[first_set] == chosen,
+        attempts=5,
+    )
 
     names = page.locator(".tabulator-cell[tabulator-field='name']")
     names.first.dblclick()
