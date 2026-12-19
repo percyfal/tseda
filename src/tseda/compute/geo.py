@@ -76,7 +76,9 @@ def mercator_extent(
         has both coordinates (NaN counts as missing).
 
     Raises:
-        ValueError: If `x` and `y` differ in length.
+        ValueError: If `x` and `y` differ in length, if `margin` is
+            negative or not finite, or if `min_span` is not a finite
+            positive number.
 
     Examples:
         >>> extent = mercator_extent([0.0, 1000.0], [0.0, 400.0])
@@ -85,6 +87,10 @@ def mercator_extent(
         >>> mercator_extent([float("nan")], [1.0]) is None
         True
     """
+    if not (np.isfinite(margin) and margin >= 0):
+        raise ValueError(f"margin must be finite and not negative: {margin}")
+    if not (np.isfinite(min_span) and min_span > 0):
+        raise ValueError(f"min_span must be finite and positive: {min_span}")
     x_values = np.asarray(x, dtype=float)
     y_values = np.asarray(y, dtype=float)
     if x_values.shape != y_values.shape:

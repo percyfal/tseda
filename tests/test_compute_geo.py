@@ -75,3 +75,25 @@ def test_there_is_no_extent_without_points(values):
 def test_the_extent_needs_equally_long_coordinates():
     with pytest.raises(ValueError, match="same length"):
         mercator_extent([1.0, 2.0], [1.0])
+
+
+@pytest.mark.parametrize("margin", [-0.2, np.nan, np.inf])
+def test_the_extent_refuses_a_margin_that_is_not_finite_and_positive(margin):
+    with pytest.raises(ValueError, match="margin"):
+        mercator_extent([0.0, 1000.0], [0.0, 1000.0], margin=margin)
+
+
+@pytest.mark.parametrize("min_span", [0.0, -1.0, np.nan, np.inf])
+def test_the_extent_refuses_a_minimum_span_that_is_not_finite_and_positive(
+    min_span,
+):
+    with pytest.raises(ValueError, match="min_span"):
+        mercator_extent([0.0, 1000.0], [0.0, 1000.0], min_span=min_span)
+
+
+def test_a_margin_of_zero_fits_the_points_exactly():
+    x_range, y_range = mercator_extent(
+        [0.0, 1000.0], [0.0, 500.0], margin=0.0, min_span=10.0
+    )
+    assert x_range == (0.0, 1000.0)
+    assert y_range == (0.0, 500.0)
