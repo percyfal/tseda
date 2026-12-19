@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from tseda.compute import lonlat_to_mercator
+from tseda.compute import lonlat_to_mercator, mercator_extent
 
 # Reference values from `geopandas` (EPSG:4326 to EPSG:3857).
 LONLAT = [(0, 0), (180, 0), (-180, 0), (10.5, 60), (-73.9, 40.7)]
@@ -43,3 +43,35 @@ def test_empty_input():
 def test_lengths_must_match():
     with pytest.raises(ValueError, match="same length"):
         lonlat_to_mercator([1.0, 2.0], [1.0])
+
+
+def test_the_extent_holds_the_points_with_a_margin():
+    x_range, y_range = mercator_extent(
+        [0.0, 1_000_000.0], [0.0, 500_000.0], margin=0.1
+    )
+    assert x_range == pytest.approx((-100_000.0, 1_100_000.0))
+    assert y_range == pytest.approx((-50_000.0, 550_000.0))
+
+
+def test_the_extent_is_at_least_the_minimum_span_wide():
+    x_range, y_range = mercator_extent([5.0, 5.0], [7.0, 7.0], min_span=1000.0)
+    assert x_range == pytest.approx((-495.0, 505.0))
+    assert y_range == pytest.approx((-493.0, 507.0))
+
+
+def test_the_extent_skips_points_without_both_coordinates():
+    x_range, y_range = mercator_extent(
+        [0.0, np.nan, 1e9], [0.0, 1.0, np.nan], min_span=10.0
+    )
+    assert x_range == pytest.approx((-5.0, 5.0))
+    assert y_range == pytest.approx((-5.0, 5.0))
+
+
+@pytest.mark.parametrize("values", [[], [np.nan, np.nan]])
+def test_there_is_no_extent_without_points(values):
+    assert mercator_extent(values, values) is None
+
+
+def test_the_extent_needs_equally_long_coordinates():
+    with pytest.raises(ValueError, match="same length"):
+        mercator_extent([1.0, 2.0], [1.0])

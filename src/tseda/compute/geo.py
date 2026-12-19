@@ -52,3 +52,60 @@ def lonlat_to_mercator(
         x = EARTH_RADIUS * np.radians(lon)
         y = EARTH_RADIUS * np.arctanh(np.sin(np.radians(lat)))
     return x, y
+
+
+def mercator_extent(
+    x: Sequence[float] | np.ndarray,
+    y: Sequence[float] | np.ndarray,
+    margin: float = 0.1,
+    min_span: float = 100_000.0,
+) -> tuple[tuple[float, float], tuple[float, float]] | None:
+    """Return the x and y ranges of a map that shows all the points.
+
+    Args:
+        x: Web Mercator x coordinates in metres.
+        y: Web Mercator y coordinates in metres, same length as `x`.
+        margin: Space added on each side of the points, as a fraction of
+            the span of the points on that axis.
+        min_span: Smallest width and height of the ranges in metres, so
+            that one point, or points on top of each other, are not
+            zoomed in to a single spot. The default is 100 km.
+
+    Returns:
+        The pair `((x_min, x_max), (y_min, y_max))`, or `None` if no point
+        has both coordinates (NaN counts as missing).
+
+    Raises:
+        ValueError: If `x` and `y` differ in length.
+
+    Examples:
+        >>> extent = mercator_extent([0.0, 1000.0], [0.0, 400.0])
+        >>> extent[0]
+        (-49500.0, 50500.0)
+        >>> mercator_extent([float("nan")], [1.0]) is None
+        True
+    """
+    x_values = np.asarray(x, dtype=float)
+    y_values = np.asarray(y, dtype=float)
+    if x_values.shape != y_values.shape:
+        raise ValueError(
+            "x and y must have the same length; got "
+            f"{x_values.shape} and {y_values.shape}"
+        )
+    usable = np.isfinite(x_values) & np.isfinite(y_values)
+    if not usable.any():
+        return None
+    return (
+        _padded_range(x_values[usable], margin, min_span),
+        _padded_range(y_values[usable], margin, min_span),
+    )
+
+
+def _padded_range(
+    values: np.ndarray, margin: float, min_span: float
+) -> tuple[float, float]:
+    """Return the range of `values` with a margin, at least `min_span` wide."""
+    low, high = float(values.min()), float(values.max())
+    span = max((high - low) * (1 + 2 * margin), min_span)
+    middle = (low + high) / 2
+    return middle - span / 2, middle + span / 2

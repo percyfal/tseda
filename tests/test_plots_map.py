@@ -8,6 +8,7 @@ from tseda.compute import lonlat_to_mercator
 from tseda.plots import MapPlot
 from tseda.plots.map import TILES
 from tseda.widgets import SampleMap
+from tseda.widgets.sample_map import WORLD_X, WORLD_Y
 
 
 @pytest.fixture
@@ -115,16 +116,17 @@ def test_the_tiles_are_offered_by_name(plot):
 
 
 def test_the_controls_show_the_tiles(plot):
-    assert plot.controls.parameters == ["tiles"]
+    assert plot.controls.parameters == ["tiles", "zoom"]
 
 
-@pytest.mark.parametrize("name", ["locations", "details", "tiles"])
+@pytest.mark.parametrize("name", ["locations", "details", "tiles", "zoom"])
 def test_each_option_alone_redraws_once(plot, locations, details, name):
     redraws = count_redraws(plot)
     values = {
         "locations": locations.assign(color="#000000"),
         "details": details.assign(name="z"),
         "tiles": "WorldGrayCanvas",
+        "zoom": False,
     }
     setattr(plot, name, values[name])
     assert len(redraws) == 1
@@ -136,6 +138,7 @@ def test_a_batched_update_redraws_once(plot, locations, details):
         locations=locations.assign(color="#000000"),
         details=details.assign(name="z"),
         tiles="WorldGrayCanvas",
+        zoom=False,
     )
     assert len(redraws) == 1
 
@@ -169,3 +172,57 @@ def test_the_highlight_survives_a_redraw(plot):
     plot.tiles = "WorldImagery"
     assert plot.highlighted == [8]
     assert plot.view._source.selected.indices == [1]
+
+
+def test_the_map_opens_zoomed_to_the_located_points(plot):
+    x, y = lonlat_to_mercator([10.0, 11.0], [50.0, 51.0])
+    (x_low, x_high), (y_low, y_high) = plot.view.x_range, plot.view.y_range
+    assert x_low < x.min() < x.max() < x_high
+    assert y_low < y.min() < y.max() < y_high
+    assert x_high - x_low < 0.1 * (WORLD_X[1] - WORLD_X[0])
+
+
+def test_the_figure_gets_the_zoomed_ranges(plot):
+    figure = plot.view.figure()
+    assert (figure.x_range.start, figure.x_range.end) == plot.view.x_range
+    assert (figure.y_range.start, figure.y_range.end) == plot.view.y_range
+
+
+def test_the_whole_world_is_shown_without_located_points():
+    plot = MapPlot()
+    assert plot.view.x_range == WORLD_X
+    assert plot.view.y_range == WORLD_Y
+    nowhere = pd.DataFrame({"longitude": [None], "latitude": [None]})
+    plot.locations = nowhere
+    assert plot.view.x_range == WORLD_X
+    assert plot.view.y_range == WORLD_Y
+
+
+def test_the_whole_world_is_shown_when_zoom_is_off(locations):
+    plot = MapPlot(locations=locations, zoom=False)
+    assert plot.view.x_range == WORLD_X
+    assert plot.view.y_range == WORLD_Y
+    plot.zoom = True
+    assert plot.view.x_range != WORLD_X
+
+
+def test_new_locations_zoom_to_the_new_points(plot):
+    before = plot.view.x_range
+    plot.param.update(
+        locations=pd.DataFrame(
+            {"longitude": [-120.0, -119.0], "latitude": [37.0, 38.0]},
+            index=[7, 8],
+        ),
+        details=None,
+    )
+    x, _ = lonlat_to_mercator([-120.0, -119.0], [37.0, 38.0])
+    assert plot.view.x_range != before
+    assert plot.view.x_range[0] < x.min() < x.max() < plot.view.x_range[1]
+
+
+def test_a_single_point_does_not_zoom_in_to_a_spot():
+    plot = MapPlot(
+        locations=pd.DataFrame({"longitude": [10.0], "latitude": [50.0]})
+    )
+    low, high = plot.view.x_range
+    assert high - low >= 100_000

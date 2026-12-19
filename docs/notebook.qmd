@@ -246,7 +246,8 @@ pn.Row(
 `MapPlot` shows the sampling locations of individuals on map tiles. Give it
 a table with one row per point, indexed by a key (here the individual id),
 with the longitude and latitude in degrees, a colour, and the columns to
-show when hovering. Brushing points on the map sets `highlighted`, and
+show when hovering. The map opens zoomed to the points (`zoom=False`
+shows the whole world). Brushing points on the map sets `highlighted`, and
 assigning to `highlighted` selects points:
 
 ```{python }

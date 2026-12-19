@@ -135,8 +135,11 @@ def test_the_map_has_the_locations_colours_and_details_of_the_page(ds, geomap):
 def test_the_sidebar_has_the_tile_choice_of_the_plot(geomap):
     card = geomap.sidebar()
     assert card.title == "Map options"
-    assert geomap.plot.controls.parameters == ["tiles"]
-    assert any(getattr(item, "parameters", None) == ["tiles"] for item in card)
+    parameters = ["tiles", "zoom"]
+    assert geomap.plot.controls.parameters == parameters
+    assert any(
+        getattr(item, "parameters", None) == parameters for item in card
+    )
 
 
 def test_two_pages_do_not_share_their_plot(ds):
