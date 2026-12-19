@@ -63,6 +63,13 @@
     "text": "Installation\ntseda is currently in development. To install the latest dev version from github, run\npython -m pip install git+https://github.com/percyfal/tseda"
   },
   {
+    "objectID": "index.html#example-data",
+    "href": "index.html#example-data",
+    "title": "tseda documentation",
+    "section": "Example data",
+    "text": "Example data\nA larger example data set is hosted on Zenodo (doi:10.5281/zenodo.25282768): a dated tree sequence of linkage group 4 of 37 bush monkeyflowers (Diplacus, formerly Mimulus; 74 haplotypes of 9 taxa, from the public bioproject PRJNA549183), already in the tseda format. It is 114 MB and licensed CC BY 4.0; please cite the record when you use it. The workflow that made it is in vcarg.\nThe command example downloads the file once, checks it and keeps it in a cache directory ($TSEDA_DATA_DIR, or tseda in your user cache; use --directory to choose another). It prints the path of the file, so to open the data set in the app run\npython -m tseda serve \"$(python -m tseda example)\"\nIn Python, tseda.datasets.fetch() returns the same path. The record has one version for now; new versions get new DOIs, which tseda pins, while the concept DOI 10.5281/zenodo.25282767 always points to the latest."
+  },
+  {
     "objectID": "index.html#features-wip",
     "href": "index.html#features-wip",
     "title": "tseda documentation",

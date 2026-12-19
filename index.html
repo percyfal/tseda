@@ -26,6 +26,41 @@ ul.task-list li input[type="checkbox"] {
   margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
   vertical-align: middle;
 }
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
 </style>
 
 
@@ -45,7 +80,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-564dc524ab3cb7df09cf0dfcbec49bb2.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-b9721df53e3126dcaf6d7c6b2a286f7d.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "sidebar",
   "copy-button": false,
@@ -119,6 +154,13 @@ ul.task-list li input[type="checkbox"] {
 <h2 class="anchored" data-anchor-id="installation">Installation</h2>
 <p>tseda is currently in development. To install the latest dev version from github, run</p>
 <pre class="{bash}"><code>python -m pip install git+https://github.com/percyfal/tseda</code></pre>
+</section>
+<section id="example-data" class="level2">
+<h2 class="anchored" data-anchor-id="example-data">Example data</h2>
+<p>A larger example data set is hosted on Zenodo (<a href="https://doi.org/10.5281/zenodo.25282768">doi:10.5281/zenodo.25282768</a>): a dated tree sequence of linkage group 4 of 37 bush monkeyflowers (<em>Diplacus</em>, formerly <em>Mimulus</em>; 74 haplotypes of 9 taxa, from the public bioproject PRJNA549183), already in the <code>tseda</code> format. It is 114 MB and licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>; please cite the record when you use it. The workflow that made it is in <a href="https://github.com/percyfal/vcarg">vcarg</a>.</p>
+<p>The command <code>example</code> downloads the file once, checks it and keeps it in a cache directory (<code>$TSEDA_DATA_DIR</code>, or <code>tseda</code> in your user cache; use <code>--directory</code> to choose another). It prints the path of the file, so to open the data set in the app run</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> <span class="at">-m</span> tseda serve <span class="st">"</span><span class="va">$(</span><span class="ex">python</span> <span class="at">-m</span> tseda example<span class="va">)</span><span class="st">"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>In Python, <code>tseda.datasets.fetch()</code> returns the same path. The record has one version for now; new versions get new DOIs, which tseda pins, while the concept DOI <a href="https://doi.org/10.5281/zenodo.25282767">10.5281/zenodo.25282767</a> always points to the latest.</p>
 </section>
 <section id="features-wip" class="level2">
 <h2 class="anchored" data-anchor-id="features-wip">Features (WIP)</h2>
