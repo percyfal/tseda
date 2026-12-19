@@ -4,6 +4,7 @@ Plain functions that take `tskit` objects and return DataFrames. They do no
 plotting, hold no state and know nothing about Panel or the datastore.
 """
 
+from .annotations import assign_lanes, read_annotations
 from .defaults import add_default_individuals_and_population
 from .geo import lonlat_to_mercator, mercator_extent
 from .individuals import individual_populations
@@ -24,6 +25,7 @@ __all__ = [
     "ONEWAY_STATS",
     "PAIRWISE_STATS",
     "add_default_individuals_and_population",
+    "assign_lanes",
     "fst_matrix",
     "gnn_haplotypes",
     "gnn_mean",
@@ -33,6 +35,7 @@ __all__ = [
     "mercator_extent",
     "node_css",
     "outlier_windows",
+    "read_annotations",
     "sample_nodes",
     "sample_set_pairs",
     "tree_index_at",
