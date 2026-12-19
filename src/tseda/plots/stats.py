@@ -21,14 +21,46 @@ from tseda.widgets import WindowedBoxplots, WindowedCurves
 
 from ._checks import check_unique_names
 
+WINDOW_TEXT = (
+    "The curves show the value in windows along the genome (the x axis is "
+    "the start of the window, in base pairs; the window size and whether to "
+    "use sites or branches are set in the options). The boxes beside the "
+    "curves show how the window values of each curve are distributed: the "
+    "median, the quartiles, the whiskers and the outliers."
+)
+
 ONEWAY_FIG_TEXT = {
-    "Tajimas_D": "**Oneway Tajimas_D plot** - Lorem Ipsum",
-    "diversity": "**Oneway Diversity plot** - Lorem Ipsum",
+    "Tajimas_D": (
+        "**Oneway Tajimas_D plot** - Tajima's D of each sample set. D "
+        "compares the nucleotide diversity with the number of segregating "
+        "sites. It is close to 0 when the data fit a neutral population of "
+        "constant size, negative when there are more rare variants than "
+        "that (for example after a population expansion or a selective "
+        "sweep) and positive when there are fewer (for example after a "
+        "bottleneck, or with population structure). " + WINDOW_TEXT
+    ),
+    "diversity": (
+        "**Oneway Diversity plot** - The nucleotide diversity of each "
+        "sample set: the mean number of differences per base pair between "
+        "two samples of the set. " + WINDOW_TEXT
+    ),
 }
 
 MULTIWAY_FIG_TEXT = {
-    "Fst": "**Multiway Fst plot** - Lorem Ipsum",
-    "divergence": "**Multiway divergence plot** - Lorem Ipsum",
+    "Fst": (
+        "**Multiway Fst plot** - Fst between the chosen pairs of sample "
+        "sets (labelled `<set>-<set>`), one curve and one box per pair. "
+        "Fst measures how much of the genetic variation lies between the "
+        "two sets: 0 means that they are not differentiated and 1 that "
+        "they are fully differentiated. " + WINDOW_TEXT
+    ),
+    "divergence": (
+        "**Multiway divergence plot** - The divergence between the chosen "
+        "pairs of sample sets (labelled `<set>-<set>`), one curve and one "
+        "box per pair: the mean number of differences per base pair "
+        "between a sample of the first set and a sample of the second. "
+        + WINDOW_TEXT
+    ),
 }
 
 COLORMAPS = {
