@@ -1,8 +1,9 @@
 """Example data sets that are too large for the repository.
 
-The data sets are hosted on Zenodo. `fetch` downloads one once, checks
-that it is the file that was registered (by its SHA-256 hash) and keeps it
-in a cache directory, so that later calls return the file at once.
+The data sets are hosted on Zenodo and on the web site of a genome
+database. `fetch` downloads one once, checks that it is the file that was
+registered (by its SHA-256 hash) and keeps it in a cache directory, so that
+later calls return the file at once.
 
 Examples:
     >>> DATASETS["monkeyflower"].doi
@@ -31,9 +32,12 @@ class Dataset:
         url: Where to download the file from.
         sha256: SHA-256 hash of the file, as hexadecimal digits.
         size: Size of the file in bytes.
-        doi: DOI of the version of the record that holds the file.
-        license: Licence of the data.
+        doi: DOI of the version of the record that holds the file, or
+            `None` if the file has none.
+        license: Licence of the data, or `None` if it is not known here
+            (see the source).
         description: What the data set is.
+        source: Where the file comes from, in words.
     """
 
     name: str
@@ -41,9 +45,10 @@ class Dataset:
     url: str
     sha256: str
     size: int
-    doi: str
-    license: str
+    doi: str | None
+    license: str | None
     description: str
+    source: str = "Zenodo"
 
 
 DATASETS = {
@@ -66,7 +71,28 @@ DATASETS = {
             "bush monkeyflowers (Diplacus, formerly Mimulus), in the format "
             "that `tseda serve` reads."
         ),
-    )
+    ),
+    "monkeyflower-genes": Dataset(
+        name="monkeyflower-genes",
+        filename="monkeyflower-genes.gff",
+        url=(
+            "http://mimubase.org/FTP/Genomes/Maurantiacus_v1.0/"
+            "MAUR_annotation_functional_submission.gff"
+        ),
+        sha256=(
+            "c6013df394ad0cfa8115e4c681a0cb01faa5f77c60fc07f7c358b40c4998e56c"
+        ),
+        size=34294234,
+        doi=None,
+        license=None,
+        description=(
+            "Gene annotation (GFF3, 338 sequences) of the reference genome "
+            "Maurantiacus v1.0 of the bush monkeyflower, from mimubase.org. "
+            "Show the genes of linkage group 4 above the statistics with "
+            "`tseda serve FILE --annotation GFF --sequence LG4`."
+        ),
+        source="mimubase.org",
+    ),
 }
 """The known data sets, by name."""
 

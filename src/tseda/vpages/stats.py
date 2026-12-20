@@ -57,7 +57,9 @@ class OnewayStats(View):
 
     def __init__(self, **params):
         super().__init__(**params)
-        self.plot = OnewayStatsPlot(ts=self.datastore.tsm.ts)
+        self.plot = OnewayStatsPlot(
+            ts=self.datastore.tsm.ts, annotations=self.datastore.annotations
+        )
 
     def __panel__(self) -> pn.Column | pn.pane.Alert:
         """Returns the plot, drawn from the current selection.
@@ -118,7 +120,9 @@ class MultiwayStats(View):
 
     def __init__(self, **params):
         super().__init__(**params)
-        self.plot = MultiwayStatsPlot(ts=self.datastore.tsm.ts)
+        self.plot = MultiwayStatsPlot(
+            ts=self.datastore.tsm.ts, annotations=self.datastore.annotations
+        )
 
     @property
     def tooltip(self):

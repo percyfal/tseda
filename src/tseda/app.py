@@ -8,6 +8,7 @@ panel.FastListTemplate object.
 import time
 
 import holoviews as hv
+import pandas as pd
 import panel as pn
 import param
 from holoviews import opts
@@ -139,6 +140,7 @@ class DataStoreApp(Viewer):
 def create_app(
     tsm: TSModel,
     title: str = "TSEda Datastore App",
+    annotations: pd.DataFrame | None = None,
 ) -> DataStoreApp:
     """Build the app of one browser session from a loaded model.
 
@@ -150,6 +152,10 @@ def create_app(
     Args:
         tsm: Model of the preprocessed tree sequence file.
         title: Title of the app.
+        annotations: Optional genes or regions to show above the
+            statistics plots: a table with the columns `start` and `end`
+            and optionally `name`, `strand` and `note`, for example from
+            `tseda.compute.read_annotations`.
 
     Returns:
         A new app; call its `view` for the template to serve.
@@ -159,5 +165,6 @@ def create_app(
         tsm=tsm,
         sample_sets_table=sample_sets_table,
         individuals_table=individuals_table,
+        annotations=annotations,
     )
     return DataStoreApp(datastore=datastore, title=title)

@@ -11,11 +11,21 @@ from tseda import datasets
 DATA = "tests/data/test.trees.tsdate.tseda"
 
 
+class FakeSequence:
+    """Stands in for a tree sequence: only its length is read."""
+
+    sequence_length = 1000
+
+
+class FakeModel:
+    ts = FakeSequence()
+
+
 @pytest.fixture
 def served(monkeypatch):
     """Record the arguments of `pn.serve` instead of starting a server."""
     calls = []
-    monkeypatch.setattr(cli_module, "TSModel", lambda path: object())
+    monkeypatch.setattr(cli_module, "TSModel", lambda path: FakeModel())
     monkeypatch.setattr(
         cli_module.pn, "serve", lambda *args, **kwargs: calls.append(kwargs)
     )
@@ -64,3 +74,148 @@ def test_example_refuses_an_unknown_data_set():
     result = CliRunner().invoke(cli_module.cli, ["example", "nope"])
     assert result.exit_code != 0
     assert "monkeyflower" in result.output
+
+
+GFF = (
+    "##gff-version 3\n"
+    "chr1\tx\tgene\t11\t50\t.\t+\t.\tID=g1;Name=geneA\n"
+    "chr1\tx\tmRNA\t11\t50\t.\t+\t.\tID=t1\n"
+    "chr2\tx\tgene\t1\t20\t.\t-\t.\tID=g2\n"
+)
+
+
+@pytest.fixture
+def genes(tmp_path):
+    path = tmp_path / "genes.gff"
+    path.write_text(GFF)
+    return str(path)
+
+
+@pytest.fixture
+def created(monkeypatch):
+    """Run `serve` with a fake server and record what the session builds.
+
+    The returned function runs the command; its `made` attribute holds the
+    keyword arguments of each `create_app` call and `started` those of each
+    server start.
+    """
+    made, started = [], []
+
+    class Shown:
+        def view(self):
+            return "view"
+
+    def create_app(*args, **kwargs):
+        made.append(kwargs)
+        return Shown()
+
+    def serve(session, **kwargs):
+        started.append(kwargs)
+        session()
+
+    monkeypatch.setattr(cli_module, "TSModel", lambda path: FakeModel())
+    monkeypatch.setattr(cli_module.app, "create_app", create_app)
+    monkeypatch.setattr(cli_module.pn, "serve", serve)
+
+    def run(*options):
+        return CliRunner().invoke(cli_module.cli, ["serve", DATA, *options])
+
+    run.made = made
+    run.started = started
+    return run
+
+
+def test_serve_gives_no_annotations_by_default(created):
+    result = created()
+    assert result.exit_code == 0, result.output
+    assert created.made[0]["annotations"] is None
+
+
+def test_serve_reads_the_annotations_of_the_sequence(created, genes):
+    result = created("--annotation", genes, "--sequence", "chr1")
+    assert result.exit_code == 0, result.output
+    table = created.made[0]["annotations"]
+    assert table["name"].tolist() == ["geneA"]
+    assert table["start"].tolist() == [10]
+    assert table["end"].tolist() == [50]
+
+
+def test_serve_shows_the_feature_type_that_is_asked_for(created, genes):
+    result = created(
+        "--annotation", genes, "--sequence", "chr1", "--feature", "mRNA"
+    )
+    assert result.exit_code == 0, result.output
+    assert created.made[0]["annotations"]["name"].tolist() == ["t1"]
+
+
+@pytest.mark.parametrize(
+    "options", [["--annotation", "{genes}"], ["--sequence", "chr1"]]
+)
+def test_the_annotation_and_the_sequence_go_together(created, genes, options):
+    options = [o.format(genes=genes) for o in options]
+    result = created(*options)
+    assert result.exit_code == 2
+    assert "go together" in result.output
+    assert created.started == []
+
+
+def test_an_unknown_sequence_is_refused_before_the_server_starts(
+    created, genes
+):
+    result = created("--annotation", genes, "--sequence", "nope")
+    assert result.exit_code == 2
+    assert "chr1" in result.output
+    assert created.started == []
+
+
+def test_nothing_to_show_is_refused(created, genes):
+    result = created(
+        "--annotation", genes, "--sequence", "chr2", "--feature", "exon"
+    )
+    assert result.exit_code == 2
+    assert "no features to show" in result.output
+    assert created.started == []
+
+
+def test_an_unknown_annotation_format_is_refused(created, tmp_path):
+    path = tmp_path / "genes.txt"
+    path.write_text(GFF)
+    result = created("--annotation", str(path), "--sequence", "chr1")
+    assert result.exit_code == 2
+    assert ".gff" in result.output
+    assert created.started == []
+
+
+def test_features_beyond_the_sequence_give_a_warning(created, tmp_path):
+    path = tmp_path / "far.bed"
+    path.write_text("chr1\t10\t20\nchr1\t5000\t6000\n")
+    result = created("--annotation", str(path), "--sequence", "chr1")
+    assert result.exit_code == 0, result.output
+    assert "1 of 2 features end beyond" in result.output
+
+
+def test_example_names_the_source_when_there_is_no_licence_or_doi(
+    tmp_path, monkeypatch
+):
+    source = tmp_path / "source.gff"
+    source.write_bytes(b"stand-in")
+    tiny = datasets.Dataset(
+        name="monkeyflower-genes",
+        filename="genes.gff",
+        url=source.as_uri(),
+        sha256=hashlib.sha256(b"stand-in").hexdigest(),
+        size=8,
+        doi=None,
+        license=None,
+        description="A test annotation.",
+        source="example.org",
+    )
+    monkeypatch.setitem(datasets.DATASETS, "monkeyflower-genes", tiny)
+    result = CliRunner().invoke(
+        cli_module.cli,
+        ["example", "monkeyflower-genes", "-d", str(tmp_path / "cache")],
+    )
+    assert result.exit_code == 0, result.output
+    assert "not stated here, see example.org" in result.stderr
+    assert source.as_uri() in result.stderr
+    assert "DOI" not in result.stderr

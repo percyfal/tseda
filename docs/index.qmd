@@ -64,6 +64,37 @@ the concept DOI
 [10.5281/zenodo.25282767](https://doi.org/10.5281/zenodo.25282767)
 always points to the latest.
 
+### Genes above the statistics
+
+The statistics plots can show genes or regions in a track above the
+curves, with the same x axis. Give `serve` a GFF3 (`.gff`, `.gff3`) or BED
+(`.bed`) file, optionally compressed with gzip, and the name of the sequence
+of the file that the tree sequence covers (the tree sequence does not name
+it), for example `LG4`. For a GFF3 file the features of type `gene` are
+shown; choose another type with `--feature`.
+
+```bash
+python -m tseda serve "$(python -m tseda example)" \
+    --annotation genes.gff --sequence LG4
+```
+
+The gene annotation of the monkeyflower reference genome (Maurantiacus
+v1.0, 34 MB, all 338 sequences) can be downloaded in the same way, from
+[mimubase.org](http://mimubase.org/), with the checked download of
+`example`. The licence of this annotation is not stated here: see
+mimubase.org for the terms of use before you reuse it.
+
+```bash
+python -m tseda serve "$(python -m tseda example)" \
+    --annotation "$(python -m tseda example monkeyflower-genes)" \
+    --sequence LG4
+```
+
+In a notebook, give a table with the columns `start` and `end` (and
+optionally `name`, `strand` and `note`) to the `annotations` of the plots
+in `tseda.plots`; `tseda.compute.read_annotations` reads such a table from
+a file.
+
 ## Features (WIP)
 
 - sample set editor to customize sample set definitions, names and
@@ -72,7 +103,7 @@ always points to the latest.
   compared and averaged over sample sets
 - genealogical nearest neighbour (GNN) analyses of samples
 - plots of common summary statistics over sequence length (diversity,
-  Tajimas_D, divergence, Fst)
+  Tajimas_D, divergence, Fst), with genes or regions (GFF3, BED) above them
 - marginal tree plots
 - pairwise coalescence plots
 

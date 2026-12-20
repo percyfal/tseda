@@ -15,6 +15,7 @@ from . import (
     model,  # noqa
 )
 from . import preprocess as preprocess_  # noqa
+from .compute import read_annotations
 from .model import TSModel  # noqa
 
 
@@ -82,11 +83,16 @@ def example(name, directory):
     """Download an example data set and print the path of its tseda file.
 
     The file is downloaded once, checked and kept; the path can be given to
-    `tseda serve`. The data sets are hosted on Zenodo.
+    `tseda serve` (a gene annotation is given to `tseda serve` with
+    `--annotation`). The data sets are hosted on Zenodo and mimubase.org.
     """
     dataset = datasets.DATASETS[name]
-    click.echo(f"{dataset.description} Licence: {dataset.license}.", err=True)
-    click.echo(f"DOI: https://doi.org/{dataset.doi}", err=True)
+    licence = dataset.license or f"not stated here, see {dataset.source}"
+    click.echo(f"{dataset.description} Licence: {licence}.", err=True)
+    if dataset.doi:
+        click.echo(f"DOI: https://doi.org/{dataset.doi}", err=True)
+    else:
+        click.echo(f"Source: {dataset.url}", err=True)
     path = datasets.fetch(
         dataset,
         directory,
@@ -95,6 +101,41 @@ def example(name, directory):
         ),
     )
     click.echo(path)
+
+
+def load_annotations(annotation, sequence, feature):
+    """Read the annotations given to `serve`, or return `None` if none.
+
+    Args:
+        annotation: Path of the GFF3 or BED file, or `None`.
+        sequence: Name of the sequence of the file that the tree sequence
+            covers, or `None`.
+        feature: Feature type to show from a GFF3 file.
+
+    Returns:
+        The table of `tseda.compute.read_annotations`, or `None`.
+
+    Raises:
+        click.UsageError: If only one of `annotation` and `sequence` is
+            given, the file cannot be read, or it has nothing to show.
+    """
+    if annotation is None and sequence is None:
+        return None
+    if annotation is None or sequence is None:
+        raise click.UsageError(
+            "--annotation and --sequence go together: the tree sequence "
+            "does not name its sequence, so say which one of the file it is"
+        )
+    try:
+        table = read_annotations(annotation, sequence, feature=feature)
+    except ValueError as error:
+        raise click.UsageError(str(error)) from error
+    if table.empty:
+        raise click.UsageError(
+            f"{annotation} has no features to show on {sequence!r} "
+            f"(feature type {feature!r} for a GFF3 file)"
+        )
+    return table
 
 
 @cli.command()
@@ -108,15 +149,55 @@ def example(name, directory):
 @click.option(
     "--admin", default=False, is_flag=True, help="Add bokeh admin panel"
 )
+@click.option(
+    "--annotation",
+    type=click.Path(exists=True, dir_okay=False),
+    default=None,
+    help=(
+        "GFF3 (.gff, .gff3) or BED (.bed) file of genes or regions, which "
+        "are shown above the statistics plots; needs --sequence"
+    ),
+)
+@click.option(
+    "--sequence",
+    default=None,
+    help=(
+        "Name of the sequence of the annotation file that the tree sequence "
+        "covers, for example LG4; needs --annotation"
+    ),
+)
+@click.option(
+    "--feature",
+    default="gene",
+    show_default=True,
+    help="Feature type to show from a GFF3 annotation file",
+)
 @log_filter_option()
 @log_level()
-def serve(path, port, show, admin):
-    """Run the tseda datastore server, version based on View base class."""
+def serve(path, port, show, admin, annotation, sequence, feature):
+    """Run the tseda datastore server, version based on View base class.
+
+    Genes or regions can be shown above the statistics plots:
+    `--annotation genes.gff --sequence LG4`.
+    """
+    annotations = load_annotations(annotation, sequence, feature)
     tsm = TSModel(path)
+    if annotations is not None:
+        length = tsm.ts.sequence_length
+        beyond = int((annotations["end"] > length).sum())
+        if beyond > 0:
+            click.echo(
+                f"Warning: {beyond} of {len(annotations)} features end "
+                f"beyond the length of the tree sequence ({length:g} bp); "
+                f"is {sequence!r} the right sequence?",
+                err=True,
+            )
 
     def session():
         """Build the app of one browser session."""
-        return app.create_app(tsm, title="TSEda Datastore App").view()
+        return app.create_app(
+            tsm, title="TSEda Datastore App", annotations=annotations
+        ).view()
 
     logger.info("Starting panel server")
     pn.serve(session, port=port, show=show, verbose=False, admin=admin)
