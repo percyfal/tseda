@@ -231,6 +231,33 @@ multiway.comparisons.value = [(0, 1), (0, 2)]
 pn.Row(multiway.controls, multiway)
 ```
 
+The statistics plots can show genes or regions in a track above the
+curves, with the same x axis, so that a peak or a dip can be related to
+what lies under it. Give `annotations` a table with the columns `start`
+and `end` (base pairs, like the positions of the tree sequence) and, if
+you like, `name`, `strand` and `note`, which are shown when you hover over a
+feature. Features that overlap are drawn in different rows. For real data,
+`tseda.compute.read_annotations` reads genes from a GFF3 file and regions
+from a BED file, for one sequence of the file. Here we make up a small
+table:
+
+```{python }
+length = int(ts.sequence_length)
+genes = pd.DataFrame(
+    {
+        "start": [int(length * f) for f in (0.10, 0.12, 0.45, 0.70)],
+        "end": [int(length * f) for f in (0.20, 0.16, 0.55, 0.72)],
+        "name": ["geneA", "geneB", "geneC", "geneD"],
+        "strand": ["+", "-", "+", "-"],
+        "note": ["made up", "overlaps geneA", "", "a short gene"],
+    }
+)
+multiway.annotations = genes
+multiway
+```
+
+Assign `None` to `annotations` to remove the track.
+
 `GNNClusterPlot` and `FstPlot` show population structure as heatmaps with
 one row and one column per sample set: the mean GNN proportions between the
 sets, and $F_{st}$. They have no options; give them other sample sets or

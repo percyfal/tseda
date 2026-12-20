@@ -21,7 +21,7 @@ class _Annotations(param.DataFrame):
     def _validate(self, val) -> None:
         super()._validate(val)
         if val is not None and len(val) > 0:
-            _check(val)
+            check_annotations(val)
 
 
 class AnnotationTrack(Viewer):
@@ -89,6 +89,33 @@ class AnnotationTrack(Viewer):
         ),
     )
 
+    border_left = param.Integer(
+        default=None,
+        bounds=(0, None),
+        allow_None=True,
+        doc=(
+            "Minimum space in pixels left of the plot area. Give the same "
+            "value as to the plot below, so that the axes line up."
+        ),
+    )
+    border_right = param.Integer(
+        default=None,
+        bounds=(0, None),
+        allow_None=True,
+        doc="Minimum space in pixels right of the plot area.",
+    )
+
+    legend_labels = param.List(
+        default=[],
+        item_type=str,
+        doc=(
+            "Labels of the legend of a plot below. The track draws an "
+            "invisible legend with these labels to its right, which takes "
+            "the same space as the legend of that plot, so that the plot "
+            "areas of the two have the same width and the x axes line up."
+        ),
+    )
+
     def __init__(self, **params):
         """Create the widget and draw the initial plot."""
         super().__init__(**params)
@@ -101,6 +128,9 @@ class AnnotationTrack(Viewer):
         "lane_height",
         "show_xaxis",
         "x_range",
+        "border_left",
+        "border_right",
+        "legend_labels",
         watch=True,
     )
     def _update(self) -> None:
@@ -114,8 +144,6 @@ class AnnotationTrack(Viewer):
             empty figure (one lane, no boxes) if there are none.
         """
         table = self.annotations
-        if table is not None and len(table) > 0:
-            _check(table)
         lanes = (
             1
             if table is None or len(table) == 0
@@ -123,6 +151,7 @@ class AnnotationTrack(Viewer):
         )
         fig = self._empty_figure(lanes)
         if table is None or len(table) == 0:
+            self._reserve_legend_space(fig)
             return fig
         source = self._source(table)
         boxes = fig.quad(
@@ -146,7 +175,20 @@ class AnnotationTrack(Viewer):
                 ],
             )
         )
+        self._reserve_legend_space(fig)
         return fig
+
+    def _reserve_legend_space(self, fig: bokeh_figure) -> None:
+        """Add an invisible legend that takes the space of another one."""
+        if not self.legend_labels:
+            return
+        for label in self.legend_labels:
+            fig.line([], [], legend_label=label, line_alpha=0)
+        legend = fig.legend[0]
+        fig.add_layout(legend, "right")
+        legend.label_text_alpha = 0
+        legend.background_fill_alpha = 0
+        legend.border_line_alpha = 0
 
     def _source(self, table: pd.DataFrame) -> dict:
         """Return the columns for the boxes, lane 0 drawn on top."""
@@ -178,8 +220,12 @@ class AnnotationTrack(Viewer):
             sizing_mode="stretch_width",
             tools="xpan,xwheel_zoom,reset",
             y_range=(-lanes, 0),
-            toolbar_location=None,
+            toolbar_location="right",
         )
+        if self.border_left is not None:
+            fig.min_border_left = self.border_left
+        if self.border_right is not None:
+            fig.min_border_right = self.border_right
         fig.xaxis.formatter = BasicTickFormatter(use_scientific=False)
         fig.xaxis.visible = self.show_xaxis
         fig.yaxis.visible = False
@@ -193,8 +239,17 @@ class AnnotationTrack(Viewer):
         return self._pane
 
 
-def _check(table: pd.DataFrame) -> None:
-    """Raise `ValueError` if `table` cannot be drawn as a track."""
+def check_annotations(table: pd.DataFrame) -> None:
+    """Check that a table can be drawn as a track.
+
+    Args:
+        table: Annotations with the columns `start`, `end` and `lane`.
+
+    Raises:
+        ValueError: If a required column is missing or has missing values,
+            a feature ends before it starts, or the lanes are negative or
+            not integers.
+    """
     missing = [c for c in REQUIRED if c not in table.columns]
     if missing:
         raise ValueError(f"The annotations need the columns {missing}")

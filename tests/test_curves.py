@@ -161,3 +161,10 @@ def test_changing_the_x_range_redraws_the_curves(df):
     shared = DataRange1d()
     widget.x_range = shared
     assert hv.render(widget._pane.object).x_range is shared
+
+
+def test_the_borders_of_the_curves_can_be_set(df):
+    widget = WindowedCurves(data=df, border_left=90, border_right=30)
+    figure = hv.render(widget.curves())
+    assert figure.min_border_left == 90
+    assert figure.min_border_right == 30

@@ -1,11 +1,14 @@
 import socket
 import time
 
+import pandas as pd
 import panel as pn
+import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect
 
 from tseda import app, config
+from tseda.plots import OnewayStatsPlot
 
 CLICKS = 2
 
@@ -317,3 +320,54 @@ def test_the_colour_editor_shows_only_the_colour(page, port, tsm):
     expect(box).to_be_visible()
     expect(box).not_to_have_css("color", "rgba(0, 0, 0, 0)")
     page.keyboard.press("Escape")
+
+
+FRAMES = """() => {
+    const frames = [];
+    const walk = (view) => {
+        if (view.frame) {
+            const box = view.frame.bbox;
+            frames.push([box.x0, box.x1]);
+        }
+        (view.child_views || []).forEach(walk);
+    };
+    Object.values(Bokeh.index.roots || Bokeh.index).forEach(walk);
+    return frames;
+}"""
+
+
+def test_the_gene_track_lines_up_with_the_curves(page, port, ts):
+    # The track has no y axis and its own toolbar; the borders and the
+    # space of the legend are made equal, so that a position on the track is
+    # above the same position on the curves.
+    genes = pd.DataFrame(
+        {"start": [0, 100, 200], "end": [150, 300, 250], "name": list("abc")}
+    )
+    samples = ts.samples().tolist()
+    half = len(samples) // 2
+
+    def view():
+        return OnewayStatsPlot(
+            ts=ts,
+            sample_sets={
+                "first": samples[:half],
+                "a_longer_name": samples[half:],
+            },
+            window_size=100_000,
+            annotations=genes,
+        ).__panel__()
+
+    pn.serve(view, port=port, threaded=True, show=False)
+    wait_for_server(port)
+    page.set_viewport_size({"width": 1400, "height": 900})
+    page.goto(f"http://localhost:{port}")
+    expect(page.locator("canvas").first).to_be_visible()
+
+    def frames():
+        return page.evaluate(FRAMES)
+
+    # The track is the first frame, the curves the second.
+    wait_until(lambda: len(frames()) >= 3)
+    track, curves = frames()[:2]
+    assert track[0] == pytest.approx(curves[0], abs=1)
+    assert track[1] == pytest.approx(curves[1], abs=3)

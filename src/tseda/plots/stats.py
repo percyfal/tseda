@@ -11,13 +11,16 @@ from holoviews.plotting.util import process_cmap
 from panel.viewable import Viewer
 
 from tseda.compute import (
+    assign_lanes,
     outlier_windows,
     sample_set_pairs,
     windowed_pairwise_stat,
     windowed_stat,
     windows_from_size,
 )
-from tseda.widgets import WindowedBoxplots, WindowedCurves
+from tseda.widgets import AnnotationTrack, WindowedBoxplots, WindowedCurves
+from tseda.widgets.annotation_track import check_annotations
+from tseda.widgets.boxplot import boxplot_width
 
 from ._checks import check_unique_names
 
@@ -71,6 +74,13 @@ COLORMAPS = {
     if cm.name.startswith("glasbey")
 }
 
+# Space left and right of the plot area of the curves and the track, so that
+# their axes line up (the curves have tick labels and a legend there).
+BORDER_LEFT = 100
+BORDER_RIGHT = 20
+
+PANE_MARGIN = 10
+
 OUTLIER_TEXT = (
     "Stars mark empirical outliers: windows below the {low:g}th or above "
     "the {high:g}th percentile of the values of their own curve along the "
@@ -112,7 +122,46 @@ def outlier_note(tail_percent: float) -> pn.pane.Markdown:
     return pn.pane.Markdown(text)
 
 
-def curves_and_boxplots(data, colors, ylabel, marked=None) -> pn.Row:
+def track_above(annotations, data, length, curve_options) -> tuple:
+    """Make the gene track and the x range it shares with the curves.
+
+    Args:
+        annotations: Table with the columns `start` and `end`, and
+            optionally `name`, `strand` and `note`.
+        data: Statistic values; the index is the start of each window.
+        length: Length of the sequence in base pairs, or `None` to use the
+            end of the last feature or window.
+        curve_options: Options for the curves, to which the shared x range
+            and the borders that line up the axes are added.
+
+    Returns:
+        The `AnnotationTrack` and the options for the curves.
+    """
+    table = annotations.assign(lane=assign_lanes(annotations))
+    # HoloViews shows no legend (but a title) for a single curve.
+    labels = [str(c) for c in data.columns] if data.shape[1] > 1 else []
+    end = max(float(data.index.max()), float(table["end"].max()))
+    x_range = Range1d(start=0, end=length if length is not None else end)
+    track = AnnotationTrack(
+        annotations=table,
+        x_range=x_range,
+        show_xaxis=False,
+        border_left=BORDER_LEFT,
+        border_right=BORDER_RIGHT,
+        legend_labels=labels,
+    )
+    options = {
+        **curve_options,
+        "x_range": x_range,
+        "border_left": BORDER_LEFT,
+        "border_right": BORDER_RIGHT,
+    }
+    return track, options
+
+
+def curves_and_boxplots(
+    data, colors, ylabel, marked=None, annotations=None, length=None
+) -> pn.viewable.Viewable:
     """Show windowed curves with a boxplot of their values beside them.
 
     The two plots share the y axis, so that zooming or panning one does the
@@ -124,20 +173,48 @@ def curves_and_boxplots(data, colors, ylabel, marked=None) -> pn.Row:
         ylabel: Label of the y axis of the curves.
         marked: Optional boolean table like `data`; `True` windows get a
             star on their curve.
+        annotations: Optional table of genes or regions (columns `start`
+            and `end`, optionally `name`, `strand`, `note`). If it has
+            rows, a track with the features is drawn above the curves, with
+            the same x axis and lined up with them.
+        length: Length of the sequence, for the x range of the curves and
+            the track when there are annotations.
 
     Returns:
-        Row with the curves, which take most of the width, and the boxplot.
+        Row with the curves, which take most of the width, and the boxplot;
+        with annotations a column with the track above that row.
     """
     y_range = shared_y_range(data)
-    curves = WindowedCurves(
-        data=data,
-        colors=colors,
-        ylabel=ylabel,
-        y_range=y_range,
-        marked=marked,
-    )
+    curve_options = {
+        "data": data,
+        "colors": colors,
+        "ylabel": ylabel,
+        "y_range": y_range,
+        "marked": marked,
+    }
+    track = None
+    if annotations is not None and len(annotations) > 0:
+        track, curve_options = track_above(
+            annotations, data, length, curve_options
+        )
+    curves = WindowedCurves(**curve_options)
     boxes = WindowedBoxplots(data=data, colors=colors, y_range=y_range)
-    return pn.Row(curves, boxes, sizing_mode="stretch_width")
+    row = pn.Row(curves, boxes, sizing_mode="stretch_width")
+    if track is None:
+        return row
+    # The curves and the boxplot are panes with Panel's default margin of
+    # 10 pixels. The track gets the same space to its left and, to its
+    # right, the width of the boxplot and the margins around it, so that it
+    # is as wide as the curves.
+    left = pn.Spacer(width=PANE_MARGIN, height=0)
+    right = pn.Spacer(
+        width=boxplot_width(data.shape[1]) + 3 * PANE_MARGIN, height=0
+    )
+    return pn.Column(
+        pn.Row(left, track, right, sizing_mode="stretch_width"),
+        row,
+        sizing_mode="stretch_width",
+    )
 
 
 def put_back_pairs_that_are_away(
@@ -182,6 +259,19 @@ def put_back_pairs_that_are_away(
     return chosen
 
 
+class _Annotations(param.DataFrame):
+    """A data frame parameter that refuses tables that cannot be drawn.
+
+    Checking when the value is set keeps the previous table if the new one
+    is refused.
+    """
+
+    def _validate(self, val) -> None:
+        super()._validate(val)
+        if val is not None and len(val) > 0:
+            check_annotations(val.assign(lane=assign_lanes(val)))
+
+
 class _WindowedStatsPlot(Viewer):
     """What the one-way and the multiway plot have in common.
 
@@ -201,6 +291,7 @@ class _WindowedStatsPlot(Viewer):
         "window_size",
         "mark_outliers",
         "outlier_tail",
+        "annotations",
     )
 
     ts = param.ClassSelector(
@@ -251,6 +342,18 @@ class _WindowedStatsPlot(Viewer):
         bounds=(0.1, 10),
         step=0.1,
         doc="Percent of the windows in each tail that are marked.",
+    )
+
+    annotations = _Annotations(
+        default=None,
+        doc=(
+            "Genes or regions to show in a track above the curves: a "
+            "table with the columns `start` and `end` (base pairs, like "
+            "tskit positions) and optionally `name`, `strand` and `note`, "
+            "for example from `tseda.compute.read_annotations`. By default "
+            "there is no track. A table that cannot be drawn is refused "
+            "with a `ValueError` when it is assigned."
+        ),
     )
 
     def __init__(self, **params):
@@ -438,7 +541,12 @@ class OnewayStatsPlot(_WindowedStatsPlot):
         data = self.data()
         marked, notes = self._outliers(data)
         plots = curves_and_boxplots(
-            data, self._label_colors(), self.statistic, marked
+            data,
+            self._label_colors(),
+            self.statistic,
+            marked,
+            self.annotations,
+            self.ts.sequence_length,
         )
         caption = pn.pane.Markdown(ONEWAY_FIG_TEXT[self.statistic])
         return [plots, *notes, caption]
@@ -682,6 +790,13 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
         data = self.data()
         marked, notes = self._outliers(data)
         colors = self._pair_colors(list(data.columns))
-        plots = curves_and_boxplots(data, colors, self.statistic, marked)
+        plots = curves_and_boxplots(
+            data,
+            colors,
+            self.statistic,
+            marked,
+            self.annotations,
+            self.ts.sequence_length,
+        )
         caption = pn.pane.Markdown(MULTIWAY_FIG_TEXT[self.statistic])
         return [plots, *notes, caption]
