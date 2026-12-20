@@ -161,6 +161,17 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>The command <code>example</code> downloads the file once, checks it and keeps it in a cache directory (<code>$TSEDA_DATA_DIR</code>, or <code>tseda</code> in your user cache; use <code>--directory</code> to choose another). It prints the path of the file, so to open the data set in the app run</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> <span class="at">-m</span> tseda serve <span class="st">"</span><span class="va">$(</span><span class="ex">python</span> <span class="at">-m</span> tseda example<span class="va">)</span><span class="st">"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>In Python, <code>tseda.datasets.fetch()</code> returns the same path. The record has one version for now; new versions get new DOIs, which tseda pins, while the concept DOI <a href="https://doi.org/10.5281/zenodo.25282767">10.5281/zenodo.25282767</a> always points to the latest.</p>
+<section id="genes-above-the-statistics" class="level3">
+<h3 class="anchored" data-anchor-id="genes-above-the-statistics">Genes above the statistics</h3>
+<p>The statistics plots can show genes or regions in a track above the curves, with the same x axis. Give <code>serve</code> a GFF3 (<code>.gff</code>, <code>.gff3</code>) or BED (<code>.bed</code>) file, optionally compressed with gzip, and the name of the sequence of the file that the tree sequence covers (the tree sequence does not name it), for example <code>LG4</code>. For a GFF3 file the features of type <code>gene</code> are shown; choose another type with <code>--feature</code>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> <span class="at">-m</span> tseda serve <span class="st">"</span><span class="va">$(</span><span class="ex">python</span> <span class="at">-m</span> tseda example<span class="va">)</span><span class="st">"</span> <span class="dt">\</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="at">--annotation</span> genes.gff <span class="at">--sequence</span> LG4</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The gene annotation of the monkeyflower reference genome (Maurantiacus v1.0, 34 MB, all 338 sequences) can be downloaded in the same way, from <a href="http://mimubase.org/">mimubase.org</a>, with the checked download of <code>example</code>. The licence of this annotation is not stated here: see mimubase.org for the terms of use before you reuse it.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> <span class="at">-m</span> tseda serve <span class="st">"</span><span class="va">$(</span><span class="ex">python</span> <span class="at">-m</span> tseda example<span class="va">)</span><span class="st">"</span> <span class="dt">\</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="at">--annotation</span> <span class="st">"</span><span class="va">$(</span><span class="ex">python</span> <span class="at">-m</span> tseda example monkeyflower-genes<span class="va">)</span><span class="st">"</span> <span class="dt">\</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">--sequence</span> LG4</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>In a notebook, give a table with the columns <code>start</code> and <code>end</code> (and optionally <code>name</code>, <code>strand</code> and <code>note</code>) to the <code>annotations</code> of the plots in <code>tseda.plots</code>; <code>tseda.compute.read_annotations</code> reads such a table from a file.</p>
+</section>
 </section>
 <section id="features-wip" class="level2">
 <h2 class="anchored" data-anchor-id="features-wip">Features (WIP)</h2>
@@ -168,7 +179,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li>sample set editor to customize sample set definitions, names and colors</li>
 <li>summary statistics (Fst, genealogical nearest neighbours (GNN)) compared and averaged over sample sets</li>
 <li>genealogical nearest neighbour (GNN) analyses of samples</li>
-<li>plots of common summary statistics over sequence length (diversity, Tajimas_D, divergence, Fst)</li>
+<li>plots of common summary statistics over sequence length (diversity, Tajimas_D, divergence, Fst), with genes or regions (GFF3, BED) above them</li>
 <li>marginal tree plots</li>
 <li>pairwise coalescence plots</li>
 </ul>
