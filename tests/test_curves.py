@@ -4,7 +4,7 @@ import holoviews as hv
 import pandas as pd
 import panel as pn
 import pytest
-from bokeh.models import Legend
+from bokeh.models import DataRange1d, Legend
 
 from tseda.widgets import WindowedCurves
 
@@ -139,3 +139,25 @@ def test_marked_windows_are_checked_also_when_there_are_no_curves():
     # A matching (empty) table, or none, still gives an empty plot.
     assert len(WindowedCurves(data=empty, marked=empty > 0).curves()) == 1
     assert len(WindowedCurves(data=empty).curves()) == 1
+
+
+def test_curves_given_one_x_range_share_it(df):
+    shared = DataRange1d()
+    first, second = (WindowedCurves(data=df, x_range=shared) for _ in range(2))
+    assert hv.render(first.curves()).x_range is shared
+    assert hv.render(second.curves()).x_range is shared
+
+
+def test_curves_have_their_own_x_range_by_default(df):
+    first, second = (WindowedCurves(data=df) for _ in range(2))
+    assert (
+        hv.render(first.curves()).x_range
+        is not hv.render(second.curves()).x_range
+    )
+
+
+def test_changing_the_x_range_redraws_the_curves(df):
+    widget = WindowedCurves(data=df)
+    shared = DataRange1d()
+    widget.x_range = shared
+    assert hv.render(widget._pane.object).x_range is shared
