@@ -4,6 +4,7 @@ import time
 import pandas as pd
 import panel as pn
 import pytest
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect
 
@@ -315,10 +316,27 @@ def test_the_colour_editor_shows_only_the_colour(page, port, tsm):
     )
 
     names = page.locator(".tabulator-cell[tabulator-field='name']")
-    names.first.dblclick()
+
+    def open_name_editor():
+        # The table can be drawn again after the colour was chosen, which
+        # closes the editor; then open it again.
+        names.first.dblclick()
+
     box = page.locator(".tabulator-cell.tabulator-editing input").first
-    expect(box).to_be_visible()
-    expect(box).not_to_have_css("color", "rgba(0, 0, 0, 0)")
+
+    def name_editor_shows_its_text():
+        # One evaluation on the element, so that the table cannot be drawn
+        # again between finding the text box and reading its colour. (The
+        # table is in a shadow root, so `document.querySelector` is no use.)
+        try:
+            colour = box.evaluate(
+                "e => getComputedStyle(e).color", timeout=1000
+            )
+        except PlaywrightError:
+            return False
+        return colour != "rgba(0, 0, 0, 0)"
+
+    retry_until(open_name_editor, name_editor_shows_its_text, attempts=5)
     page.keyboard.press("Escape")
 
 
@@ -326,8 +344,11 @@ FRAMES = """() => {
     const frames = [];
     const walk = (view) => {
         if (view.frame) {
+            // The frame is in the coordinates of its plot; add the place of
+            // the plot in the page.
+            const left = view.el.getBoundingClientRect().left;
             const box = view.frame.bbox;
-            frames.push([box.x0, box.x1]);
+            frames.push([left + box.x0, left + box.x1]);
         }
         (view.child_views || []).forEach(walk);
     };

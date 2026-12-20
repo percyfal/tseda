@@ -207,8 +207,12 @@ def curves_and_boxplots(
     # right, the width of the boxplot and the margins around it, so that it
     # is as wide as the curves.
     left = pn.Spacer(width=PANE_MARGIN, height=0)
+    # The boxplot has a box for each column that has a finite value.
+    boxes_drawn = int(
+        np.isfinite(data.to_numpy(dtype=float)).any(axis=0).sum()
+    )
     right = pn.Spacer(
-        width=boxplot_width(data.shape[1]) + 3 * PANE_MARGIN, height=0
+        width=boxplot_width(boxes_drawn) + 3 * PANE_MARGIN, height=0
     )
     return pn.Column(
         pn.Row(left, track, right, sizing_mode="stretch_width"),
@@ -268,8 +272,16 @@ class _Annotations(param.DataFrame):
 
     def _validate(self, val) -> None:
         super()._validate(val)
-        if val is not None and len(val) > 0:
-            check_annotations(val.assign(lane=assign_lanes(val)))
+        if val is None or len(val) == 0:
+            return
+        # Checked before the lanes are made, as comparing missing values
+        # raises `TypeError` for some column types.
+        incomplete = [
+            c for c in ("start", "end") if c in val and val[c].isna().any()
+        ]
+        if incomplete:
+            raise ValueError(f"The columns {incomplete} have missing values")
+        check_annotations(val.assign(lane=assign_lanes(val)))
 
 
 class _WindowedStatsPlot(Viewer):

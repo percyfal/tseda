@@ -6,6 +6,8 @@ import panel as pn
 import pytest
 
 from tseda.plots import MultiwayStatsPlot, OnewayStatsPlot
+from tseda.plots.stats import curves_and_boxplots
+from tseda.widgets.boxplot import boxplot_width
 
 # Two overlapping genes and a third that does not overlap them.
 GENES = pd.DataFrame(
@@ -190,3 +192,29 @@ def test_annotations_are_not_a_control(annotated):
         for w in annotated.controls.select(pn.widgets.Widget)
     ]
     assert "Annotations" not in names
+
+
+def test_the_spacer_counts_only_the_boxes_that_are_drawn():
+    data = pd.DataFrame(
+        {"a": [1.0, 2.0], "b": [float("nan")] * 2, "c": [2.0, 1.0]},
+        index=[0, 50],
+    )
+    colors = {"a": "red", "b": "green", "c": "blue"}
+    drawn = curves_and_boxplots(
+        data, colors, "y", annotations=GENES, length=100
+    )
+    # `b` has no finite value, so the boxplot has two boxes.
+    assert drawn[0][2].width == boxplot_width(2) + 30
+    boxes = hv.render(drawn[1][1].object)
+    assert boxes.width == boxplot_width(2)
+
+
+@pytest.mark.parametrize("column", ["start", "end"])
+def test_missing_positions_in_an_object_column_are_refused(
+    kind, small_ts, column
+):
+    broken = pd.DataFrame(
+        {"start": [10, 30], "end": [20, 40]}, dtype=object
+    ).assign(**{column: [pd.NA, 5]})
+    with pytest.raises(ValueError, match=r"have missing values"):
+        make(kind, small_ts, annotations=broken)
