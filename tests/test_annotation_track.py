@@ -175,23 +175,3 @@ def test_the_borders_can_be_set(table):
     ).figure()
     assert fig.min_border_left == 90
     assert fig.min_border_right == 30
-
-
-def test_a_legend_that_cannot_be_seen_takes_the_space_of_another(table):
-    widget = AnnotationTrack(annotations=table, legend_labels=["x", "y"])
-    fig = widget.figure()
-    legend = fig.legend[0]
-    assert [item.label.value for item in legend.items] == ["x", "y"]
-    assert legend.label_text_alpha == 0
-    assert legend.border_line_alpha == 0
-    # The boxes are still the first thing drawn.
-    assert fig.renderers[0].data_source.data["left"] == [0, 5, 20]
-
-
-def test_without_legend_labels_there_is_no_legend(table):
-    assert AnnotationTrack(annotations=table).figure().legend == []
-
-
-def test_the_legend_space_is_also_kept_without_annotations():
-    fig = AnnotationTrack(legend_labels=["x"]).figure()
-    assert len(fig.legend[0].items) == 1

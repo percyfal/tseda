@@ -358,9 +358,9 @@ FRAMES = """() => {
 
 
 def test_the_gene_track_lines_up_with_the_curves(page, port, ts):
-    # The track has no y axis and its own toolbar; the borders and the
-    # space of the legend are made equal, so that a position on the track is
-    # above the same position on the curves.
+    # The track has no y axis and its own toolbar; the borders are made
+    # equal and the legend of the curves is below them, so that a position
+    # on the track is above the same position on the curves.
     genes = pd.DataFrame(
         {"start": [0, 100, 200], "end": [150, 300, 250], "name": list("abc")}
     )
@@ -391,4 +391,4 @@ def test_the_gene_track_lines_up_with_the_curves(page, port, ts):
     wait_until(lambda: len(frames()) >= 3)
     track, curves = frames()[:2]
     assert track[0] == pytest.approx(curves[0], abs=1)
-    assert track[1] == pytest.approx(curves[1], abs=3)
+    assert track[1] == pytest.approx(curves[1], abs=1)

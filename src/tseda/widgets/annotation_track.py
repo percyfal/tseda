@@ -105,17 +105,6 @@ class AnnotationTrack(Viewer):
         doc="Minimum space in pixels right of the plot area.",
     )
 
-    legend_labels = param.List(
-        default=[],
-        item_type=str,
-        doc=(
-            "Labels of the legend of a plot below. The track draws an "
-            "invisible legend with these labels to its right, which takes "
-            "the same space as the legend of that plot, so that the plot "
-            "areas of the two have the same width and the x axes line up."
-        ),
-    )
-
     def __init__(self, **params):
         """Create the widget and draw the initial plot."""
         super().__init__(**params)
@@ -130,7 +119,6 @@ class AnnotationTrack(Viewer):
         "x_range",
         "border_left",
         "border_right",
-        "legend_labels",
         watch=True,
     )
     def _update(self) -> None:
@@ -151,7 +139,6 @@ class AnnotationTrack(Viewer):
         )
         fig = self._empty_figure(lanes)
         if table is None or len(table) == 0:
-            self._reserve_legend_space(fig)
             return fig
         source = self._source(table)
         boxes = fig.quad(
@@ -175,20 +162,7 @@ class AnnotationTrack(Viewer):
                 ],
             )
         )
-        self._reserve_legend_space(fig)
         return fig
-
-    def _reserve_legend_space(self, fig: bokeh_figure) -> None:
-        """Add an invisible legend that takes the space of another one."""
-        if not self.legend_labels:
-            return
-        for label in self.legend_labels:
-            fig.line([], [], legend_label=label, line_alpha=0)
-        legend = fig.legend[0]
-        fig.add_layout(legend, "right")
-        legend.label_text_alpha = 0
-        legend.background_fill_alpha = 0
-        legend.border_line_alpha = 0
 
     def _source(self, table: pd.DataFrame) -> dict:
         """Return the columns for the boxes, lane 0 drawn on top."""
