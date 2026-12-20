@@ -284,8 +284,10 @@ def test_the_colour_editor_shows_only_the_colour(page, port, tsm):
     colours = page.locator(".tabulator-cell[tabulator-field='color']")
     colours.first.dblclick()
     box = page.locator(".tabulator-cell.tabulator-editing input").first
+    # `expect` looks the box up again until the check holds, so a table
+    # that is drawn again under the test does not fail it.
     expect(box).to_be_visible()
-    assert box.evaluate("e => getComputedStyle(e).color") == "rgba(0, 0, 0, 0)"
+    expect(box).to_have_css("color", "rgba(0, 0, 0, 0)")
     swatches = page.locator(".tabulator-edit-list-item")
     expect(swatches.first).to_be_visible()
     # Choosing a swatch changes the colour of the sample set of the row.
@@ -313,5 +315,5 @@ def test_the_colour_editor_shows_only_the_colour(page, port, tsm):
     names.first.dblclick()
     box = page.locator(".tabulator-cell.tabulator-editing input").first
     expect(box).to_be_visible()
-    assert box.evaluate("e => getComputedStyle(e).color") != "rgba(0, 0, 0, 0)"
+    expect(box).not_to_have_css("color", "rgba(0, 0, 0, 0)")
     page.keyboard.press("Escape")
