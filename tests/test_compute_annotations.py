@@ -248,3 +248,62 @@ def test_lanes_need_start_and_end_columns():
 def test_lanes_refuse_a_feature_that_ends_before_it_starts():
     with pytest.raises(ValueError, match="ends before it starts"):
         assign_lanes(table((10, 5)))
+
+
+def test_a_bed_file_is_not_cut_at_the_fasta_marker(tmp_path):
+    path = tmp_path / "x.bed"
+    path.write_text("chr1\t0\t1\n##FASTA\nchr1\t2\t3\n")
+    assert read_annotations(path, "chr1").start.tolist() == [0, 2]
+
+
+@pytest.mark.parametrize("word", ["track", "browser"])
+def test_a_bed_record_on_a_sequence_named_like_a_directive_is_data(
+    tmp_path, word
+):
+    path = tmp_path / "x.bed"
+    path.write_text(f"{word} name=x\n{word}\t1\t2\ta\n")
+    assert read_annotations(path, word).name.tolist() == ["a"]
+
+
+@pytest.mark.parametrize("word", ["track", "browser"])
+def test_a_gff_record_on_a_sequence_named_like_a_directive_is_data(
+    tmp_path, word
+):
+    path = tmp_path / "x.gff"
+    path.write_text(f"{word}\tx\tgene\t1\t2\t.\t+\t.\tID=a\n")
+    assert read_annotations(path, word).name.tolist() == ["a"]
+
+
+def test_a_gff_feature_without_name_or_id_is_named_by_its_interval(
+    tmp_path,
+):
+    path = tmp_path / "x.gff"
+    path.write_text("chr1\tx\tgene\t101\t200\t.\t+\t.\t.\n")
+    assert read_annotations(path, "chr1").name.tolist() == ["100-200"]
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("x.gff", "chr1\tx\tgene\t0\t1\t.\t+\t.\tID=a\n"),
+        ("x.bed", "chr1\t-1\t1\n"),
+    ],
+)
+def test_a_start_below_the_first_position_is_refused(tmp_path, name, text):
+    path = tmp_path / name
+    path.write_text(text)
+    with pytest.raises(ValueError, match=r"is below"):
+        read_annotations(path, "chr1")
+
+
+def test_the_smallest_intervals_are_accepted(tmp_path):
+    gff = tmp_path / "x.gff"
+    gff.write_text("chr1\tx\tgene\t1\t1\t.\t+\t.\tID=a\n")
+    bed = tmp_path / "x.bed"
+    bed.write_text("chr1\t0\t0\n")
+    assert read_annotations(gff, "chr1")[["start", "end"]].values.tolist() == [
+        [0, 1]
+    ]
+    assert read_annotations(bed, "chr1")[["start", "end"]].values.tolist() == [
+        [0, 0]
+    ]

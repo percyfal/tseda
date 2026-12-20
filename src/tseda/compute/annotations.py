@@ -65,7 +65,7 @@ def read_annotations(
     seen: set[str] = set()
     rows: list[tuple] = []
     with _open(path) as handle:
-        for number, line in _lines(handle):
+        for number, line in _lines(handle, kind):
             parse = _parse_gff if kind == "gff" else _parse_bed
             parsed = parse(line, number, path)
             seen.add(parsed[0])
@@ -149,18 +149,22 @@ def _open(path: Path):
     return open(path, encoding="utf-8")
 
 
-def _lines(handle) -> Iterator[tuple[int, str]]:
+def _lines(handle, kind: str) -> Iterator[tuple[int, str]]:
     """Yield the numbered lines that hold data, without the newline.
 
-    Skips empty lines, comments and the BED `track` and `browser` lines,
-    and stops at the sequences that a GFF3 file can carry at its end.
+    Skips empty lines and comments. In a BED file it also skips the
+    `track` and `browser` lines, which have no tabs, so that a record on
+    a sequence with one of those names is kept. In a GFF3 file it stops
+    at the sequences that can follow the `##FASTA` directive.
     """
     for number, line in enumerate(handle, start=1):
         line = line.rstrip("\r\n")
-        if line.startswith("##FASTA"):
+        if kind == "gff" and line.startswith("##FASTA"):
             return
         words = line.split(None, 1)
-        if not words or line.startswith("#") or words[0] in BED_HEADERS:
+        if not words or line.startswith("#"):
+            continue
+        if kind == "bed" and words[0] in BED_HEADERS and "\t" not in line:
             continue
         yield number, line
 
@@ -173,9 +177,10 @@ def _parse_gff(line: str, number: int, path: Path) -> tuple:
             f"{path.name} line {number}: a GFF3 line has 9 tab-separated "
             f"columns, found {len(fields)}"
         )
-    start, end = _interval(fields[3], fields[4], number, path)
+    start, end = _interval(fields[3], fields[4], 1, number, path)
     attributes = _attributes(fields[8])
-    name = attributes.get("Name") or attributes.get("ID") or ""
+    name = attributes.get("Name") or attributes.get("ID")
+    name = name or f"{start - 1}-{end}"
     strand = fields[6] if fields[6] in ("+", "-") else ""
     note = attributes.get("Note", "")
     # GFF3 counts from 1 and includes the end.
@@ -190,15 +195,21 @@ def _parse_bed(line: str, number: int, path: Path) -> tuple:
             f"{path.name} line {number}: a BED line has at least 3 "
             f"tab-separated columns, found {len(fields)}"
         )
-    start, end = _interval(fields[1], fields[2], number, path)
+    start, end = _interval(fields[1], fields[2], 0, number, path)
     name = fields[3] if len(fields) > 3 and fields[3] else ""
     name = name or f"{start}-{end}"
     strand = fields[5] if len(fields) > 5 and fields[5] in ("+", "-") else ""
     return fields[0], "", start, end, name, strand, ""
 
 
-def _interval(first: str, last: str, number: int, path: Path) -> tuple:
-    """Convert two coordinate fields to integers, checking their order."""
+def _interval(
+    first: str, last: str, lowest: int, number: int, path: Path
+) -> tuple:
+    """Convert two coordinate fields to integers and check them.
+
+    `lowest` is the smallest start the format allows (1 for GFF3, 0 for
+    BED).
+    """
     try:
         start, end = int(first), int(last)
     except ValueError:
@@ -206,6 +217,11 @@ def _interval(first: str, last: str, number: int, path: Path) -> tuple:
             f"{path.name} line {number}: the start and end must be "
             f"integers, found {first!r} and {last!r}"
         ) from None
+    if start < lowest:
+        raise ValueError(
+            f"{path.name} line {number}: the start {start} is below "
+            f"{lowest}, the first position of the format"
+        )
     if end < start:
         raise ValueError(
             f"{path.name} line {number}: the end {end} is before the "
