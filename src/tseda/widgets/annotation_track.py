@@ -39,9 +39,10 @@ class AnnotationTrack(Viewer):
 
     Assign a new object to `annotations` to update the plot; changing a
     DataFrame in place does not trigger a redraw. A table that cannot be
-    drawn (a column missing, a feature that ends before it starts, lanes
-    that are negative or not integers) is refused with a `ValueError`
-    when it is assigned, and the previous table is kept.
+    drawn (a required column missing or with missing values, a feature
+    that ends before it starts, lanes that are negative or not integers)
+    is refused with a `ValueError` when it is assigned, and the previous
+    table is kept.
 
     Examples:
         >>> table = pd.DataFrame(
@@ -197,6 +198,9 @@ def _check(table: pd.DataFrame) -> None:
     missing = [c for c in REQUIRED if c not in table.columns]
     if missing:
         raise ValueError(f"The annotations need the columns {missing}")
+    incomplete = [c for c in REQUIRED if table[c].isna().any()]
+    if incomplete:
+        raise ValueError(f"The columns {incomplete} have missing values")
     if (table["end"] < table["start"]).any():
         raise ValueError("A feature ends before it starts")
     if not pd.api.types.is_integer_dtype(table["lane"]):

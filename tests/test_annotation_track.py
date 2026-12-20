@@ -157,3 +157,13 @@ def test_lanes_that_are_not_integers_are_refused(table):
     table["lane"] = [0.0, 0.5, 0.0]
     with pytest.raises(ValueError, match=r"must be integers"):
         AnnotationTrack(annotations=table)
+
+
+@pytest.mark.parametrize("column", ["start", "end", "lane"])
+def test_missing_values_in_a_required_column_are_refused(table, column):
+    widget = AnnotationTrack(annotations=table)
+    broken = table.copy()
+    broken[column] = pd.array([0, 1, pd.NA], dtype="Int64")
+    with pytest.raises(ValueError, match=r"have missing values"):
+        widget.annotations = broken
+    assert widget.annotations is table
