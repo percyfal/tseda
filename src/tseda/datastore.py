@@ -1060,6 +1060,10 @@ class DataStore(param.Parameterized):
         individuals_table (param.ClassSelector):
             ClassSelector for the IndividualsTable object handling individual
             data and filtering.
+        annotations (pd.DataFrame | None):
+            Genes or regions to show above the statistics plots (columns
+            `start`, `end`, and optionally `name`, `strand`, `note`), or
+            `None`.
         selection (Selection):
             The model of the user's choices. Built from the two tables as
             they are when the store is made; the two tables show it and the
@@ -1074,10 +1078,12 @@ class DataStore(param.Parameterized):
         tsm: model.TSModel,
         sample_sets_table: SampleSetsTable,
         individuals_table: IndividualsTable,
+        annotations: pd.DataFrame | None = None,
         **params,
     ):
         super().__init__(**params)
         self.tsm = tsm
+        self.annotations = annotations
         self.sample_sets_table = sample_sets_table
         self.individuals_table = individuals_table
         sample_sets = pd.DataFrame(sample_sets_table.table)

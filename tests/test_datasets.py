@@ -37,6 +37,17 @@ def test_the_monkeyflower_data_set_is_registered():
     assert dataset.filename.endswith(".tseda")
 
 
+def test_the_gene_annotation_is_registered():
+    dataset = DATASETS["monkeyflower-genes"]
+    assert dataset.url.startswith("http://mimubase.org/")
+    assert len(dataset.sha256) == 64
+    assert dataset.size == 34294234
+    # Read by suffix, as `read_annotations` does.
+    assert dataset.filename.endswith(".gff")
+    assert dataset.doi is None
+    assert dataset.source == "mimubase.org"
+
+
 def test_a_data_set_is_downloaded_into_the_directory(tmp_path):
     dataset = make_dataset(tmp_path)
     path = fetch(dataset, tmp_path / "cache")

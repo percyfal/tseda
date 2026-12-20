@@ -99,3 +99,17 @@ def test_a_session_is_freed_when_it_is_dropped(tsm):
     del session
     gc.collect()
     assert [reference() is None for reference in references] == [True] * 4
+
+
+def test_the_annotations_reach_the_statistics_plots(tsm):
+    table = pd.DataFrame({"start": [10, 50], "end": [40, 90]})
+    session = create_app(tsm, annotations=table)
+    assert session.datastore.annotations is table
+    statistics = session.pages["Statistics"]
+    assert statistics.oneway.plot.annotations is table
+    assert statistics.multiway.plot.annotations is table
+
+
+def test_there_are_no_annotations_by_default(tsm):
+    session = create_app(tsm)
+    assert session.datastore.annotations is None

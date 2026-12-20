@@ -136,6 +136,9 @@ environment or the lock file.
 - Download the example data set (Zenodo, 114 MB; `src/tseda/datasets.py`):
   `uv run python -m tseda example`; it prints the path of the file. Tests
   and CI never download it; they use the files in `tests/data/`.
+  `example monkeyflower-genes` downloads the gene annotation (GFF3,
+  mimubase.org, 34 MB); show it with
+  `tseda serve FILE --annotation GFF --sequence LG4`.
 - Build documentation: `quarto render docs`
 
 ## Conventions
