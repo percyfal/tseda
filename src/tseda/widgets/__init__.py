@@ -4,6 +4,7 @@ Widgets take plain inputs (DataFrames, arrays, colour maps) as `param`
 parameters and draw them. They do not import the datastore.
 """
 
+from .annotation_track import AnnotationTrack
 from .boxplot import WindowedBoxplots
 from .curves import WindowedCurves
 from .heatmap import Heatmap
@@ -13,6 +14,7 @@ from .stacked_bar import StackedBar
 from .tree_view import TreeView
 
 __all__ = [
+    "AnnotationTrack",
     "Heatmap",
     "SampleMap",
     "StackedArea",

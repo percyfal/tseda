@@ -18,6 +18,15 @@ def share_y_range(y_range: Range):
     return hook
 
 
+def share_x_range(x_range: Range):
+    """Return a HoloViews hook that gives a plot the shared `x_range`."""
+
+    def hook(plot, element) -> None:
+        plot.handles["plot"].x_range = x_range
+
+    return hook
+
+
 class WindowedCurves(Viewer):
     """Plot one curve per series of a windowed statistic.
 
@@ -81,6 +90,17 @@ class WindowedCurves(Viewer):
         ),
     )
 
+    x_range = param.ClassSelector(
+        class_=Range,
+        default=None,
+        doc=(
+            "Bokeh range of the x axis. Give the same range to other "
+            "widgets, such as an `AnnotationTrack`, to link their x axes: "
+            "zooming or panning one does the same in the others. By "
+            "default the plot has its own range, fitted to its data."
+        ),
+    )
+
     def __init__(self, **params):
         """Create the widget and draw the initial plot."""
         super().__init__(**params)
@@ -97,6 +117,7 @@ class WindowedCurves(Viewer):
         "legend_position",
         "height",
         "y_range",
+        "x_range",
         watch=True,
     )
     def _update(self) -> None:
@@ -128,8 +149,13 @@ class WindowedCurves(Viewer):
             height=self.height,
             responsive=True,
         )
+        hooks = []
         if self.y_range is not None:
-            overlay = overlay.opts(hooks=[share_y_range(self.y_range)])
+            hooks.append(share_y_range(self.y_range))
+        if self.x_range is not None:
+            hooks.append(share_x_range(self.x_range))
+        if hooks:
+            overlay = overlay.opts(hooks=hooks)
         return overlay
 
     def _make_curve(
