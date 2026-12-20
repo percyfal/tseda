@@ -26,6 +26,11 @@ DEFAULT_COLORS = (
 )
 
 
+def boxplot_width(count: int) -> int:
+    """Return the width in pixels of a boxplot with `count` boxes."""
+    return max(120, 60 * count + 60)
+
+
 class WindowedBoxplots(Viewer):
     """Plot one box per series of a windowed statistic.
 
@@ -152,7 +157,7 @@ class WindowedBoxplots(Viewer):
             xrotation=45,
             show_legend=False,
             height=self.height,
-            width=max(120, 60 * len(colors) + 60),
+            width=boxplot_width(len(colors)),
         )
         if self.y_range is not None:
             plot = plot.opts(hooks=[share_y_range(self.y_range)])

@@ -18,6 +18,19 @@ def share_y_range(y_range: Range):
     return hook
 
 
+def set_borders(left, right):
+    """Return a HoloViews hook that sets the minimum borders of a plot."""
+
+    def hook(plot, element) -> None:
+        figure = plot.handles["plot"]
+        if left is not None:
+            figure.min_border_left = left
+        if right is not None:
+            figure.min_border_right = right
+
+    return hook
+
+
 def share_x_range(x_range: Range):
     """Return a HoloViews hook that gives a plot the shared `x_range`."""
 
@@ -101,6 +114,22 @@ class WindowedCurves(Viewer):
         ),
     )
 
+    border_left = param.Integer(
+        default=None,
+        bounds=(0, None),
+        allow_None=True,
+        doc=(
+            "Minimum space in pixels left of the plot area. Give the same "
+            "value as to a plot above or below, so that the axes line up."
+        ),
+    )
+    border_right = param.Integer(
+        default=None,
+        bounds=(0, None),
+        allow_None=True,
+        doc="Minimum space in pixels right of the plot area.",
+    )
+
     def __init__(self, **params):
         """Create the widget and draw the initial plot."""
         super().__init__(**params)
@@ -118,6 +147,8 @@ class WindowedCurves(Viewer):
         "height",
         "y_range",
         "x_range",
+        "border_left",
+        "border_right",
         watch=True,
     )
     def _update(self) -> None:
@@ -154,6 +185,8 @@ class WindowedCurves(Viewer):
             hooks.append(share_y_range(self.y_range))
         if self.x_range is not None:
             hooks.append(share_x_range(self.x_range))
+        if self.border_left is not None or self.border_right is not None:
+            hooks.append(set_borders(self.border_left, self.border_right))
         if hooks:
             overlay = overlay.opts(hooks=hooks)
         return overlay

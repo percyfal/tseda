@@ -17,6 +17,10 @@ from tseda.plots.stats import (
 
 NAMES = {0: "CEU", 1: "CHB", 2: "YRI"}
 
+GENES = pd.DataFrame(
+    {"start": [10, 30, 60], "end": [50, 40, 90], "name": ["a", "b", "c"]}
+)
+
 
 @pytest.fixture
 def sample_sets(ts):
@@ -602,6 +606,8 @@ def test_a_new_window_size_alone_redraws_the_windows(make, small_ts):
         (OnewayStatsPlot, "names", {"a": "A"}),
         (OnewayStatsPlot, "colors", {"a": "red"}),
         (OnewayStatsPlot, "sample_sets", {"a": [0, 1], "b": [2, 3]}),
+        (OnewayStatsPlot, "annotations", GENES),
+        (MultiwayStatsPlot, "annotations", GENES),
         (MultiwayStatsPlot, "statistic", "divergence"),
         (MultiwayStatsPlot, "window_size", 50),
         (MultiwayStatsPlot, "mark_outliers", True),
