@@ -130,3 +130,30 @@ def test_renders_to_a_panel_pane(table):
     assert isinstance(
         AnnotationTrack(annotations=table).__panel__(), pn.pane.Bokeh
     )
+
+
+def test_a_refused_table_leaves_the_previous_one_in_place(table):
+    widget = AnnotationTrack(annotations=table)
+    with pytest.raises(ValueError, match=r"need the columns"):
+        widget.annotations = table.drop(columns="lane")
+    assert widget.annotations is table
+    widget.color = "#ff0000"
+    assert widget._pane.object.renderers[0].data_source.data["left"] == [
+        0,
+        5,
+        20,
+    ]
+
+
+def test_unsigned_lanes_are_drawn_where_signed_lanes_are(table):
+    signed = source_data(AnnotationTrack(annotations=table))
+    table["lane"] = table["lane"].astype("uint64")
+    unsigned = source_data(AnnotationTrack(annotations=table))
+    assert unsigned["top"] == signed["top"]
+    assert unsigned["bottom"] == signed["bottom"]
+
+
+def test_lanes_that_are_not_integers_are_refused(table):
+    table["lane"] = [0.0, 0.5, 0.0]
+    with pytest.raises(ValueError, match=r"must be integers"):
+        AnnotationTrack(annotations=table)

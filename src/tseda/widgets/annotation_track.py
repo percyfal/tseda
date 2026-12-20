@@ -11,6 +11,19 @@ REQUIRED = ("start", "end", "lane")
 OPTIONAL = ("name", "strand", "note")
 
 
+class _Annotations(param.DataFrame):
+    """A data frame parameter that refuses tables that cannot be drawn.
+
+    Checking when the value is set keeps the previous table if the new one
+    is refused.
+    """
+
+    def _validate(self, val) -> None:
+        super()._validate(val)
+        if val is not None and len(val) > 0:
+            _check(val)
+
+
 class AnnotationTrack(Viewer):
     """Draw genes and regions as boxes along the genome, one row per lane.
 
@@ -25,7 +38,10 @@ class AnnotationTrack(Viewer):
     genome to link their x axes.
 
     Assign a new object to `annotations` to update the plot; changing a
-    DataFrame in place does not trigger a redraw.
+    DataFrame in place does not trigger a redraw. A table that cannot be
+    drawn (a column missing, a feature that ends before it starts, lanes
+    that are negative or not integers) is refused with a `ValueError`
+    when it is assigned, and the previous table is kept.
 
     Examples:
         >>> table = pd.DataFrame(
@@ -41,7 +57,7 @@ class AnnotationTrack(Viewer):
         [0, 5]
     """
 
-    annotations = param.DataFrame(
+    annotations = _Annotations(
         default=None,
         doc=(
             "The features, one per row: columns `start` and `end` (base "
@@ -95,11 +111,6 @@ class AnnotationTrack(Viewer):
         Returns:
             Bokeh figure with one box per row of `annotations`, or an
             empty figure (one lane, no boxes) if there are none.
-
-        Raises:
-            ValueError: If `annotations` lacks a column in `start`, `end`
-                and `lane`, a feature ends before it starts, or a lane
-                is negative.
         """
         table = self.annotations
         if table is not None and len(table) > 0:
@@ -139,7 +150,7 @@ class AnnotationTrack(Viewer):
     def _source(self, table: pd.DataFrame) -> dict:
         """Return the columns for the boxes, lane 0 drawn on top."""
         count = len(table)
-        lane = table["lane"].to_numpy()
+        lane = table["lane"].to_numpy().astype("int64")
         source = {
             "left": table["start"].tolist(),
             "right": table["end"].tolist(),
@@ -188,5 +199,7 @@ def _check(table: pd.DataFrame) -> None:
         raise ValueError(f"The annotations need the columns {missing}")
     if (table["end"] < table["start"]).any():
         raise ValueError("A feature ends before it starts")
+    if not pd.api.types.is_integer_dtype(table["lane"]):
+        raise ValueError("The lane numbers must be integers")
     if (table["lane"] < 0).any():
         raise ValueError("A lane number cannot be negative")
