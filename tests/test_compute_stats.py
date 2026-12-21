@@ -336,7 +336,13 @@ def test_zscore_of_equal_values_is_missing_whatever_the_rounding(value):
     assert zscore(df)["a"].isna().all()
 
 
-def test_zscore_keeps_values_that_differ_by_one_step():
-    one = 1.0
-    df = pd.DataFrame({"a": [one, np.nextafter(one, 2.0)]})
+@pytest.mark.parametrize("start", [1.0, 0.1, 1e-200, 1e200, -3.3])
+def test_zscore_keeps_values_that_differ_by_one_step(start):
+    df = pd.DataFrame({"a": [start, np.nextafter(start, np.inf)]})
     assert zscore(df)["a"].tolist() == pytest.approx([-1.0, 1.0])
+
+
+def test_zscore_of_values_at_both_ends_of_the_float_range():
+    df = pd.DataFrame({"a": [-1.7e308, 0.0, 1.7e308]})
+    z = zscore(df)["a"]
+    assert z.tolist() == pytest.approx([-1.224744871, 0, 1.224744871])

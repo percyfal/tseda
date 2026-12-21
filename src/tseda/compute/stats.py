@@ -339,8 +339,9 @@ def zscore(data: pd.DataFrame) -> pd.DataFrame:
 
     Examples:
         >>> df = pd.DataFrame({"a": [1.0, 2.0, 3.0], "b": [5.0, 5.0, 5.0]})
-        >>> zscore(df)["a"].round(3).tolist()
-        [-1.225, 0.0, 1.225]
+        >>> expected = [-1.2247, 0.0, 1.2247]
+        >>> bool(np.allclose(zscore(df)["a"], expected, atol=1e-4))
+        True
         >>> bool(zscore(df)["b"].isna().all())
         True
     """
@@ -353,9 +354,15 @@ def zscore(data: pd.DataFrame) -> pd.DataFrame:
         series = values[finite, column]
         if np.all(series == series[0]):
             continue  # no deviation; rounding must not invent one
-        # Work on values scaled to at most 1 in size, so that the squares in
-        # the deviation can neither overflow nor underflow.
+        # Scale to at most 1 in size, so that nothing can overflow, then move
+        # the smallest value to 0 (exact for values that are close, whose
+        # difference a mean near 1 would round away) and scale to 1 again.
         series = series / np.abs(series).max()
+        series = series - series.min()
+        top = series.max()
+        if top == 0:
+            continue
+        series = series / top
         deviation = series.std()
         if deviation == 0:
             continue
