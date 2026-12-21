@@ -607,6 +607,8 @@ def test_a_new_window_size_alone_redraws_the_windows(make, small_ts):
         (OnewayStatsPlot, "colors", {"a": "red"}),
         (OnewayStatsPlot, "sample_sets", {"a": [0, 1], "b": [2, 3]}),
         (OnewayStatsPlot, "annotations", GENES),
+        (OnewayStatsPlot, "distribution", "both"),
+        (MultiwayStatsPlot, "distribution", "violin"),
         (OnewayStatsPlot, "x_range", Range1d(start=0, end=100)),
         (MultiwayStatsPlot, "x_range", Range1d(start=0, end=100)),
         (MultiwayStatsPlot, "annotations", GENES),
@@ -837,7 +839,9 @@ def test_the_multiway_caption_explains_the_statistic(multiway, statistic):
 @pytest.mark.parametrize(
     "text", [*ONEWAY_FIG_TEXT.values(), *MULTIWAY_FIG_TEXT.values()]
 )
-def test_every_caption_tells_how_to_read_the_curves_and_boxes(text):
+def test_every_caption_tells_how_to_read_the_curves_and_the_panel(text):
     assert text.startswith("**")
     assert "x axis is the start of the window" in text
-    assert "boxes beside the curves" in text
+    assert "panel beside the curves" in text
+    assert "boxes" in text
+    assert "violins" in text

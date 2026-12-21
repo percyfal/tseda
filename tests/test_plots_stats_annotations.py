@@ -7,7 +7,7 @@ import pytest
 
 from tseda.plots import MultiwayStatsPlot, OnewayStatsPlot
 from tseda.plots.stats import curves_and_boxplots
-from tseda.widgets.boxplot import boxplot_width
+from tseda.widgets.boxplot import PANEL_WIDTH
 
 # Two overlapping genes and a third that does not overlap them.
 GENES = pd.DataFrame(
@@ -207,9 +207,9 @@ def test_the_spacer_counts_only_the_boxes_that_are_drawn():
         data, colors, "y", annotations=GENES, length=100
     )
     # `b` has no finite value, so the boxplot has two boxes.
-    assert drawn[0][2].width == boxplot_width(2) + 30
+    assert drawn[0][2].width == PANEL_WIDTH + 30
     boxes = hv.render(drawn[1][1].object)
-    assert boxes.width == boxplot_width(2)
+    assert boxes.width == PANEL_WIDTH
 
 
 @pytest.mark.parametrize("column", ["start", "end"])

@@ -14,22 +14,24 @@ from tseda.compute import (
     assign_lanes,
     outlier_windows,
     sample_set_pairs,
+    violin_outlines,
     windowed_pairwise_stat,
     windowed_stat,
     windows_from_size,
 )
 from tseda.widgets import AnnotationTrack, WindowedBoxplots, WindowedCurves
 from tseda.widgets.annotation_track import check_annotations
-from tseda.widgets.boxplot import boxplot_width
+from tseda.widgets.boxplot import PANEL_WIDTH
 
 from ._checks import check_unique_names
 
 WINDOW_TEXT = (
     "The curves show the value in windows along the genome (the x axis is "
     "the start of the window, in base pairs; the window size and whether to "
-    "use sites or branches are set in the options). The boxes beside the "
-    "curves show how the window values of each curve are distributed: the "
-    "median, the quartiles, the whiskers and the outliers."
+    "use sites or branches are set in the options). The panel beside the "
+    "curves shows how the window values of each curve are distributed: as "
+    "boxes (the median, the quartiles, the whiskers and the outliers), as "
+    "violins (the density of the values) or both, as set in the options."
 )
 
 ONEWAY_FIG_TEXT = {
@@ -152,6 +154,7 @@ def curves_and_boxplots(
     annotations=None,
     length=None,
     x_range=None,
+    distribution="box",
 ) -> pn.viewable.Viewable:
     """Show windowed curves with a boxplot of their values beside them.
 
@@ -174,6 +177,10 @@ def curves_and_boxplots(
             track). Give the same range to several plots to link their x
             axes. By default the curves have their own range; with
             annotations a range from 0 to `length`.
+        distribution: What the panel beside the curves shows: `"box"`
+            (boxes), `"violin"` (violins, the density of the values) or
+            `"both"`. The panel has the same width for any number of
+            curves.
 
     Returns:
         Row with the curves, which take most of the width, and the boxplot;
@@ -205,7 +212,16 @@ def curves_and_boxplots(
     if x_range is not None:
         curve_options["x_range"] = x_range
     curves = WindowedCurves(**curve_options)
-    boxes = WindowedBoxplots(data=data, colors=colors, y_range=y_range)
+    violins = None
+    if distribution in ("violin", "both"):
+        violins = violin_outlines(data)
+    boxes = WindowedBoxplots(
+        data=data,
+        colors=colors,
+        y_range=y_range,
+        show_boxes=distribution != "violin",
+        violins=violins,
+    )
     row = pn.Row(curves, boxes, sizing_mode="stretch_width")
     if track is None:
         return row
@@ -214,13 +230,7 @@ def curves_and_boxplots(
     # right, the width of the boxplot and the margins around it, so that it
     # is as wide as the curves.
     left = pn.Spacer(width=PANE_MARGIN, height=0)
-    # The boxplot has a box for each column that has a finite value.
-    boxes_drawn = int(
-        np.isfinite(data.to_numpy(dtype=float)).any(axis=0).sum()
-    )
-    right = pn.Spacer(
-        width=boxplot_width(boxes_drawn) + 3 * PANE_MARGIN, height=0
-    )
+    right = pn.Spacer(width=PANEL_WIDTH + 3 * PANE_MARGIN, height=0)
     return pn.Column(
         pn.Row(left, track, right, sizing_mode="stretch_width"),
         row,
@@ -312,6 +322,7 @@ class _WindowedStatsPlot(Viewer):
         "outlier_tail",
         "annotations",
         "x_range",
+        "distribution",
     )
 
     ts = param.ClassSelector(
@@ -362,6 +373,16 @@ class _WindowedStatsPlot(Viewer):
         bounds=(0.1, 10),
         step=0.1,
         doc="Percent of the windows in each tail that are marked.",
+    )
+
+    distribution = param.Selector(
+        objects=["box", "violin", "both"],
+        default="box",
+        doc=(
+            "What the panel beside the curves shows for each curve: a box "
+            "(median, quartiles, whiskers, outliers), a violin (the "
+            "density of the window values) or both."
+        ),
     )
 
     annotations = _Annotations(
@@ -522,6 +543,7 @@ class OnewayStatsPlot(_WindowedStatsPlot):
                 "window_size",
                 "mark_outliers",
                 "outlier_tail",
+                "distribution",
             ],
             show_name=False,
             margin=0,
@@ -579,6 +601,7 @@ class OnewayStatsPlot(_WindowedStatsPlot):
             self.annotations,
             self.ts.sequence_length,
             self.x_range,
+            self.distribution,
         )
         caption = pn.pane.Markdown(ONEWAY_FIG_TEXT[self.statistic])
         return [plots, *notes, caption]
@@ -727,6 +750,7 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
                 "window_size",
                 "mark_outliers",
                 "outlier_tail",
+                "distribution",
             ],
             show_name=False,
             margin=0,
@@ -830,6 +854,7 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
             self.annotations,
             self.ts.sequence_length,
             self.x_range,
+            self.distribution,
         )
         caption = pn.pane.Markdown(MULTIWAY_FIG_TEXT[self.statistic])
         return [plots, *notes, caption]
