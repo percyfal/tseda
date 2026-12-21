@@ -209,9 +209,22 @@ def test_the_oneway_page_warns_when_no_sample_set_is_selected(ds):
 def test_the_oneway_sidebar_shows_the_options_of_the_plot(ds):
     page = OnewayStats(datastore=ds)
     card = page.sidebar()
-    options = page.plot.controls.widget("statistic")
-    assert isinstance(card[0], pn.Param)
+    options = page.plot.controls[0].widget("statistic")
+    assert isinstance(card[0][0], pn.Param)
+    assert card[0][1] is page.plot.exclude
     assert list(options.options) == ["Tajimas_D", "diversity"]
+
+
+def test_the_oneway_page_keeps_the_excluded_sets_when_shown_again(ds):
+    page = OnewayStats(datastore=ds)
+    page.__panel__()
+    keys = list(page.plot.sample_sets)
+    page.plot.exclude.value = [keys[0]]
+    page.__panel__()
+    assert page.plot.excluded == [keys[0]]
+    assert curve_names(page.__panel__()) == [
+        ds.selection.names()[key] for key in keys[1:]
+    ]
 
 
 def test_the_oneway_page_marks_outliers_when_its_plot_does(ds):

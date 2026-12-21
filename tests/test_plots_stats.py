@@ -333,7 +333,8 @@ def test_the_plots_do_not_share_their_options(plot, ts):
 
 
 def test_the_controls_are_widgets_for_the_options(plot):
-    controls = plot.controls
+    controls, exclude = plot.controls
+    assert exclude is plot.exclude
     assert isinstance(controls, pn.Param)
     for name in ["mode", "statistic", "window_size", "mark_outliers"]:
         assert controls.widget(name) is not None
@@ -341,7 +342,7 @@ def test_the_controls_are_widgets_for_the_options(plot):
 
 
 def test_a_control_changes_the_plot(plot):
-    controls = plot.controls
+    controls = plot.controls[0]
     controls.widget("statistic").value = "Tajimas_D"
     assert plot.statistic == "Tajimas_D"
     controls.widget("mark_outliers").value = True
@@ -608,6 +609,7 @@ def test_a_new_window_size_alone_redraws_the_windows(make, small_ts):
         (OnewayStatsPlot, "sample_sets", {"a": [0, 1], "b": [2, 3]}),
         (OnewayStatsPlot, "annotations", GENES),
         (OnewayStatsPlot, "distribution", "both"),
+        (OnewayStatsPlot, "excluded", ["a"]),
         (MultiwayStatsPlot, "distribution", "violin"),
         (OnewayStatsPlot, "x_range", Range1d(start=0, end=100)),
         (MultiwayStatsPlot, "x_range", Range1d(start=0, end=100)),
