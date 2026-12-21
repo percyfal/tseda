@@ -9,6 +9,7 @@ from .defaults import add_default_individuals_and_population
 from .density import density, silverman_bandwidth, violin_outlines
 from .geo import lonlat_to_mercator, mercator_extent
 from .individuals import individual_populations
+from .pca import sample_pca
 from .stats import (
     ONEWAY_STATS,
     PAIRWISE_STATS,
@@ -40,6 +41,7 @@ __all__ = [
     "outlier_windows",
     "read_annotations",
     "sample_nodes",
+    "sample_pca",
     "sample_set_pairs",
     "silverman_bandwidth",
     "tree_index_at",
