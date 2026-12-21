@@ -83,13 +83,11 @@ class GeoMap(View):
             locations (pd.DataFrame): The table returned by `locations`.
 
         Returns:
-            pd.DataFrame: The name, population and sample set id of each
-            row of `locations`.
+            pd.DataFrame: The name, sample set (by name) and population of
+            each row of `locations`.
         """
-        inds = self.datastore.selection.individuals
-        return inds.loc[
-            locations.index, ["name", "population", "sample_set_id"]
-        ]
+        details = self.datastore.selection.individual_details()
+        return details.loc[locations.index]
 
     @pn.depends("individuals_table.version")
     def __panel__(self) -> MapPlot:

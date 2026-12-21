@@ -13,6 +13,7 @@ from tseda.selection import (
     colors_of,
     drop_empty,
     individual_colors,
+    individual_details,
     individual_nodes,
     link_highlight,
     names_of,
@@ -348,3 +349,47 @@ def test_node_colors_cover_unselected_individuals_not_unknown_sets(
         5: "#b",
     }
     assert all(type(n) is int for n in colors)
+
+
+@pytest.fixture
+def people():
+    return pd.DataFrame(
+        {
+            "name": ["tsk_1", None, "", "  ", float("nan")],
+            "population": [5, 6, 7, 8, 9],
+            "sample_set_id": [1, 0, -1, 2, 1],
+        },
+        index=[10, 11, 12, 13, 14],
+    )
+
+
+def test_details_name_the_sample_set_of_each_individual(people, sample_sets):
+    details = individual_details(people, sample_sets)
+    assert details["sample set"].tolist() == ["B", "A", "Set -1", "C", "B"]
+    assert details.columns.tolist() == ["name", "sample set", "population"]
+    assert details.index.tolist() == people.index.tolist()
+    assert details["population"].tolist() == [5, 6, 7, 8, 9]
+
+
+def test_details_replace_a_missing_name_by_the_individual(people, sample_sets):
+    details = individual_details(people, sample_sets)
+    # None, empty, blank and NaN all count as missing; a real name is kept.
+    assert details["name"].tolist() == [
+        "tsk_1",
+        "individual 11",
+        "individual 12",
+        "individual 13",
+        "individual 14",
+    ]
+
+
+def test_details_leave_the_input_unchanged(people, sample_sets):
+    before = people.copy()
+    individual_details(people, sample_sets)
+    pd.testing.assert_frame_equal(people, before)
+
+
+def test_details_of_no_individuals_are_empty(people, sample_sets):
+    details = individual_details(people.iloc[:0], sample_sets)
+    assert details.empty
+    assert details.columns.tolist() == ["name", "sample set", "population"]

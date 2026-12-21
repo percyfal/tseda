@@ -29,6 +29,7 @@ from tseda.selection import (
     colors_of,
     edit_problems,
     individual_colors,
+    individual_details,
     names_of,
     next_sample_set_id,
     node_colors,
@@ -231,6 +232,14 @@ class Selection(param.Parameterized):
     def color_by_name(self) -> dict[str, str]:
         """Return the colour of each sample set, keyed by name."""
         return colors_by_name(self._sample_sets())
+
+    def individual_details(self) -> pd.DataFrame:
+        """Return the name, sample set and population of each individual.
+
+        See `tseda.selection.individual_details`: these are the hover
+        details of the plots.
+        """
+        return individual_details(self._individuals(), self._sample_sets())
 
     def individual_colors(self) -> pd.Series:
         """Return the colour of each selected individual."""

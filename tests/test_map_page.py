@@ -52,11 +52,15 @@ def test_map_details_are_aligned_with_the_points(ds, geomap):
     # Leave out the first individuals so that ids differ from positions.
     for individual in range(3):
         ds.selection.override(individual, False)
-    inds = ds.selection.individuals
     points = geomap.locations()
     details = geomap.details(points)
-    expected = inds.loc[points.index, ["name", "population", "sample_set_id"]]
+    expected = ds.selection.individual_details().loc[points.index]
     pd.testing.assert_frame_equal(details, expected)
+    # The sample set is shown by name, not by id.
+    inds = ds.selection.individuals
+    names = ds.selection.names_of(inds.sample_set_id.unique())
+    expected_sets = inds.loc[points.index].sample_set_id.map(names)
+    assert details["sample set"].tolist() == expected_sets.tolist()
     # The rows are individuals, not positions: ids and names differ.
     assert details.index.tolist() != list(range(len(details)))
 
@@ -173,3 +177,21 @@ def test_a_redrawn_map_keeps_the_highlight(ds):
     assert plot.highlighted == highlight.individuals
     highlight.set([int(plot.view.data.index[1])])
     assert plot.highlighted == highlight.individuals
+
+
+def test_map_details_name_an_individual_without_a_name(tsm):
+    individuals_table, sample_sets_table = datastore.make_tables(tsm)
+    first = individuals_table.table.index[0]
+    individuals_table.table["name"] = individuals_table.table["name"].astype(
+        object
+    )
+    individuals_table.table.loc[first, "name"] = None
+    store = datastore.DataStore(
+        tsm=tsm,
+        individuals_table=individuals_table,
+        sample_sets_table=sample_sets_table,
+    )
+    page = GeoMap(datastore=store)
+    details = page.details(page.locations())
+    assert details.loc[first, "name"] == f"individual {first}"
+    assert not details.isna().any().any()

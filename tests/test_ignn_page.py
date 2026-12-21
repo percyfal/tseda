@@ -5,6 +5,7 @@ import json
 import numpy as np
 import panel as pn
 
+from tseda import datastore
 from tseda.compute import gnn_haplotypes, windows_from_size
 from tseda.plots.gnn import BAR_TEXT
 from tseda.selection import NO_COLOR, Highlight
@@ -315,3 +316,19 @@ def test_the_bar_view_shows_the_caption_of_the_plot_once(ds):
         if pane.object.startswith("**GNN bar plot**")
     ]
     assert captions == [BAR_TEXT]
+
+
+def test_vbar_page_names_an_individual_without_a_name(tsm):
+    individuals_table, sample_sets_table = datastore.make_tables(tsm)
+    first = individuals_table.table.index[0]
+    table = individuals_table.table
+    table["name"] = table["name"].astype(object)
+    table.loc[first, "name"] = None
+    store = datastore.DataStore(
+        tsm=tsm,
+        individuals_table=individuals_table,
+        sample_sets_table=sample_sets_table,
+    )
+    names = VBar(datastore=store).individual_names()
+    assert names[first] == f"individual {first}"
+    assert all(names.values())
