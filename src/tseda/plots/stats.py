@@ -390,8 +390,10 @@ class _WindowedStatsPlot(Viewer):
         default=False,
         doc=(
             "Show each curve as a Z score: its values minus their mean, "
-            "divided by their standard deviation. The boxes, the violins "
-            "and the outlier stars then use the Z scores."
+            "divided by their standard deviation. The curves, the boxes and "
+            "the violins then show the Z scores. The outlier stars are "
+            "chosen from the original values, so they mark the same "
+            "windows as without the transform."
         ),
     )
 
@@ -614,6 +616,10 @@ class OnewayStatsPlot(ExcludesSampleSets, _WindowedStatsPlot):
                 every sample set is excluded, or if two sample sets have
                 the same name.
         """
+        return self._transformed(self._raw_data())
+
+    def _raw_data(self) -> pd.DataFrame:
+        """Compute the statistic, before any Z-transform."""
         self._check_names()
         if self.ts is None or len(self.sample_sets) == 0:
             raise ValueError("A tree sequence and a sample set are needed")
@@ -628,7 +634,7 @@ class OnewayStatsPlot(ExcludesSampleSets, _WindowedStatsPlot):
             mode=self.mode,
         )
         data.columns = self._names_of(data.columns)
-        return self._transformed(data)
+        return data
 
     def _names_of(self, keys) -> list[str]:
         return [self._name_of(key) for key in keys]
@@ -658,8 +664,9 @@ class OnewayStatsPlot(ExcludesSampleSets, _WindowedStatsPlot):
             ]
         if len(self.shown_sample_sets()) == 0:
             return [pn.pane.Markdown("**Every sample set is excluded.**")]
-        data = self.data()
-        marked, notes = self._outliers(data)
+        raw = self._raw_data()
+        data = self._transformed(raw)
+        marked, notes = self._outliers(raw)
         plots = curves_and_boxplots(
             data,
             self._label_colors(),
@@ -862,6 +869,10 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
                 if two pairs get the same label (the names `a-b` and `c`
                 and the names `a` and `b-c` both give `a-b-c`).
         """
+        return self._transformed(self._raw_data())
+
+    def _raw_data(self) -> pd.DataFrame:
+        """Compute the statistic, before any Z-transform."""
         self._check_names()
         pairs = self.pairs()
         if self.ts is None or not pairs:
@@ -886,7 +897,7 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
                 f"sets names that make different labels: {labels}"
             )
         data.columns = labels
-        return self._transformed(data)
+        return data
 
     def _pair_colors(self, labels: list[str]) -> dict[str, str]:
         """Give each pair the next colour of the colormap.
@@ -913,8 +924,9 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
                     "**Select which sample sets to compare to see this plot.**"
                 )
             ]
-        data = self.data()
-        marked, notes = self._outliers(data)
+        raw = self._raw_data()
+        data = self._transformed(raw)
+        marked, notes = self._outliers(raw)
         colors = self._pair_colors(list(data.columns))
         plots = curves_and_boxplots(
             data,

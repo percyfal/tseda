@@ -350,9 +350,14 @@ def zscore(data: pd.DataFrame) -> pd.DataFrame:
         finite = np.isfinite(values[:, column])
         if not finite.any():
             continue
-        mean = values[finite, column].mean()
-        deviation = values[finite, column].std()
+        series = values[finite, column]
+        if np.all(series == series[0]):
+            continue  # no deviation; rounding must not invent one
+        # Work on values scaled to at most 1 in size, so that the squares in
+        # the deviation can neither overflow nor underflow.
+        series = series / np.abs(series).max()
+        deviation = series.std()
         if deviation == 0:
             continue
-        result[finite, column] = (values[finite, column] - mean) / deviation
+        result[finite, column] = (series - series.mean()) / deviation
     return pd.DataFrame(result, index=data.index, columns=data.columns)

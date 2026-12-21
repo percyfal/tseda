@@ -7,6 +7,7 @@ import pytest
 from bokeh.models import Plot, Range1d
 from holoviews.plotting.util import process_cmap
 
+from tseda.compute import zscore
 from tseda.plots import MultiwayStatsPlot, OnewayStatsPlot
 from tseda.plots.stats import (
     COLORMAPS,
@@ -399,6 +400,12 @@ def test_z_transform_alone_redraws_once(plot):
 
 def test_the_curves_and_the_boxes_show_the_z_scores(plot):
     plot.z_transform = True
+    expected = plot.data()
+    curve = curves_of(plot).get(0)
+    assert curve.dimension_values(1).tolist() == pytest.approx(
+        expected.iloc[:, 0].tolist(), nan_ok=True
+    )
+    assert expected.iloc[:, 0].abs().max() < 10
     layout = plot.__panel__()
     figure = next(
         iter(pn.panel(layout[0][1]).get_root().select({"type": Plot}))
@@ -407,11 +414,34 @@ def test_the_curves_and_the_boxes_show_the_z_scores(plot):
     assert figure.y_range.end < 10
 
 
+def star_positions(plot):
+    return [layer.dimension_values(0).tolist() for layer in stars_of(plot)]
+
+
 def test_the_stars_mark_the_same_windows_with_z_scores(plot):
     plot.param.update(mark_outliers=True, window_size=20_000)
-    raw = [len(layer) for layer in stars_of(plot)]
+    raw = star_positions(plot)
+    assert any(raw)
     plot.z_transform = True
-    assert [len(layer) for layer in stars_of(plot)] == raw
+    assert star_positions(plot) == raw
+
+
+def test_the_stars_are_chosen_from_the_values_before_the_transform(plot):
+    # With these values the 2.5% quantiles differ by rounding after the
+    # transform: the raw values mark windows 0 and 41, the Z scores also 1.
+    values = [0.5, 1.0] + [1 + 2**-52] * 39 + [1.5]
+    raw = pd.DataFrame(
+        {"CEU": values}, index=pd.Index(range(len(values)), dtype=float)
+    )
+    plot.param.update(mark_outliers=True, z_transform=True)
+    plot._raw_data = lambda: raw
+    plot.param.trigger("mark_outliers")
+    assert star_positions(plot) == [[0.0, 41.0]]
+    stars = stars_of(plot)[0]
+    z = zscore(raw)["CEU"]
+    assert stars.dimension_values(1).tolist() == pytest.approx(
+        [z.iloc[0], z.iloc[41]]
+    )
 
 
 def test_z_transform_is_among_the_controls(plot):

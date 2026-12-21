@@ -319,4 +319,24 @@ def test_zscore_does_not_change_its_input():
 
 def test_zscore_of_no_windows_is_empty():
     df = pd.DataFrame({"a": pd.Series([], dtype=float)})
-    assert zscore(df).shape == (0, 1)
+    pd.testing.assert_frame_equal(zscore(df), df)
+
+
+@pytest.mark.parametrize("scale", [1e-200, 1e200, 1e-300, 1e300])
+def test_zscore_does_not_depend_on_the_size_of_the_values(scale):
+    df = pd.DataFrame({"a": np.array([1.0, 2.0]) * scale})
+    assert zscore(df)["a"].tolist() == pytest.approx([-1.0, 1.0])
+
+
+@pytest.mark.parametrize("value", [0.1, 0.3, 1e-200, 1e200, -2.2])
+def test_zscore_of_equal_values_is_missing_whatever_the_rounding(value):
+    # The mean of equal values need not equal them, so the deviation could
+    # come out as a rounding error rather than zero.
+    df = pd.DataFrame({"a": [value] * 3 + [np.nan]})
+    assert zscore(df)["a"].isna().all()
+
+
+def test_zscore_keeps_values_that_differ_by_one_step():
+    one = 1.0
+    df = pd.DataFrame({"a": [one, np.nextafter(one, 2.0)]})
+    assert zscore(df)["a"].tolist() == pytest.approx([-1.0, 1.0])
