@@ -6,7 +6,7 @@ import pandas as pd
 import panel as pn
 import param
 import tskit
-from bokeh.models import Range1d
+from bokeh.models import Range, Range1d
 from holoviews.plotting.util import process_cmap
 from panel.viewable import Viewer
 
@@ -122,42 +122,36 @@ def outlier_note(tail_percent: float) -> pn.pane.Markdown:
     return pn.pane.Markdown(text)
 
 
-def track_above(annotations, data, length, curve_options) -> tuple:
-    """Make the gene track and the x range it shares with the curves.
+def track_above(annotations, x_range) -> AnnotationTrack:
+    """Make the gene track that goes above the curves.
 
     Args:
         annotations: Table with the columns `start` and `end`, and
             optionally `name`, `strand` and `note`.
-        data: Statistic values; the index is the start of each window.
-        length: Length of the sequence in base pairs, or `None` to use the
-            end of the last feature or window.
-        curve_options: Options for the curves, to which the shared x range
-            and the borders that line up the axes are added.
+        x_range: The x range that the track shares with the curves.
 
     Returns:
-        The `AnnotationTrack` and the options for the curves.
+        The `AnnotationTrack`, with the borders that line it up with the
+        curves.
     """
     table = annotations.assign(lane=assign_lanes(annotations))
-    end = max(float(data.index.max()), float(table["end"].max()))
-    x_range = Range1d(start=0, end=length if length is not None else end)
-    track = AnnotationTrack(
+    return AnnotationTrack(
         annotations=table,
         x_range=x_range,
         show_xaxis=False,
         border_left=BORDER_LEFT,
         border_right=BORDER_RIGHT,
     )
-    options = {
-        **curve_options,
-        "x_range": x_range,
-        "border_left": BORDER_LEFT,
-        "border_right": BORDER_RIGHT,
-    }
-    return track, options
 
 
 def curves_and_boxplots(
-    data, colors, ylabel, marked=None, annotations=None, length=None
+    data,
+    colors,
+    ylabel,
+    marked=None,
+    annotations=None,
+    length=None,
+    x_range=None,
 ) -> pn.viewable.Viewable:
     """Show windowed curves with a boxplot of their values beside them.
 
@@ -175,7 +169,11 @@ def curves_and_boxplots(
             rows, a track with the features is drawn above the curves, with
             the same x axis and lined up with them.
         length: Length of the sequence, for the x range of the curves and
-            the track when there are annotations.
+            the track when there are annotations and no `x_range`.
+        x_range: Optional Bokeh range for the x axis of the curves (and the
+            track). Give the same range to several plots to link their x
+            axes. By default the curves have their own range; with
+            annotations a range from 0 to `length`.
 
     Returns:
         Row with the curves, which take most of the width, and the boxplot;
@@ -192,9 +190,20 @@ def curves_and_boxplots(
     }
     track = None
     if annotations is not None and len(annotations) > 0:
-        track, curve_options = track_above(
-            annotations, data, length, curve_options
-        )
+        if x_range is None:
+            end = (
+                length
+                if length is not None
+                else max(
+                    float(data.index.max()), float(annotations["end"].max())
+                )
+            )
+            x_range = Range1d(start=0, end=end)
+        track = track_above(annotations, x_range)
+        curve_options["border_left"] = BORDER_LEFT
+        curve_options["border_right"] = BORDER_RIGHT
+    if x_range is not None:
+        curve_options["x_range"] = x_range
     curves = WindowedCurves(**curve_options)
     boxes = WindowedBoxplots(data=data, colors=colors, y_range=y_range)
     row = pn.Row(curves, boxes, sizing_mode="stretch_width")
@@ -302,6 +311,7 @@ class _WindowedStatsPlot(Viewer):
         "mark_outliers",
         "outlier_tail",
         "annotations",
+        "x_range",
     )
 
     ts = param.ClassSelector(
@@ -363,6 +373,17 @@ class _WindowedStatsPlot(Viewer):
             "for example from `tseda.compute.read_annotations`. By default "
             "there is no track. A table that cannot be drawn is refused "
             "with a `ValueError` when it is assigned."
+        ),
+    )
+
+    x_range = param.ClassSelector(
+        class_=Range,
+        default=None,
+        doc=(
+            "Bokeh range of the x axis of the curves (and the gene track). "
+            "Give the same range to several plots to link their x axes: "
+            "zooming or panning one does the same in the others. By "
+            "default the plot has its own range."
         ),
     )
 
@@ -557,6 +578,7 @@ class OnewayStatsPlot(_WindowedStatsPlot):
             marked,
             self.annotations,
             self.ts.sequence_length,
+            self.x_range,
         )
         caption = pn.pane.Markdown(ONEWAY_FIG_TEXT[self.statistic])
         return [plots, *notes, caption]
@@ -807,6 +829,7 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
             marked,
             self.annotations,
             self.ts.sequence_length,
+            self.x_range,
         )
         caption = pn.pane.Markdown(MULTIWAY_FIG_TEXT[self.statistic])
         return [plots, *notes, caption]
