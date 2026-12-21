@@ -599,19 +599,18 @@ class OnewayStatsPlot(ExcludesSampleSets, _WindowedStatsPlot):
     def _label_colors(self) -> dict[str, str]:
         """Return the colour of each shown set, by its name.
 
-        A set that `colors` has no colour for gets the colour of its place
-        among all the sample sets, but only if some set is excluded, so that
-        taking a set away does not change the colours of the others.
+        A set that `colors` has no colour for gets the default colour of its
+        place among all the sample sets, so that taking a set away does not
+        change the colours of the others, and curves and boxes agree.
         """
         colors = {}
         for place, key in enumerate(self.sample_sets):
             if key in self.excluded:
                 continue
             name = self._name_of(key)
-            if name in self.colors:
-                colors[name] = self.colors[name]
-            elif self.excluded:
-                colors[name] = DEFAULT_COLORS[place % len(DEFAULT_COLORS)]
+            colors[name] = self.colors.get(
+                name, DEFAULT_COLORS[place % len(DEFAULT_COLORS)]
+            )
         return colors
 
     def _build(self) -> list:

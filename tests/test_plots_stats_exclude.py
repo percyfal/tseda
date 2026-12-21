@@ -4,6 +4,7 @@ import holoviews as hv
 import pandas as pd
 import panel as pn
 import pytest
+from bokeh.models import CategoricalColorMapper
 
 from tseda.plots import OnewayStatsPlot
 from tseda.widgets.boxplot import DEFAULT_COLORS
@@ -131,16 +132,63 @@ def test_with_every_set_excluded_the_plot_says_so(plot):
         plot.data()
 
 
-def test_the_other_sets_keep_their_colours_when_one_is_excluded(plot):
-    full = plot._label_colors()
-    assert full == {}
-    plot.excluded = ["a"]
-    colors = plot._label_colors()
-    assert colors == {
+def test_every_set_has_a_default_colour_of_its_place(plot):
+    assert plot._label_colors() == {
+        "A": DEFAULT_COLORS[0],
         "B": DEFAULT_COLORS[1],
         "C": DEFAULT_COLORS[2],
         "D": DEFAULT_COLORS[3],
     }
+
+
+def test_the_other_sets_keep_their_colours_when_one_is_excluded(plot):
+    before = plot._label_colors()
+    plot.excluded = ["a"]
+    assert plot._label_colors() == {
+        name: color for name, color in before.items() if name != "A"
+    }
+
+
+def test_an_excluded_key_that_is_away_does_not_change_the_colours(plot):
+    before = plot._label_colors()
+    plot.excluded = ["not_a_set"]
+    assert plot._label_colors() == before
+
+
+def curve_colors(plot):
+    """Return the line colour of each curve drawn, in order."""
+    figure = hv.render(plot.__panel__()[0][0].object)
+    return [
+        r.glyph.line_color
+        for r in figure.renderers
+        if type(r.glyph).__name__ == "Line"
+    ]
+
+
+def box_colors(plot):
+    figure = hv.render(plot.__panel__()[0][1].object)
+    (mapper,) = list(figure.select({"type": CategoricalColorMapper}))
+    return dict(zip(mapper.factors, mapper.palette, strict=True))
+
+
+def test_curves_and_boxes_agree_and_keep_their_colours_when_excluding(plot):
+    before = box_colors(plot)
+    assert curve_colors(plot) == list(before.values())
+    plot.excluded = ["b"]
+    after = box_colors(plot)
+    assert after == {k: v for k, v in before.items() if k != "B"}
+    assert curve_colors(plot) == list(after.values())
+
+
+def test_a_set_without_finite_values_does_not_shift_the_other_colours(
+    small_ts,
+):
+    # A set of one sample has no diversity, so it has no box.
+    sets = {"a": [0], "b": [2, 3], "c": [4, 5]}
+    plot = OnewayStatsPlot(ts=small_ts, sample_sets=sets, window_size=50)
+    before = box_colors(plot)
+    plot.excluded = ["c"]
+    assert box_colors(plot)["b"] == before["b"] == DEFAULT_COLORS[1]
 
 
 def test_given_colours_are_used_for_the_shown_sets(plot):
