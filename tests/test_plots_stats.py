@@ -4,7 +4,7 @@ import holoviews as hv
 import pandas as pd
 import panel as pn
 import pytest
-from bokeh.models import Plot
+from bokeh.models import Plot, Range1d
 from holoviews.plotting.util import process_cmap
 
 from tseda.plots import MultiwayStatsPlot, OnewayStatsPlot
@@ -607,6 +607,8 @@ def test_a_new_window_size_alone_redraws_the_windows(make, small_ts):
         (OnewayStatsPlot, "colors", {"a": "red"}),
         (OnewayStatsPlot, "sample_sets", {"a": [0, 1], "b": [2, 3]}),
         (OnewayStatsPlot, "annotations", GENES),
+        (OnewayStatsPlot, "x_range", Range1d(start=0, end=100)),
+        (MultiwayStatsPlot, "x_range", Range1d(start=0, end=100)),
         (MultiwayStatsPlot, "annotations", GENES),
         (MultiwayStatsPlot, "statistic", "divergence"),
         (MultiwayStatsPlot, "window_size", 50),

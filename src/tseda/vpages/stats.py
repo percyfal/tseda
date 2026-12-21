@@ -8,6 +8,7 @@ TODO:
 import holoviews as hv
 import panel as pn
 import param
+from bokeh.models import Range1d
 
 from tseda import config
 from tseda.plots import MultiwayStatsPlot, OnewayStatsPlot
@@ -208,6 +209,11 @@ class StatsPage(View):
         super().__init__(**kwargs)
         self.oneway = OnewayStats(datastore=self.datastore)
         self.multiway = MultiwayStats(datastore=self.datastore)
+        # One x range for both plots, so that zooming or panning the genome
+        # in one does the same in the other.
+        shared = Range1d(start=0, end=self.datastore.tsm.ts.sequence_length)
+        self.oneway.plot.x_range = shared
+        self.multiway.plot.x_range = shared
         self.sample_sets = self.datastore.sample_sets_table
 
     def __panel__(self):
