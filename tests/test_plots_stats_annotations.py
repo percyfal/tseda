@@ -124,14 +124,17 @@ def test_the_track_is_as_wide_as_the_curves(annotated):
     assert row[0].width > 0
 
 
-def test_the_track_reserves_the_space_of_the_legend(kind, small_ts):
-    _, track, _ = parts(make(kind, small_ts, annotations=GENES))
-    labels = [i.label.value for legend in track.legend for i in legend.items]
-    if kind is OnewayStatsPlot:
-        assert labels == ["a", "b"]
-    else:
-        # A single curve has a title and no legend.
-        assert labels == []
+def test_the_legend_is_below_the_curves_so_the_axes_line_up(small_ts):
+    # A legend at the side takes width from the plot area of the curves and
+    # not from the track, which would put the two x axes out of line.
+    plot = make(OnewayStatsPlot, small_ts, annotations=GENES)
+    _, _, curves = parts(plot)
+
+    def kinds(side):
+        return [type(item).__name__ for item in side]
+
+    assert "Legend" in kinds(curves.below)
+    assert "Legend" not in kinds(curves.right)
 
 
 def test_new_annotations_redraw_the_plot(kind, small_ts):

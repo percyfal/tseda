@@ -138,8 +138,6 @@ def track_above(annotations, data, length, curve_options) -> tuple:
         The `AnnotationTrack` and the options for the curves.
     """
     table = annotations.assign(lane=assign_lanes(annotations))
-    # HoloViews shows no legend (but a title) for a single curve.
-    labels = [str(c) for c in data.columns] if data.shape[1] > 1 else []
     end = max(float(data.index.max()), float(table["end"].max()))
     x_range = Range1d(start=0, end=length if length is not None else end)
     track = AnnotationTrack(
@@ -148,7 +146,6 @@ def track_above(annotations, data, length, curve_options) -> tuple:
         show_xaxis=False,
         border_left=BORDER_LEFT,
         border_right=BORDER_RIGHT,
-        legend_labels=labels,
     )
     options = {
         **curve_options,
@@ -191,6 +188,7 @@ def curves_and_boxplots(
         "ylabel": ylabel,
         "y_range": y_range,
         "marked": marked,
+        "legend_position": "bottom",
     }
     track = None
     if annotations is not None and len(annotations) > 0:
