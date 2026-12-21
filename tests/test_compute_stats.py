@@ -13,6 +13,7 @@ from tseda.compute import (
     windowed_pairwise_stat,
     windowed_stat,
     windows_from_size,
+    zscore,
 )
 
 
@@ -277,3 +278,45 @@ def test_outlier_windows_of_flat_or_empty_columns_are_none():
 def test_outlier_windows_reject_a_bad_tail(tail):
     with pytest.raises(ValueError, match="tail"):
         outlier_windows(pd.DataFrame({"a": [1.0, 2.0]}), tail=tail)
+
+
+def test_zscore_gives_each_column_mean_zero_and_deviation_one():
+    values = np.arange(10, dtype=float)
+    df = pd.DataFrame({"a": values, "b": values[::-1] * 10 + 5}, index=values)
+    z = zscore(df)
+    assert z.index.equals(df.index)
+    assert list(z.columns) == ["a", "b"]
+    assert z.mean().to_numpy() == pytest.approx([0, 0], abs=1e-12)
+    assert z.std(ddof=0).to_numpy() == pytest.approx([1, 1])
+    # Columns are independent and keep their order of values.
+    assert z["a"].tolist() == pytest.approx(
+        ((values - 4.5) / np.sqrt(8.25)).tolist()
+    )
+    assert z["b"].tolist() == pytest.approx(z["a"].tolist()[::-1])
+
+
+def test_zscore_leaves_missing_and_infinite_values_out_of_the_statistics():
+    df = pd.DataFrame({"a": [np.nan, np.inf, -np.inf, 1.0, 2.0, 3.0]})
+    z = zscore(df)["a"]
+    assert z.iloc[:3].isna().all()
+    assert z.iloc[3:].tolist() == pytest.approx([-1.224744871, 0, 1.224744871])
+
+
+def test_zscore_of_flat_or_empty_columns_is_missing():
+    df = pd.DataFrame(
+        {"flat": [2.0] * 4, "empty": [np.nan] * 4, "one": [3.0, np.nan] * 2}
+    )
+    assert zscore(df).isna().all().all()
+
+
+def test_zscore_does_not_change_its_input():
+    df = pd.DataFrame({"a": [1.0, 2.0, 4.0]})
+    before = df.copy()
+    zscore(df)
+    pd.testing.assert_frame_equal(df, before)
+    assert zscore(df).iloc[:, 0].dtype == float
+
+
+def test_zscore_of_no_windows_is_empty():
+    df = pd.DataFrame({"a": pd.Series([], dtype=float)})
+    assert zscore(df).shape == (0, 1)

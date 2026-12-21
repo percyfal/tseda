@@ -18,6 +18,7 @@ from .stats import (
     windowed_pairwise_stat,
     windowed_stat,
     windows_from_size,
+    zscore,
 )
 from .structure import fst_matrix, gnn_haplotypes, gnn_mean, gnn_samples
 from .trees import node_css, sample_nodes, tree_index_at, tree_indices
@@ -48,4 +49,5 @@ __all__ = [
     "windowed_pairwise_stat",
     "windowed_stat",
     "windows_from_size",
+    "zscore",
 ]

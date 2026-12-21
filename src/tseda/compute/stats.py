@@ -318,3 +318,41 @@ def outlier_windows(data: pd.DataFrame, tail: float = 0.025) -> pd.DataFrame:
             values[finite, column] > high
         )
     return pd.DataFrame(marked, index=data.index, columns=data.columns)
+
+
+def zscore(data: pd.DataFrame) -> pd.DataFrame:
+    """Express each column as a Z score of its own values.
+
+    Each value has the mean of its column subtracted and is divided by the
+    standard deviation of the column (the population standard deviation, so
+    `ddof=0`). Only the finite values of a column count towards the mean
+    and the deviation. A value of 3 is three standard deviations above the
+    mean of its own curve, which makes curves of different scales comparable.
+
+    Args:
+        data: Statistic values; one row per window, one column per series.
+
+    Returns:
+        Data frame with the index and columns of `data`. Missing and
+        infinite values become NaN. A column with no finite values, or whose
+        finite values are all equal (no deviation), is all NaN.
+
+    Examples:
+        >>> df = pd.DataFrame({"a": [1.0, 2.0, 3.0], "b": [5.0, 5.0, 5.0]})
+        >>> zscore(df)["a"].round(3).tolist()
+        [-1.225, 0.0, 1.225]
+        >>> bool(zscore(df)["b"].isna().all())
+        True
+    """
+    values = data.to_numpy(dtype=float)
+    result = np.full(values.shape, np.nan)
+    for column in range(values.shape[1]):
+        finite = np.isfinite(values[:, column])
+        if not finite.any():
+            continue
+        mean = values[finite, column].mean()
+        deviation = values[finite, column].std()
+        if deviation == 0:
+            continue
+        result[finite, column] = (values[finite, column] - mean) / deviation
+    return pd.DataFrame(result, index=data.index, columns=data.columns)
