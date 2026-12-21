@@ -8,6 +8,7 @@ import pytest
 from bokeh.models import CategoricalColorMapper, DataRange1d, FactorRange, Plot
 
 from tseda.widgets import WindowedBoxplots, WindowedCurves
+from tseda.widgets.boxplot import PANEL_WIDTH
 
 hv.extension("bokeh")
 
@@ -145,3 +146,83 @@ def test_a_column_may_have_any_name(name):
     boxes = WindowedBoxplots(data=data).boxes()
     assert sorted(series(boxes)) == sorted([name, "b"])
     assert len(boxes.data) == 4
+
+
+def patches(widget):
+    return [
+        r
+        for r in figure(widget).renderers
+        if type(r.glyph).__name__ == "Patches"
+    ]
+
+
+def outlines(df):
+    from tseda.compute import violin_outlines
+
+    table = violin_outlines(df)
+    table["series"] = table["series"].astype(str)
+    return table
+
+
+def test_the_panel_has_the_same_width_for_any_number_of_boxes():
+    one = pd.DataFrame({"a": [1.0, 2.0, 4.0]})
+    nine = pd.DataFrame({c: [1.0, 2.0, 4.0] for c in "abcdefghi"})
+    assert figure(WindowedBoxplots(data=one)).width == PANEL_WIDTH
+    assert figure(WindowedBoxplots(data=nine)).width == PANEL_WIDTH
+
+
+def test_there_are_no_violins_by_default(df):
+    assert patches(WindowedBoxplots(data=df)) == []
+
+
+def test_a_violin_is_drawn_around_the_slot_of_its_box(df):
+    widget = WindowedBoxplots(data=df, violins=outlines(df))
+    (renderer,) = patches(widget)
+    data = renderer.data_source.data
+    assert len(data["xs"]) == 2
+    # The boxes are in the order of the columns: b first, a second.
+    for centre, xs in zip([0.5, 1.5], data["xs"], strict=True):
+        assert min(xs) >= centre - 0.45 - 1e-9
+        assert max(xs) <= centre + 0.45 + 1e-9
+        assert np.mean(xs) == pytest.approx(centre)
+
+
+def test_the_violins_take_the_colours_of_the_boxes(df):
+    widget = WindowedBoxplots(
+        data=df, colors={"a": "#ff0000"}, violins=outlines(df)
+    )
+    (renderer,) = patches(widget)
+    assert renderer.data_source.data["color"][1] == "#ff0000"
+
+
+def test_the_violins_are_drawn_behind_the_boxes(df):
+    widget = WindowedBoxplots(data=df, violins=outlines(df))
+    assert type(figure(widget).renderers[0].glyph).__name__ == "Patches"
+
+
+def test_without_boxes_only_the_violins_show(df):
+    widget = WindowedBoxplots(data=df, violins=outlines(df), show_boxes=False)
+    visible = [r for r in figure(widget).renderers if r.visible]
+    assert [type(r.glyph).__name__ for r in visible] == ["Patches"]
+
+
+def test_the_boxes_show_by_default_with_violins(df):
+    widget = WindowedBoxplots(data=df, violins=outlines(df))
+    visible = [r for r in figure(widget).renderers if r.visible]
+    assert len(visible) > 1
+
+
+def test_new_violins_redraw_the_plot(df):
+    widget = WindowedBoxplots(data=df)
+    assert patches(widget) == []
+    widget.violins = outlines(df)
+    assert len(patches(widget)) == 1
+    widget.show_boxes = False
+    assert [r.visible for r in figure(widget).renderers][1:] == [False] * 7
+
+
+def test_a_violin_of_an_unknown_series_is_left_out(df):
+    other = outlines(pd.DataFrame({"zzz": [1.0, 2.0, 5.0]}))
+    widget = WindowedBoxplots(data=df, violins=other)
+    (renderer,) = patches(widget)
+    assert len(renderer.data_source.data["xs"]) == 0

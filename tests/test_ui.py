@@ -392,3 +392,40 @@ def test_the_gene_track_lines_up_with_the_curves(page, port, ts):
     track, curves = frames()[:2]
     assert track[0] == pytest.approx(curves[0], abs=1)
     assert track[1] == pytest.approx(curves[1], abs=1)
+
+
+def test_the_curves_have_the_same_width_for_any_number_of_sample_sets(
+    page, port, ts
+):
+    # The panel beside the curves has a fixed width, so a position is at
+    # the same place in plots with few and with many sample sets.
+    samples = ts.samples().tolist()
+    chunks = 6
+
+    def plot(count):
+        size = len(samples) // count
+        sets = {
+            f"s{i}": samples[i * size : (i + 1) * size] for i in range(count)
+        }
+        return OnewayStatsPlot(
+            ts=ts, sample_sets=sets, window_size=100_000
+        ).__panel__()
+
+    def view():
+        return pn.Column(plot(2), plot(chunks), sizing_mode="stretch_width")
+
+    pn.serve(view, port=port, threaded=True, show=False)
+    wait_for_server(port)
+    page.set_viewport_size({"width": 1400, "height": 1200})
+    page.goto(f"http://localhost:{port}")
+    expect(page.locator("canvas").first).to_be_visible()
+
+    def frames():
+        return page.evaluate(FRAMES)
+
+    # The frames are those of curves and boxes of the first plot, then of
+    # the second.
+    wait_until(lambda: len(frames()) >= 4)
+    first, _, second, _ = frames()[:4]
+    assert first[0] == pytest.approx(second[0], abs=1)
+    assert first[1] == pytest.approx(second[1], abs=1)

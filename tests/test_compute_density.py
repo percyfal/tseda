@@ -1,0 +1,128 @@
+"""Tests for the density estimates."""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from tseda.compute import density, silverman_bandwidth, violin_outlines
+
+
+@pytest.fixture
+def sample():
+    return np.random.default_rng(1).normal(loc=5.0, scale=2.0, size=2000)
+
+
+def test_the_density_integrates_to_one(sample):
+    x, y = density(sample, points=400)
+    area = np.sum((y[1:] + y[:-1]) / 2 * np.diff(x))
+    assert area == pytest.approx(1.0, abs=0.01)
+
+
+def test_the_density_peaks_near_the_mode(sample):
+    x, y = density(sample)
+    assert x[np.argmax(y)] == pytest.approx(5.0, abs=0.5)
+
+
+def test_the_grid_goes_beyond_the_data_by_cut_bandwidths(sample):
+    width = silverman_bandwidth(sample)
+    x, _ = density(sample, cut=3)
+    assert x[0] == pytest.approx(sample.min() - 3 * width)
+    assert x[-1] == pytest.approx(sample.max() + 3 * width)
+
+
+def test_without_a_cut_the_grid_stays_within_the_data(sample):
+    x, _ = density(sample, cut=0)
+    assert x[0] == sample.min()
+    assert x[-1] == sample.max()
+
+
+def test_a_given_bandwidth_is_used():
+    values = [0.0, 1.0, 2.0, 3.0]
+    _, narrow = density(values, bandwidth=0.1, cut=0)
+    _, wide = density(values, bandwidth=2.0, cut=0)
+    assert narrow.max() > wide.max()
+
+
+def test_values_that_are_not_finite_are_left_out():
+    clean = density([1.0, 2.0, 4.0], points=10)
+    dirty = density([1.0, np.nan, 2.0, np.inf, 4.0, -np.inf], points=10)
+    np.testing.assert_allclose(clean[0], dirty[0])
+    np.testing.assert_allclose(clean[1], dirty[1])
+
+
+@pytest.mark.parametrize(
+    "values", [[], [1.0], [3.0, 3.0, 3.0], [np.nan, np.nan]]
+)
+def test_there_is_no_density_without_two_different_values(values):
+    x, y = density(values)
+    assert x.size == 0
+    assert y.size == 0
+
+
+def test_the_input_is_not_modified():
+    values = np.array([1.0, np.nan, 3.0])
+    density(values)
+    assert np.isnan(values[1])
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        ({"points": 1}, "at least two points"),
+        ({"cut": -1}, "cannot be negative"),
+        ({"bandwidth": 0}, "must be positive"),
+    ],
+)
+def test_bad_options_are_refused(options, message):
+    with pytest.raises(ValueError, match=message):
+        density([1.0, 2.0, 3.0], **options)
+
+
+def test_the_bandwidth_follows_silvermans_rule():
+    values = np.arange(100.0)
+    spread = values.std(ddof=1)
+    expected = 0.9 * spread * 100 ** (-0.2)
+    assert silverman_bandwidth(values) == pytest.approx(expected, rel=0.01)
+
+
+def test_a_sample_with_no_spread_in_the_middle_uses_the_deviation():
+    values = np.array([0.0] * 50 + [1.0, 2.0, 5.0])
+    assert silverman_bandwidth(values) > 0
+
+
+def test_a_violin_outline_per_column_with_width_one_at_its_peak():
+    table = pd.DataFrame(
+        {"a": [1.0, 2.0, 2.0, 3.0, 2.5], "b": [10.0, 11.0, 14.0, 12.0, 11.5]}
+    )
+    outline = violin_outlines(table, points=20)
+    assert outline["series"].unique().tolist() == ["a", "b"]
+    for _, part in outline.groupby("series"):
+        assert part["width"].max() == pytest.approx(1.0)
+        assert len(part) == 20
+        assert part["width"].min() >= 0
+
+
+def test_a_violin_stays_within_the_values_of_its_series():
+    table = pd.DataFrame({"a": [1.0, 2.0, 4.0], "b": [10.0, 20.0, 30.0]})
+    outline = violin_outlines(table)
+    first = outline[outline["series"] == "a"]["value"]
+    assert first.min() == 1.0
+    assert first.max() == 4.0
+
+
+def test_a_series_without_a_density_has_no_violin():
+    table = pd.DataFrame({"a": [1.0, 2.0, 4.0], "flat": [5.0] * 3})
+    outline = violin_outlines(table)
+    assert outline["series"].unique().tolist() == ["a"]
+
+
+def test_no_violins_gives_an_empty_table_with_the_columns():
+    table = pd.DataFrame({"flat": [5.0] * 3})
+    outline = violin_outlines(table)
+    assert outline.empty
+    assert list(outline.columns) == ["series", "value", "width"]
+
+
+def test_the_column_labels_may_be_numbers():
+    table = pd.DataFrame({7: [1.0, 2.0, 4.0]})
+    assert violin_outlines(table)["series"].unique().tolist() == [7]
