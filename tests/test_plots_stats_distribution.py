@@ -40,7 +40,8 @@ def test_the_default_is_boxes_only(kind, small_ts):
     assert plot.distribution == "box"
     kinds = [name for name, _ in glyphs(panel_figure(plot))]
     assert "Patches" not in kinds
-    assert "VBar" in kinds
+    visible = [n for n, shown in glyphs(panel_figure(plot)) if shown]
+    assert "VBar" in visible
 
 
 def test_violins_alone_show_no_boxes(kind, small_ts):
@@ -96,3 +97,10 @@ def test_columns_with_numbers_for_names_get_violins():
         r for r in figure.renderers if type(r.glyph).__name__ == "Patches"
     ]
     assert len(patches[0].data_source.data["xs"]) == 2
+
+
+def test_violins_alone_hide_the_boxes_when_there_is_no_density():
+    flat = pd.DataFrame({"a": [5.0, 5.0, 5.0]}, index=[0, 50, 100])
+    row = curves_and_boxplots(flat, {"a": "red"}, "y", distribution="violin")
+    figure = hv.render(row[1].object)
+    assert not any(r.visible for r in figure.renderers)

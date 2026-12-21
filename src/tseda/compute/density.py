@@ -71,8 +71,8 @@ def density(
     if sample.size < 2 or np.ptp(sample) == 0:
         return empty
     width = silverman_bandwidth(sample) if bandwidth is None else bandwidth
-    if width <= 0:
-        raise ValueError("The bandwidth must be positive")
+    if not np.isfinite(width) or width <= 0:
+        raise ValueError("The bandwidth must be positive and finite")
     grid = np.linspace(
         sample.min() - cut * width, sample.max() + cut * width, points
     )
@@ -117,7 +117,7 @@ def violin_outlines(data: pd.DataFrame, points: int = 100) -> pd.DataFrame:
         parts.append(
             pd.DataFrame(
                 {
-                    "series": name,
+                    "series": [name] * grid.size,
                     "value": grid,
                     "width": heights / heights.max(),
                 }

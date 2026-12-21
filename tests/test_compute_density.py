@@ -71,6 +71,8 @@ def test_the_input_is_not_modified():
         ({"points": 1}, "at least two points"),
         ({"cut": -1}, "cannot be negative"),
         ({"bandwidth": 0}, "must be positive"),
+        ({"bandwidth": float("nan")}, "must be positive"),
+        ({"bandwidth": float("inf")}, "must be positive"),
     ],
 )
 def test_bad_options_are_refused(options, message):
@@ -126,3 +128,10 @@ def test_no_violins_gives_an_empty_table_with_the_columns():
 def test_the_column_labels_may_be_numbers():
     table = pd.DataFrame({7: [1.0, 2.0, 4.0]})
     assert violin_outlines(table)["series"].unique().tolist() == [7]
+
+
+def test_tuple_names_label_the_violins():
+    table = pd.DataFrame({("a", "b"): [1.0, 2.0, 4.0, 3.0]})
+    outline = violin_outlines(table, points=5)
+    assert len(outline) == 5
+    assert set(outline["series"]) == {("a", "b")}

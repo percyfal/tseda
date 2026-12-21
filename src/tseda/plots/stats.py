@@ -215,7 +215,6 @@ def curves_and_boxplots(
     violins = None
     if distribution in ("violin", "both"):
         violins = violin_outlines(data)
-        violins["series"] = violins["series"].astype(str)
     boxes = WindowedBoxplots(
         data=data,
         colors=colors,

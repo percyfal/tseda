@@ -45,7 +45,7 @@ def draw_violins(violins: pd.DataFrame, colors: dict[str, str]):
 
     Args:
         violins: Table with the columns `series` (label of the box), `value`
-            and `width` (from 0 to 1); one polygon per series.
+            and `width` (from 0 to 1); one polygon per series label.
         colors: Colour of each series label.
     """
 
@@ -129,10 +129,11 @@ class WindowedBoxplots(Viewer):
         default=None,
         doc=(
             "Optional outlines of violins, drawn behind the boxes: a table "
-            "with the columns `series` (the label of a box, the column "
-            "name as text), `value` and `width` (from 0 to 1, the density "
-            "relative to its highest point). It is computed by the caller, "
-            "for example with `tseda.compute.violin_outlines`."
+            "with the columns `series` (a column name of `data`), `value` "
+            "and `width` (from 0 to 1, the density relative to its highest "
+            "point). It is computed by the caller, for example with "
+            "`tseda.compute.violin_outlines`. Outlines of a name that is "
+            "not a column of `data` are left out."
         ),
     )
     y_range = param.ClassSelector(
@@ -199,6 +200,17 @@ class WindowedBoxplots(Viewer):
         )
         return long[np.isfinite(long["value"])]
 
+    def _violins_by_label(self) -> pd.DataFrame:
+        """Return the violin outlines with the label of each box as series.
+
+        The outlines name the columns of `data`; the boxes are named by
+        their labels, which differ from the names if two names have the same
+        text. Outlines of a name that is not a column are dropped.
+        """
+        label_of = dict(zip(self.data.columns, self._labels(), strict=True))
+        labels = self.violins["series"].map(label_of)
+        return self.violins.assign(series=labels).dropna(subset=["series"])
+
     def boxes(self) -> hv.BoxWhisker:
         """Build the boxplot from the current parameters.
 
@@ -234,10 +246,14 @@ class WindowedBoxplots(Viewer):
             width=PANEL_WIDTH,
         )
         hooks = []
-        if self.violins is not None and len(self.violins) > 0:
-            hooks.append(draw_violins(self.violins, colors))
-        if not self.show_boxes and hooks:
-            hooks.insert(0, hide_boxes)
+        if not self.show_boxes:
+            hooks.append(hide_boxes)
+        if (
+            self.data is not None
+            and self.violins is not None
+            and len(self.violins) > 0
+        ):
+            hooks.append(draw_violins(self._violins_by_label(), colors))
         if self.y_range is not None:
             hooks.append(share_y_range(self.y_range))
         if hooks:

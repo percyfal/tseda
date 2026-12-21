@@ -159,9 +159,7 @@ def patches(widget):
 def outlines(df):
     from tseda.compute import violin_outlines
 
-    table = violin_outlines(df)
-    table["series"] = table["series"].astype(str)
-    return table
+    return violin_outlines(df)
 
 
 def test_the_panel_has_the_same_width_for_any_number_of_boxes():
@@ -226,3 +224,35 @@ def test_a_violin_of_an_unknown_series_is_left_out(df):
     widget = WindowedBoxplots(data=df, violins=other)
     (renderer,) = patches(widget)
     assert len(renderer.data_source.data["xs"]) == 0
+
+
+def test_violins_follow_the_labels_of_boxes_with_the_same_text():
+    data = pd.DataFrame({1: [1.0, 2.0, 4.0], "1": [2.0, 3.0, 9.0]})
+    widget = WindowedBoxplots(data=data, violins=outlines(data))
+    (renderer,) = patches(widget)
+    xs = renderer.data_source.data["xs"]
+    assert [round(float(np.mean(x)), 6) for x in xs] == [0.5, 1.5]
+
+
+def test_violins_of_tuple_names_are_drawn():
+    data = pd.DataFrame({("a", "b"): [1.0, 2.0, 4.0], "c": [2.0, 3.0, 9.0]})
+    widget = WindowedBoxplots(data=data, violins=outlines(data))
+    (renderer,) = patches(widget)
+    assert len(renderer.data_source.data["xs"]) == 2
+
+
+def test_the_boxes_are_hidden_without_violins_when_asked():
+    data = pd.DataFrame({"flat": [5.0, 5.0, 5.0]})
+    widget = WindowedBoxplots(data=data, show_boxes=False)
+    assert not any(r.visible for r in figure(widget).renderers)
+    empty = WindowedBoxplots(
+        data=data, violins=outlines(data), show_boxes=False
+    )
+    assert not any(r.visible for r in figure(empty).renderers)
+
+
+def test_violins_without_data_are_ignored():
+    widget = WindowedBoxplots(
+        violins=outlines(pd.DataFrame({"a": [1.0, 3.0]}))
+    )
+    assert patches(widget) == []
