@@ -21,9 +21,10 @@ from tseda.compute import (
 )
 from tseda.widgets import AnnotationTrack, WindowedBoxplots, WindowedCurves
 from tseda.widgets.annotation_track import check_annotations
-from tseda.widgets.boxplot import PANEL_WIDTH
+from tseda.widgets.boxplot import DEFAULT_COLORS, PANEL_WIDTH
 
 from ._checks import check_unique_names
+from ._exclude import ExcludesSampleSets
 
 WINDOW_TEXT = (
     "The curves show the value in windows along the genome (the x axis is "
@@ -496,7 +497,7 @@ class _WindowedStatsPlot(Viewer):
         return self._layout
 
 
-class OnewayStatsPlot(_WindowedStatsPlot):
+class OnewayStatsPlot(ExcludesSampleSets, _WindowedStatsPlot):
     """Plot a one-way statistic of sample sets along the genome.
 
     Shows one curve and one box per sample set, in the colour of the set.
@@ -517,7 +518,12 @@ class OnewayStatsPlot(_WindowedStatsPlot):
         (1, 2)
     """
 
-    _watched = (*_WindowedStatsPlot._watched, "colors", "statistic")
+    _watched = (
+        *_WindowedStatsPlot._watched,
+        "colors",
+        "statistic",
+        "excluded",
+    )
 
     colors = param.Dict(
         default={},
@@ -532,10 +538,16 @@ class OnewayStatsPlot(_WindowedStatsPlot):
         doc="Statistic. Names correspond to tskit method names.",
     )
 
+    def _setup(self) -> None:
+        self._setup_exclusion()
+
+    def _before_build(self) -> None:
+        self._refresh_exclusion()
+
     @property
-    def controls(self) -> pn.Param:
-        """The widgets of the options: statistic, window size and so on."""
-        return pn.Param(
+    def controls(self) -> pn.Column:
+        """The widgets of the options, with the choice of sets to exclude."""
+        options = pn.Param(
             self,
             parameters=[
                 "mode",
@@ -549,6 +561,9 @@ class OnewayStatsPlot(_WindowedStatsPlot):
             margin=0,
             sizing_mode="stretch_width",
         )
+        return pn.Column(
+            options, self.exclude, margin=0, sizing_mode="stretch_width"
+        )
 
     def data(self) -> pd.DataFrame:
         """Compute the statistic of each sample set in windows.
@@ -558,15 +573,19 @@ class OnewayStatsPlot(_WindowedStatsPlot):
             sample set, named by `names`.
 
         Raises:
-            ValueError: If there is no tree sequence or no sample set, or
-                if two sample sets have the same name.
+            ValueError: If there is no tree sequence, no sample set or
+                every sample set is excluded, or if two sample sets have
+                the same name.
         """
         self._check_names()
         if self.ts is None or len(self.sample_sets) == 0:
             raise ValueError("A tree sequence and a sample set are needed")
+        shown = self.shown_sample_sets()
+        if len(shown) == 0:
+            raise ValueError("Every sample set is excluded")
         data = windowed_stat(
             self.ts,
-            self.sample_sets,
+            shown,
             stat=self.statistic,
             windows=windows_from_size(self.ts, self.window_size),
             mode=self.mode,
@@ -578,12 +597,22 @@ class OnewayStatsPlot(_WindowedStatsPlot):
         return [self._name_of(key) for key in keys]
 
     def _label_colors(self) -> dict[str, str]:
-        """Return the colour of each set, by its name, if `colors` has it."""
-        return {
-            name: self.colors[name]
-            for name in self._names_of(self.sample_sets)
-            if name in self.colors
-        }
+        """Return the colour of each shown set, by its name.
+
+        A set that `colors` has no colour for gets the colour of its place
+        among all the sample sets, but only if some set is excluded, so that
+        taking a set away does not change the colours of the others.
+        """
+        colors = {}
+        for place, key in enumerate(self.sample_sets):
+            if key in self.excluded:
+                continue
+            name = self._name_of(key)
+            if name in self.colors:
+                colors[name] = self.colors[name]
+            elif self.excluded:
+                colors[name] = DEFAULT_COLORS[place % len(DEFAULT_COLORS)]
+        return colors
 
     def _build(self) -> list:
         """Make the contents of the plot from the current parameters."""
@@ -591,6 +620,8 @@ class OnewayStatsPlot(_WindowedStatsPlot):
             return [
                 pn.pane.Markdown("**Give a sample set to see this plot.**")
             ]
+        if len(self.shown_sample_sets()) == 0:
+            return [pn.pane.Markdown("**Every sample set is excluded.**")]
         data = self.data()
         marked, notes = self._outliers(data)
         plots = curves_and_boxplots(
