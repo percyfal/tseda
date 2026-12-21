@@ -13,6 +13,7 @@ from tseda.compute import (
     windowed_pairwise_stat,
     windowed_stat,
     windows_from_size,
+    zscore,
 )
 
 
@@ -277,3 +278,71 @@ def test_outlier_windows_of_flat_or_empty_columns_are_none():
 def test_outlier_windows_reject_a_bad_tail(tail):
     with pytest.raises(ValueError, match="tail"):
         outlier_windows(pd.DataFrame({"a": [1.0, 2.0]}), tail=tail)
+
+
+def test_zscore_gives_each_column_mean_zero_and_deviation_one():
+    values = np.arange(10, dtype=float)
+    df = pd.DataFrame({"a": values, "b": values[::-1] * 10 + 5}, index=values)
+    z = zscore(df)
+    assert z.index.equals(df.index)
+    assert list(z.columns) == ["a", "b"]
+    assert z.mean().to_numpy() == pytest.approx([0, 0], abs=1e-12)
+    assert z.std(ddof=0).to_numpy() == pytest.approx([1, 1])
+    # Columns are independent and keep their order of values.
+    assert z["a"].tolist() == pytest.approx(
+        ((values - 4.5) / np.sqrt(8.25)).tolist()
+    )
+    assert z["b"].tolist() == pytest.approx(z["a"].tolist()[::-1])
+
+
+def test_zscore_leaves_missing_and_infinite_values_out_of_the_statistics():
+    df = pd.DataFrame({"a": [np.nan, np.inf, -np.inf, 1.0, 2.0, 3.0]})
+    z = zscore(df)["a"]
+    assert z.iloc[:3].isna().all()
+    assert z.iloc[3:].tolist() == pytest.approx([-1.224744871, 0, 1.224744871])
+
+
+def test_zscore_of_flat_or_empty_columns_is_missing():
+    df = pd.DataFrame(
+        {"flat": [2.0] * 4, "empty": [np.nan] * 4, "one": [3.0, np.nan] * 2}
+    )
+    assert zscore(df).isna().all().all()
+
+
+def test_zscore_does_not_change_its_input():
+    df = pd.DataFrame({"a": [1.0, 2.0, 4.0]})
+    before = df.copy()
+    zscore(df)
+    pd.testing.assert_frame_equal(df, before)
+    assert zscore(df).iloc[:, 0].dtype == float
+
+
+def test_zscore_of_no_windows_is_empty():
+    df = pd.DataFrame({"a": pd.Series([], dtype=float)})
+    pd.testing.assert_frame_equal(zscore(df), df)
+
+
+@pytest.mark.parametrize("scale", [1e-200, 1e200, 1e-300, 1e300])
+def test_zscore_does_not_depend_on_the_size_of_the_values(scale):
+    df = pd.DataFrame({"a": np.array([1.0, 2.0]) * scale})
+    assert zscore(df)["a"].tolist() == pytest.approx([-1.0, 1.0])
+
+
+@pytest.mark.parametrize("value", [0.1, 0.3, 1e-200, 1e200, -2.2])
+def test_zscore_of_equal_values_is_missing_whatever_the_rounding(value):
+    # The mean of equal values need not equal them, so the deviation could
+    # come out as a rounding error rather than zero.
+    df = pd.DataFrame({"a": [value] * 3 + [np.nan]})
+    assert zscore(df)["a"].isna().all()
+
+
+@pytest.mark.parametrize("start", [1.0, 0.1, 1e-200, 1e200, -3.3])
+def test_zscore_keeps_values_that_differ_by_one_step(start):
+    df = pd.DataFrame({"a": [start, np.nextafter(start, np.inf)]})
+    assert zscore(df)["a"].tolist() == pytest.approx([-1.0, 1.0])
+
+
+def test_zscore_of_values_at_both_ends_of_the_float_range():
+    df = pd.DataFrame({"a": [-1.7e308, 0.0, 1.7e308]})
+    z = zscore(df)["a"]
+    assert z.tolist() == pytest.approx([-1.224744871, 0, 1.224744871])

@@ -318,3 +318,53 @@ def outlier_windows(data: pd.DataFrame, tail: float = 0.025) -> pd.DataFrame:
             values[finite, column] > high
         )
     return pd.DataFrame(marked, index=data.index, columns=data.columns)
+
+
+def zscore(data: pd.DataFrame) -> pd.DataFrame:
+    """Express each column as a Z score of its own values.
+
+    Each value has the mean of its column subtracted and is divided by the
+    standard deviation of the column (the population standard deviation, so
+    `ddof=0`). Only the finite values of a column count towards the mean
+    and the deviation. A value of 3 is three standard deviations above the
+    mean of its own curve, which makes curves of different scales comparable.
+
+    Args:
+        data: Statistic values; one row per window, one column per series.
+
+    Returns:
+        Data frame with the index and columns of `data`. Missing and
+        infinite values become NaN. A column with no finite values, or whose
+        finite values are all equal (no deviation), is all NaN.
+
+    Examples:
+        >>> df = pd.DataFrame({"a": [1.0, 2.0, 3.0], "b": [5.0, 5.0, 5.0]})
+        >>> expected = [-1.2247, 0.0, 1.2247]
+        >>> bool(np.allclose(zscore(df)["a"], expected, atol=1e-4))
+        True
+        >>> bool(zscore(df)["b"].isna().all())
+        True
+    """
+    values = data.to_numpy(dtype=float)
+    result = np.full(values.shape, np.nan)
+    for column in range(values.shape[1]):
+        finite = np.isfinite(values[:, column])
+        if not finite.any():
+            continue
+        series = values[finite, column]
+        if np.all(series == series[0]):
+            continue  # no deviation; rounding must not invent one
+        # Scale to at most 1 in size, so that nothing can overflow, then move
+        # the smallest value to 0 (exact for values that are close, whose
+        # difference a mean near 1 would round away) and scale to 1 again.
+        series = series / np.abs(series).max()
+        series = series - series.min()
+        top = series.max()
+        if top == 0:
+            continue
+        series = series / top
+        deviation = series.std()
+        if deviation == 0:
+            continue
+        result[finite, column] = (series - series.mean()) / deviation
+    return pd.DataFrame(result, index=data.index, columns=data.columns)

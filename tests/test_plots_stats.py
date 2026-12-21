@@ -7,6 +7,7 @@ import pytest
 from bokeh.models import Plot, Range1d
 from holoviews.plotting.util import process_cmap
 
+from tseda.compute import zscore
 from tseda.plots import MultiwayStatsPlot, OnewayStatsPlot
 from tseda.plots.stats import (
     COLORMAPS,
@@ -361,6 +362,91 @@ def test_the_shared_y_range_fits_the_values_with_some_room():
 def test_the_shared_y_range_of_flat_or_empty_data_has_a_span(value):
     y_range = shared_y_range(pd.DataFrame({"a": [value, value]}))
     assert y_range.end > y_range.start
+
+
+def ylabel_of(plot):
+    return curves_of(plot).get(0).vdims[0].label
+
+
+def test_the_data_are_the_statistic_until_z_transform_is_switched_on(plot):
+    raw = plot.data()
+    plot.z_transform = True
+    z = plot.data()
+    assert z.shape == raw.shape
+    assert z.mean().to_numpy() == pytest.approx(0, abs=1e-9)
+    assert z.std(ddof=0).to_numpy() == pytest.approx(1)
+    plot.z_transform = False
+    pd.testing.assert_frame_equal(plot.data(), raw)
+
+
+def test_z_transform_redraws_with_its_label_and_note(plot):
+    assert ylabel_of(plot) == "diversity"
+    assert "Z scores" not in texts_of(plot)
+    plot.z_transform = True
+    assert ylabel_of(plot) == "diversity (Z score)"
+    assert "Z scores" in texts_of(plot)
+    plot.z_transform = False
+    assert ylabel_of(plot) == "diversity"
+    assert "Z scores" not in texts_of(plot)
+
+
+def test_z_transform_alone_redraws_once(plot):
+    builds = []
+    original = plot._build
+    plot._build = lambda: builds.append(1) or original()
+    plot.z_transform = True
+    assert len(builds) == 1
+
+
+def test_the_curves_and_the_boxes_show_the_z_scores(plot):
+    plot.z_transform = True
+    expected = plot.data()
+    curve = curves_of(plot).get(0)
+    assert curve.dimension_values(1).tolist() == pytest.approx(
+        expected.iloc[:, 0].tolist(), nan_ok=True
+    )
+    assert expected.iloc[:, 0].abs().max() < 10
+    layout = plot.__panel__()
+    figure = next(
+        iter(pn.panel(layout[0][1]).get_root().select({"type": Plot}))
+    )
+    assert figure.y_range.start < 0 < figure.y_range.end
+    assert figure.y_range.end < 10
+
+
+def star_positions(plot):
+    return [layer.dimension_values(0).tolist() for layer in stars_of(plot)]
+
+
+def test_the_stars_mark_the_same_windows_with_z_scores(plot):
+    plot.param.update(mark_outliers=True, window_size=20_000)
+    raw = star_positions(plot)
+    assert any(raw)
+    plot.z_transform = True
+    assert star_positions(plot) == raw
+
+
+def test_the_stars_are_chosen_from_the_values_before_the_transform(plot):
+    # With these values the 2.5% quantiles differ by rounding after the
+    # transform: the raw values mark windows 0 and 41, the Z scores also 1.
+    values = [0.5, 1.0] + [1 + 2**-52] * 39 + [1.5]
+    raw = pd.DataFrame(
+        {"CEU": values}, index=pd.Index(range(len(values)), dtype=float)
+    )
+    plot.param.update(mark_outliers=True, z_transform=True)
+    plot._raw_data = lambda: raw
+    plot.param.trigger("mark_outliers")
+    assert star_positions(plot) == [[0.0, 41.0]]
+    stars = stars_of(plot)[0]
+    z = zscore(raw)["CEU"]
+    assert stars.dimension_values(1).tolist() == pytest.approx(
+        [z.iloc[0], z.iloc[41]]
+    )
+
+
+def test_z_transform_is_among_the_controls(plot):
+    names = [w.name for w in plot.controls.select(pn.widgets.Checkbox)]
+    assert "Z-transform" in names
 
 
 # Multiway plot
@@ -847,3 +933,28 @@ def test_every_caption_tells_how_to_read_the_curves_and_the_panel(text):
     assert "panel beside the curves" in text
     assert "boxes" in text
     assert "violins" in text
+
+
+def test_the_multiway_plot_can_show_z_scores(multiway):
+    raw = multiway.data()
+    multiway.z_transform = True
+    z = multiway.data()
+    assert list(z.columns) == ["CEU-CHB"]
+    assert z.mean().to_numpy() == pytest.approx(0, abs=1e-9)
+    assert z.std(ddof=0).to_numpy() == pytest.approx(1)
+    assert ylabel_of(multiway) == "Fst (Z score)"
+    assert "Z scores" in texts_of(multiway)
+    multiway.z_transform = False
+    pd.testing.assert_frame_equal(multiway.data(), raw)
+    assert ylabel_of(multiway) == "Fst"
+
+
+def test_a_flat_curve_has_no_z_score_and_the_plot_still_draws(small_ts):
+    plot = OnewayStatsPlot(
+        ts=small_ts,
+        sample_sets={"a": [0, 1, 2, 3], "b": [4, 5, 6, 7]},
+        window_size=100,
+        z_transform=True,
+    )
+    assert plot.data().isna().all().all()
+    assert "Z scores" in texts_of(plot)

@@ -18,6 +18,7 @@ from tseda.compute import (
     windowed_pairwise_stat,
     windowed_stat,
     windows_from_size,
+    zscore,
 )
 from tseda.widgets import AnnotationTrack, WindowedBoxplots, WindowedCurves
 from tseda.widgets.annotation_track import check_annotations
@@ -89,6 +90,13 @@ OUTLIER_TEXT = (
     "the {high:g}th percentile of the values of their own curve along the "
     "genome. This describes the distribution only; it is not a test of "
     "significance."
+)
+
+Z_TEXT = (
+    "The values are Z scores: each curve has its own mean subtracted and is "
+    "divided by its own standard deviation (over the windows), so a value of "
+    "3 is three standard deviations above the mean of that curve. A curve "
+    "whose windows are all equal has no Z score and shows no values."
 )
 
 
@@ -321,6 +329,7 @@ class _WindowedStatsPlot(Viewer):
         "window_size",
         "mark_outliers",
         "outlier_tail",
+        "z_transform",
         "annotations",
         "x_range",
         "distribution",
@@ -374,6 +383,18 @@ class _WindowedStatsPlot(Viewer):
         bounds=(0.1, 10),
         step=0.1,
         doc="Percent of the windows in each tail that are marked.",
+    )
+
+    z_transform = param.Boolean(
+        label="Z-transform",
+        default=False,
+        doc=(
+            "Show each curve as a Z score: its values minus their mean, "
+            "divided by their standard deviation. The curves, the boxes and "
+            "the violins then show the Z scores. The outlier stars are "
+            "chosen from the original values, so they mark the same "
+            "windows as without the transform."
+        ),
     )
 
     distribution = param.Selector(
@@ -492,6 +513,22 @@ class _WindowedStatsPlot(Viewer):
     def _name_of(self, key) -> str:
         return self.names.get(key, str(key))
 
+    def _transformed(self, data: pd.DataFrame) -> pd.DataFrame:
+        """Return `data`, as Z scores if `z_transform` is on."""
+        return zscore(data) if self.z_transform else data
+
+    def _ylabel(self) -> str:
+        """Return the label of the y axis."""
+        if self.z_transform:
+            return f"{self.statistic} (Z score)"
+        return self.statistic
+
+    def _caption(self, text: str) -> pn.pane.Markdown:
+        """Return the caption, with the note on Z scores if they are shown."""
+        if self.z_transform:
+            text = f"{text} {Z_TEXT}"
+        return pn.pane.Markdown(text)
+
     def __panel__(self) -> pn.Column:
         """Return the layout that Panel displays for this plot."""
         return self._layout
@@ -553,6 +590,7 @@ class OnewayStatsPlot(ExcludesSampleSets, _WindowedStatsPlot):
                 "mode",
                 "statistic",
                 "window_size",
+                "z_transform",
                 "mark_outliers",
                 "outlier_tail",
                 "distribution",
@@ -570,13 +608,18 @@ class OnewayStatsPlot(ExcludesSampleSets, _WindowedStatsPlot):
 
         Returns:
             One row per window, indexed by window start, and one column per
-            sample set, named by `names`.
+            sample set, named by `names`. With `z_transform` the values
+            are Z scores (see `tseda.compute.zscore`).
 
         Raises:
             ValueError: If there is no tree sequence, no sample set or
                 every sample set is excluded, or if two sample sets have
                 the same name.
         """
+        return self._transformed(self._raw_data())
+
+    def _raw_data(self) -> pd.DataFrame:
+        """Compute the statistic, before any Z-transform."""
         self._check_names()
         if self.ts is None or len(self.sample_sets) == 0:
             raise ValueError("A tree sequence and a sample set are needed")
@@ -621,19 +664,20 @@ class OnewayStatsPlot(ExcludesSampleSets, _WindowedStatsPlot):
             ]
         if len(self.shown_sample_sets()) == 0:
             return [pn.pane.Markdown("**Every sample set is excluded.**")]
-        data = self.data()
-        marked, notes = self._outliers(data)
+        raw = self._raw_data()
+        data = self._transformed(raw)
+        marked, notes = self._outliers(raw)
         plots = curves_and_boxplots(
             data,
             self._label_colors(),
-            self.statistic,
+            self._ylabel(),
             marked,
             self.annotations,
             self.ts.sequence_length,
             self.x_range,
             self.distribution,
         )
-        caption = pn.pane.Markdown(ONEWAY_FIG_TEXT[self.statistic])
+        caption = self._caption(ONEWAY_FIG_TEXT[self.statistic])
         return [plots, *notes, caption]
 
 
@@ -778,6 +822,7 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
                 "mode",
                 "statistic",
                 "window_size",
+                "z_transform",
                 "mark_outliers",
                 "outlier_tail",
                 "distribution",
@@ -815,6 +860,8 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
         Returns:
             One row per window, indexed by window start, and one column per
             pair, named `<name>-<name>`, in the order the pairs were chosen.
+            With `z_transform` the values are Z scores (see
+            `tseda.compute.zscore`).
 
         Raises:
             ValueError: If there is no tree sequence, or no pair of sample
@@ -822,6 +869,10 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
                 if two pairs get the same label (the names `a-b` and `c`
                 and the names `a` and `b-c` both give `a-b-c`).
         """
+        return self._transformed(self._raw_data())
+
+    def _raw_data(self) -> pd.DataFrame:
+        """Compute the statistic, before any Z-transform."""
         self._check_names()
         pairs = self.pairs()
         if self.ts is None or not pairs:
@@ -873,18 +924,19 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
                     "**Select which sample sets to compare to see this plot.**"
                 )
             ]
-        data = self.data()
-        marked, notes = self._outliers(data)
+        raw = self._raw_data()
+        data = self._transformed(raw)
+        marked, notes = self._outliers(raw)
         colors = self._pair_colors(list(data.columns))
         plots = curves_and_boxplots(
             data,
             colors,
-            self.statistic,
+            self._ylabel(),
             marked,
             self.annotations,
             self.ts.sequence_length,
             self.x_range,
             self.distribution,
         )
-        caption = pn.pane.Markdown(MULTIWAY_FIG_TEXT[self.statistic])
+        caption = self._caption(MULTIWAY_FIG_TEXT[self.statistic])
         return [plots, *notes, caption]
