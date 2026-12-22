@@ -1,10 +1,9 @@
 """Population structure page.
 
-The page consists of a global GNN analysis and Fst for sample sets
-under consideration.
+The page consists of a global GNN analysis, Fst for sample sets under
+consideration, and a PCA of their samples.
 
 TODO:
-- add PCA
 - add parameter to subset sample sets of interest
 """
 
@@ -14,7 +13,8 @@ import holoviews as hv
 import panel as pn
 import param
 
-from tseda.plots import FstPlot, GNNClusterPlot
+from tseda import config
+from tseda.plots import FstPlot, GNNClusterPlot, PCAPlot
 from tseda.selection import drop_empty
 
 from .core import View
@@ -87,6 +87,35 @@ class Fst(_StructureView):
         return FstPlot(ts=ts)
 
 
+class PCA(View):
+    """View of the PCA plot (`tseda.plots.PCAPlot`).
+
+    The plot itself is in `tseda.plots` and knows nothing about the
+    datastore. This page reads the current selection each time it is shown
+    and gives it, with the names and colours of the sample sets, to the
+    plot. The plot says by itself if it has too few samples to draw.
+
+    Attributes:
+        plot: The PCA plot of this page.
+    """
+
+    def __init__(self, **params):
+        super().__init__(**params)
+        self.plot = PCAPlot(ts=self.datastore.tsm.ts)
+
+    def __panel__(self) -> pn.Column:
+        """Returns the plot, drawn from the current selection."""
+        selection = self.datastore.selection
+        # A sample set whose individuals have no nodes has nothing to plot.
+        sample_sets = drop_empty(selection.sample_sets_of())
+        self.plot.param.update(
+            sample_sets=sample_sets,
+            names=selection.names_of(sample_sets),
+            colors=selection.colors_of(sample_sets),
+        )
+        return self.plot.__panel__()
+
+
 class StructurePage(View):
     """Represents the structure page of the tseda application.
 
@@ -95,6 +124,7 @@ class StructurePage(View):
         title (str): The title displayed on the page.
         gnn (param.ClassSelector): The gnn plot.
         fst (param.ClassSelector): The fst plot.
+        pca (param.ClassSelector): The PCA plot.
 
     Methods:
         __panel__() -> pn.Column: Defines the layout of the main content area.
@@ -105,11 +135,13 @@ class StructurePage(View):
     title = "Structure"
     gnn = param.ClassSelector(class_=GNN)
     fst = param.ClassSelector(class_=Fst)
+    pca = param.ClassSelector(class_=PCA)
 
     def __init__(self, **params):
         super().__init__(**params)
         self.gnn = GNN(datastore=self.datastore)
         self.fst = Fst(datastore=self.datastore)
+        self.pca = PCA(datastore=self.datastore)
         self.sample_sets = self.datastore.sample_sets_table
 
     def __panel__(self) -> pn.Column:
@@ -122,7 +154,8 @@ class StructurePage(View):
             pn.Accordion(
                 pn.Column(self.gnn, name="GNN Cluster Plot"),
                 pn.Column(self.fst, name="Fst"),
-                active=[0, 1],
+                pn.Column(self.pca, name="PCA"),
+                active=[0, 1, 2],
             )
         )
 
@@ -141,9 +174,17 @@ class StructurePage(View):
                 (
                     "This section provides an analysis of the **population "
                     "structure** based on genomic data. "
-                    "You can explore two types of plots."
+                    "You can explore three types of plots."
                 ),
                 sizing_mode="stretch_width",
+            ),
+            pn.Card(
+                self.pca.plot.controls,
+                collapsed=True,
+                title="PCA options",
+                header_background=config.SIDEBAR_BACKGROUND,
+                active_header_background=config.SIDEBAR_BACKGROUND,
+                styles=config.VCARD_STYLE,
             ),
             self.sample_sets.sidebar_table,
         )
