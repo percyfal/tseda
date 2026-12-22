@@ -75,9 +75,10 @@ def _copy_individuals(table: pd.DataFrame) -> pd.DataFrame:
     copy = table.copy()
     # Lists and arrays are only held by object columns. (`select_dtypes`
     # would also pick the string columns of pandas 3, and warns about it.)
-    for column in table.columns:
-        if table[column].dtype == np.dtype("object"):
-            copy[column] = table[column].map(_copy_cell)
+    # By position, so that duplicate column labels work too.
+    for position, dtype in enumerate(table.dtypes):
+        if dtype == np.dtype("object"):
+            copy.isetitem(position, table.iloc[:, position].map(_copy_cell))
     return copy
 
 

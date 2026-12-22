@@ -749,3 +749,14 @@ def test_copying_individuals_copies_the_lists_and_ignores_text_columns():
     assert copy["nodes"][0] == table["nodes"][0]
     assert copy["nodes"][0] is not table["nodes"][0]
     pd.testing.assert_series_equal(copy["name"], table["name"])
+
+
+def test_copying_individuals_works_with_duplicate_column_labels():
+    table = pd.DataFrame(
+        [[1, [0, 1], 2, "x"]],
+        columns=["population", "nodes", "population", "a"],
+    )
+    copy = _copy_individuals(table)
+    assert copy.iloc[0, 1] == table.iloc[0, 1]
+    assert copy.iloc[0, 1] is not table.iloc[0, 1]
+    assert list(copy.columns) == list(table.columns)
