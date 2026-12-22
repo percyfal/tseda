@@ -4021,7 +4021,7 @@ requires-dist = [
     { name = "tskit", specifier = ">=1.0.0" },
     { name = "tszip", specifier = ">=0.3.1" },
     { name = "xyzservices", specifier = ">=2024.6.0" },
-    { name = "zarr", specifier = ">=3" },
+    { name = "zarr", specifier = ">=3.1.0" },
 ]
 
 [package.metadata.requires-dev]
