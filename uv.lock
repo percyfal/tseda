@@ -3981,6 +3981,7 @@ dependencies = [
     { name = "tskit" },
     { name = "tszip" },
     { name = "xyzservices" },
+    { name = "zarr" },
 ]
 
 [package.dev-dependencies]
@@ -4018,8 +4019,9 @@ requires-dist = [
     { name = "panel", specifier = ">=1.6.0" },
     { name = "tornado", specifier = ">=6.4.1" },
     { name = "tskit", specifier = ">=1.0.0" },
-    { name = "tszip", specifier = ">=0.2.4" },
+    { name = "tszip", specifier = ">=0.3.1" },
     { name = "xyzservices", specifier = ">=2024.6.0" },
+    { name = "zarr", specifier = ">=3" },
 ]
 
 [package.metadata.requires-dev]

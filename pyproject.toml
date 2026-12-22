@@ -6,7 +6,8 @@ authors = [{ name = "Per Unneberg", email = "per.unneberg@scilifelab.se" }]
 dependencies = [
   "panel>=1.6.0",
   "tskit>=1.0.0",
-  "tszip>=0.2.4",
+  "tszip>=0.3.1",
+  "zarr>=3",
   "click>=8.2.1",
   "holoviews>=1.19.1",
   "numba>=0.61.2",
