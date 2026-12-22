@@ -178,7 +178,7 @@ class SampleSetsTable(Viewer):
     def __init__(self, **params):
         super().__init__(**params)
         self._attached: Selection | None = None
-        self.table.set_index(["sample_set_id"], inplace=True)
+        self.table = self.table.set_index(["sample_set_id"])
         self.create_sample_set_button = pn.widgets.Button(
             description="Create new sample set.",
             name="Create",
@@ -617,7 +617,7 @@ class IndividualsTable(Viewer):
         super().__init__(**params)
         self._attached: Selection | None = None
         self._syncing = False
-        self.table.set_index(["id"], inplace=True)
+        self.table = self.table.set_index(["id"])
         # The controls act on the selection, so they wait for `attach`.
         unattached = True
         all_sample_set_ids = self._sample_set_ids()
