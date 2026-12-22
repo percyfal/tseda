@@ -353,6 +353,56 @@ NO_COLOR = "#999999"
 """Colour of an individual whose sample set has no row, a neutral grey."""
 
 
+def individual_details(
+    individuals: pd.DataFrame, sample_sets: pd.DataFrame
+) -> pd.DataFrame:
+    """Collect what a plot shows when hovering over an individual.
+
+    Args:
+        individuals: One row per individual, indexed by individual id, with
+            the columns `name`, `population` and `sample_set_id`.
+        sample_sets: One row per sample set, indexed by sample set id,
+            with a column `name`.
+
+    Returns:
+        One row per individual, with the same index and the columns `name`,
+        `sample set` and `population`. An individual without a name (the
+        metadata has none, or it is empty) is called "individual <id>",
+        so that a tooltip never shows a missing value. `sample set` is the
+        name of the sample set of the individual, "Set <id>" if the set has
+        no row (see `names_of`).
+
+    Examples:
+        >>> people = pd.DataFrame(
+        ...     {
+        ...         "name": ["tsk_1", None],
+        ...         "population": [0, 1],
+        ...         "sample_set_id": [0, -1],
+        ...     },
+        ...     index=[4, 7],
+        ... )
+        >>> sets = pd.DataFrame({"name": ["CEU"]}, index=[0])
+        >>> details = individual_details(people, sets)
+        >>> details["name"].tolist(), details["sample set"].tolist()
+        (['tsk_1', 'individual 7'], ['CEU', 'Set -1'])
+    """
+    names = individuals["name"].astype("object")
+    missing = names.isna() | (names.astype(str).str.strip() == "")
+    names = names.where(
+        ~missing, [f"individual {i}" for i in individuals.index]
+    )
+    set_ids = individuals["sample_set_id"]
+    set_names = names_of(sorted(set(set_ids)), sample_sets)
+    return pd.DataFrame(
+        {
+            "name": names,
+            "sample set": set_ids.map(set_names),
+            "population": individuals["population"],
+        },
+        index=individuals.index,
+    )
+
+
 def individual_colors(
     individuals: pd.DataFrame, sample_sets: pd.DataFrame
 ) -> pd.Series:

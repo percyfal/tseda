@@ -266,8 +266,8 @@ class VBar(View):
 
     def individual_names(self) -> dict:
         """Returns the name of each individual, for the hover tooltip."""
-        inds = self.datastore.selection.individuals
-        return inds["name"].to_dict()
+        details = self.datastore.selection.individual_details()
+        return details["name"].to_dict()
 
     def sidebar(self):
         """Returns the content of the sidbar options for the VBar plot.
