@@ -8,7 +8,7 @@ import tszip
 import zarr
 
 from tseda import preprocess
-from tseda.model import TSEDA_DATA_VERSION
+from tseda.model import TSEDA_DATA_VERSION, TSModel
 
 
 def preprocess_balanced_tree(directory):
@@ -31,7 +31,7 @@ def test_preprocess_gives_no_duplicate_name_warning(tmp_path):
 
 def test_the_data_version_is_still_written_and_read(tmp_path):
     output_path = preprocess_balanced_tree(tmp_path)
-    with zarr.ZipStore(output_path, mode="r") as store:
+    with zarr.storage.ZipStore(output_path, mode="r") as store:
         attrs = dict(zarr.open_group(store, mode="r").attrs)
     assert attrs["tseda"] == {"data_version": TSEDA_DATA_VERSION}
     # The file is still a tszip file.
@@ -46,3 +46,20 @@ def test_the_last_zattrs_entry_holds_all_attributes(tmp_path):
         text = archive.read(last).decode()
     assert "format_name" in text
     assert "data_version" in text
+
+
+def test_the_file_keeps_the_zarr_2_format_that_tszip_writes(tmp_path):
+    # tszip reads zarr 2 files only; zarr 3 would write `zarr.json`.
+    output_path = preprocess_balanced_tree(tmp_path)
+    with zipfile.ZipFile(output_path) as archive:
+        names = set(archive.namelist())
+        zgroup = archive.read(archive.getinfo(".zgroup")).decode()
+    assert "zarr.json" not in names
+    assert "edges/.zgroup" in names
+    assert '"zarr_format": 2' in zgroup
+
+
+def test_a_new_file_is_read_by_the_model(tmp_path):
+    output_path = preprocess_balanced_tree(tmp_path)
+    model = TSModel(output_path)
+    assert model.ts.num_samples == 4

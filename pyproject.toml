@@ -18,9 +18,7 @@ dependencies = [
   "dask[dataframe]>=2024.8.1",
   "hvplot>=0.11.1",
   "xyzservices>=2024.6.0",
-  "numcodecs<0.16",
   "tornado>=6.4.1",
-  "zarr<3",
 ]
 readme = "README.md"
 requires-python = ">= 3.12"
@@ -160,8 +158,6 @@ Nd = "Nd"  # part of the HoloViews class name `NdOverlay`
 [tool.uv]
 # Held back for their own updates (see the dependency update issue):
 # - pandas 3 changes copy semantics and the default string dtype;
-# - tszip 0.3 needs zarr 3 (the project uses zarr 2);
 constraint-dependencies = [
   "pandas<3",
-  "tszip<0.3",
 ]
