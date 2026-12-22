@@ -164,7 +164,11 @@ class TSModel:
 
     def __init__(self, tseda_path):
         tseda_path = pathlib.Path(tseda_path)
-        root = zarr.open(zarr.ZipStore(tseda_path, mode="r"))
+        root = zarr.open_group(
+            zarr.storage.ZipStore(tseda_path, mode="r"),
+            mode="r",
+            zarr_format=2,
+        )
         if (
             "tseda" not in root.attrs
             or "data_version" not in root.attrs["tseda"]

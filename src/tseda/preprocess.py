@@ -446,25 +446,32 @@ def preprocess(tszip_path, output_path, show_progress=False):
             pbar.update(1)
 
     logger.info(f"Writing preprocessed data to {output_path}")
-    with zarr.ZipStore(output_path, mode="a") as zarr_store:
-        root = zarr.group(store=zarr_store)
+    # `tszip` writes the zarr 2 format also when zarr 3 is installed;
+    # keep it, so that the file is still a tszip file. The root group
+    # exists, so open it instead of creating it, which would repeat
+    # its `.zgroup` entry in the zip file.
+    with zarr.storage.ZipStore(output_path, mode="a") as zarr_store:
+        root = zarr.open_group(store=zarr_store, mode="r+", zarr_format=2)
         total_arrays = sum(len(arrays) for arrays in data.values())
         with tqdm(
             total=total_arrays, desc="Writing", disable=not show_progress
         ) as pbar:
             for table_name, arrays in data.items():
+                table_group = root.require_group(table_name)
                 for array_name, array in arrays.items():
                     logger.info(f"Writing {table_name}/{array_name}")
-                    root[f"{table_name}/{array_name}"] = array
+                    table_group.create_array(array_name, data=array)
                     pbar.update(1)
         with warnings.catch_warnings():
             # `tszip` has written `.zattrs` into the zip file already. Zip
             # files cannot replace an entry, so zarr appends a newer one;
-            # readers take the last one. `zipfile` warns about the repeated
-            # name, which is expected here.
+            # readers take the last one. Zarr 3 also writes the group
+            # entry `.zgroup` again when it saves the attributes.
+            # `zipfile` warns about the repeated names, which is expected
+            # here.
             warnings.filterwarnings(
                 "ignore",
-                message="Duplicate name: '.zattrs'",
+                message=r"Duplicate name: '\.(zattrs|zgroup)'",
                 category=UserWarning,
             )
             root.attrs["tseda"] = {"data_version": TSEDA_DATA_VERSION}
