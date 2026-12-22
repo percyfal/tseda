@@ -13,7 +13,7 @@ def sample_pca(
     num_components: int = 4,
     centre: bool = True,
     random_seed: int = 0,
-) -> tuple[pd.DataFrame, np.ndarray]:
+) -> tuple[pd.DataFrame, np.ndarray, np.ndarray]:
     """Compute the principal components of the samples in sample sets.
 
     Thin wrapper around `tskit.TreeSequence.pca`: the samples are the
@@ -33,11 +33,15 @@ def sample_pca(
         random_seed: Seed of the randomised algorithm.
 
     Returns:
-        Two values. The first is a data frame with one row per sample,
+        Three values. The first is a data frame with one row per sample,
         indexed by node id, in the order of the sample sets and of the
         nodes within a set. Its columns `PC1`, `PC2`, ... hold the
         coordinates on each component and `set` the key of the sample set.
-        The second is the array of eigenvalues, one per component.
+        The second is the array of eigenvalues, one per component. The
+        third is the array of the fraction of the total variance that each
+        component explains (NaN if the total variance is zero). The total
+        variance is the sum of all eigenvalues, which is the trace of the
+        relatedness matrix of the samples.
 
     Raises:
         ValueError: If a node is in two sample sets or occurs twice in one,
@@ -46,15 +50,17 @@ def sample_pca(
 
     Examples:
         >>> ts = tskit.Tree.generate_balanced(4).tree_sequence
-        >>> scores, eigenvalues = sample_pca(
+        >>> scores, eigenvalues, explained = sample_pca(
         ...     ts, {"a": [0, 1], "b": [2, 3]}, num_components=2
         ... )
         >>> scores.columns.tolist()
         ['PC1', 'PC2', 'set']
         >>> scores.index.tolist(), scores["set"].tolist()
         ([0, 1, 2, 3], ['a', 'a', 'b', 'b'])
-        >>> eigenvalues.shape
-        (2,)
+        >>> eigenvalues.shape, explained.shape
+        ((2,), (2,))
+        >>> bool(0 < explained.sum() <= 1)
+        True
     """
     if num_components < 1:
         raise ValueError("num_components must be at least 1")
@@ -78,4 +84,36 @@ def sample_pca(
     columns = [f"PC{i + 1}" for i in range(num_components)]
     scores = pd.DataFrame(result.factors, index=nodes, columns=columns)
     scores["set"] = keys
-    return scores, np.asarray(result.eigenvalues)
+    eigenvalues = np.asarray(result.eigenvalues)
+    total = _total_variance(ts, nodes, centre)
+    explained = (
+        eigenvalues / total if total > 0 else np.full_like(eigenvalues, np.nan)
+    )
+    return scores, eigenvalues, explained
+
+
+def _total_variance(
+    ts: tskit.TreeSequence, nodes: list[int], centre: bool
+) -> float:
+    """Return the sum of all eigenvalues of the relatedness of the nodes.
+
+    `tskit.TreeSequence.pca` gives only the largest eigenvalues. Their sum
+    over all components is the trace of the relatedness matrix, which needs
+    only its diagonal: the relatedness of each sample with itself, on the
+    same scale as the eigenvalues (not divided by the sequence length).
+    """
+    if ts.time_units == tskit.TIME_UNITS_UNCALIBRATED:
+        # `pca` accepts such a tree sequence but the statistics refuse to
+        # measure branch lengths in it; the trace needs the same lengths.
+        tables = ts.dump_tables()
+        tables.time_units = tskit.TIME_UNITS_UNKNOWN
+        ts = tables.tree_sequence()
+    diagonal = ts.genetic_relatedness(
+        [[node] for node in nodes],
+        indexes=[(i, i) for i in range(len(nodes))],
+        mode="branch",
+        centre=centre,
+        proportion=False,
+        span_normalise=False,
+    )
+    return float(np.sum(diagonal))
