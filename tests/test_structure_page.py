@@ -155,3 +155,42 @@ def test_the_structure_page_shows_the_pca_and_its_options(ds):
     controls = cards[0][0]
     assert isinstance(controls, pn.Param)
     assert controls.object is page.pca.plot
+
+
+def colour_of(page, name):
+    """Return the colour that the PCA scatter has for a sample set."""
+    element = page.plot.scatter.scatter()[name]
+    return element.opts.get().kwargs["color"]
+
+
+def test_the_pca_page_follows_a_new_colour_while_it_is_shown(ds):
+    page = PCA(datastore=ds)
+    pn.panel(page).get_root()  # what the app does to show the page
+    first = next(iter(ds.selection.sample_sets_of()))
+    name = ds.selection.names()[first]
+    ds.selection.recolor_sample_set(first, "#123456")
+    assert page.plot.colors[name] == "#123456"
+    assert colour_of(page, name) == "#123456"
+
+
+def test_the_pca_page_follows_a_new_name_while_it_is_shown(ds):
+    page = PCA(datastore=ds)
+    pn.panel(page).get_root()
+    first = next(iter(ds.selection.sample_sets_of()))
+    ds.selection.rename_sample_set(first, "Renamed")
+    assert "Renamed" in groups(page)
+
+
+def test_the_pca_page_does_not_draw_while_it_is_not_shown(ds):
+    page = PCA(datastore=ds)
+    pn.panel(page)  # made, but not shown in a browser
+    page.__panel__()
+    builds = []
+    original = page.plot._build
+    page.plot._build = lambda: builds.append(1) or original()
+    first = next(iter(ds.selection.sample_sets_of()))
+    ds.selection.recolor_sample_set(first, "#123456")
+    assert builds == []
+    page.__panel__()  # shown again: now it follows the selection
+    assert builds == [1]
+    assert page.plot.colors[ds.selection.names()[first]] == "#123456"

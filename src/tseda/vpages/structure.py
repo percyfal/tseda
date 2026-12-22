@@ -95,14 +95,21 @@ class PCA(View):
     and gives it, with the names and colours of the sample sets, to the
     plot. The plot says by itself if it has too few samples to draw.
 
+    The page follows the selection while it is shown: when a sample set is
+    renamed or recoloured, or individuals move between sets, in the table
+    beside the plots, the plot is drawn again. A page that is not shown
+    waits until it is shown (the PCA is not recomputed for nothing).
+
     Attributes:
         plot: The PCA plot of this page.
     """
 
     def __init__(self, **params):
         super().__init__(**params)
+        self.individuals_table = self.datastore.individuals_table
         self.plot = PCAPlot(ts=self.datastore.tsm.ts)
 
+    @pn.depends("individuals_table.version")
     def __panel__(self) -> pn.Column:
         """Returns the plot, drawn from the current selection."""
         selection = self.datastore.selection
