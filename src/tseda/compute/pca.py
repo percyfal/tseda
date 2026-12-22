@@ -98,9 +98,17 @@ def _total_variance(
     """Return the sum of all eigenvalues of the relatedness of the nodes.
 
     `tskit.TreeSequence.pca` gives only the largest eigenvalues. Their sum
-    over all components is the trace of the relatedness matrix, which needs
-    only its diagonal: the relatedness of each sample with itself, on the
+    over all components is the trace of the relatedness matrix, on the
     same scale as the eigenvalues (not divided by the sequence length).
+    The trace is found with statistics that keep one value per sample set,
+    not one per sample, so that it needs no more memory than the PCA:
+
+    - centred: the sum over the branches of their length times c (n - c) / n,
+      where c of the n samples are below the branch. That is (n - 1) / 2
+      times the branch diversity of the samples.
+    - not centred: the centred trace plus n times the mean relatedness of
+      the samples with each other, which is the part that the centring
+      takes out.
     """
     if ts.time_units == tskit.TIME_UNITS_UNCALIBRATED:
         # `pca` accepts such a tree sequence but the statistics refuse to
@@ -108,12 +116,17 @@ def _total_variance(
         tables = ts.dump_tables()
         tables.time_units = tskit.TIME_UNITS_UNKNOWN
         ts = tables.tree_sequence()
-    diagonal = ts.genetic_relatedness(
-        [[node] for node in nodes],
-        indexes=[(i, i) for i in range(len(nodes))],
+    count = len(nodes)
+    diversity = ts.diversity([nodes], mode="branch", span_normalise=False)[0]
+    trace = float(diversity) * (count - 1) / 2
+    if centre:
+        return trace
+    mean_relatedness = ts.genetic_relatedness(
+        [nodes, nodes],
+        indexes=[(0, 1)],
         mode="branch",
-        centre=centre,
+        centre=False,
         proportion=False,
         span_normalise=False,
-    )
-    return float(np.sum(diagonal))
+    )[0]
+    return trace + count * float(mean_relatedness)

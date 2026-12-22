@@ -139,3 +139,16 @@ def test_the_variance_is_explained_also_with_uncalibrated_time(small_ts):
     np.testing.assert_allclose(explained, reference[2])
     np.testing.assert_allclose(eigenvalues, reference[1])
     assert np.isfinite(explained).all()
+
+
+@pytest.mark.parametrize("centre", [True, False])
+def test_the_variance_explained_of_a_part_of_the_samples(small_ts, centre):
+    sets = {"a": [0, 2, 5], "b": [6, 7, 1]}
+    _, eigenvalues, explained = sample_pca(
+        small_ts, sets, num_components=4, centre=centre
+    )
+    nodes = [0, 2, 5, 6, 7, 1]
+    everything = dense_eigenvalues(small_ts, nodes, centre)
+    np.testing.assert_allclose(
+        explained, eigenvalues / everything.sum(), rtol=1e-6
+    )
