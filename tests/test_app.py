@@ -113,3 +113,9 @@ def test_the_annotations_reach_the_statistics_plots(tsm):
 def test_there_are_no_annotations_by_default(tsm):
     session = create_app(tsm)
     assert session.datastore.annotations is None
+
+
+def test_the_main_area_is_not_painted_as_a_grey_card(ds):
+    # The default "card" layout makes the area around the pages grey.
+    template = make_app(ds).view()
+    assert template.main_layout is None

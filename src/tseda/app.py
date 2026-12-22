@@ -31,6 +31,10 @@ RAW_CSS = """
 DEFAULT_PARAMS = {
     "site": "tseda",
     "theme_toggle": False,
+    # The default "card" paints the main area with the grey card colour of
+    # the FAST design system (#f7f7f7, Panel 1.9 and later); None gives a
+    # plain white area.
+    "main_layout": None,
 }
 
 pn.extension("tabulator")
