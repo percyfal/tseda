@@ -98,7 +98,8 @@ class PCA(View):
     The page follows the selection while it is shown: when a sample set is
     renamed or recoloured, or individuals move between sets, in the table
     beside the plots, the plot is drawn again. A page that is not shown
-    waits until it is shown (the PCA is not recomputed for nothing).
+    waits until it is shown again, so the PCA is not recomputed for
+    nothing.
 
     Attributes:
         plot: The PCA plot of this page.
@@ -106,12 +107,24 @@ class PCA(View):
 
     def __init__(self, **params):
         super().__init__(**params)
-        self.individuals_table = self.datastore.individuals_table
         self.plot = PCAPlot(ts=self.datastore.tsm.ts)
+        self.datastore.individuals_table.param.watch(self._follow, "version")
 
-    @pn.depends("individuals_table.version")
-    def __panel__(self) -> pn.Column:
-        """Returns the plot, drawn from the current selection."""
+    def _is_shown(self) -> bool:
+        """Tell if the plot is in a page that a browser shows.
+
+        Panel forgets the models of a layout that is no longer shown, so
+        none is left once the user has gone to another page.
+        """
+        return bool(self.plot.__panel__()._models)
+
+    def _follow(self, *events) -> None:
+        """Draw the plot from the new selection, if it is shown."""
+        if self._is_shown():
+            self._update_plot()
+
+    def _update_plot(self) -> None:
+        """Give the plot the current selection."""
         selection = self.datastore.selection
         # A sample set whose individuals have no nodes has nothing to plot.
         sample_sets = drop_empty(selection.sample_sets_of())
@@ -120,6 +133,10 @@ class PCA(View):
             names=selection.names_of(sample_sets),
             colors=selection.colors_of(sample_sets),
         )
+
+    def __panel__(self) -> pn.Column:
+        """Returns the plot, drawn from the current selection."""
+        self._update_plot()
         return self.plot.__panel__()
 
 

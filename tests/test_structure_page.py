@@ -3,6 +3,7 @@
 import panel as pn
 
 from tseda.plots import PCAPlot
+from tseda.plots.pca import NO_PLOT_TEXT
 from tseda.vpages.structure import GNN, PCA, Fst, StructurePage
 
 
@@ -125,8 +126,12 @@ def test_the_pca_page_draws_a_single_sample_set(ds, monkeypatch):
 def test_the_pca_page_has_a_text_if_there_are_too_few_samples(ds, monkeypatch):
     use_sample_sets(ds, monkeypatch, {99: [], 98: [0]})
     page = PCA(datastore=ds)
-    assert isinstance(page.__panel__(), pn.Column)
+    layout = page.__panel__()
     assert page.plot.scatter is None
+    texts = [
+        pane.object for pane in layout if isinstance(pane, pn.pane.Markdown)
+    ]
+    assert texts == [NO_PLOT_TEXT]
 
 
 def test_the_pca_page_follows_the_selection_when_shown_again(ds):
@@ -181,16 +186,36 @@ def test_the_pca_page_follows_a_new_name_while_it_is_shown(ds):
     assert "Renamed" in groups(page)
 
 
-def test_the_pca_page_does_not_draw_while_it_is_not_shown(ds):
-    page = PCA(datastore=ds)
-    pn.panel(page)  # made, but not shown in a browser
-    page.__panel__()
+def count_builds(page):
     builds = []
     original = page.plot._build
     page.plot._build = lambda: builds.append(1) or original()
+    return builds
+
+
+def test_the_pca_page_does_not_draw_before_it_is_shown(ds):
+    page = PCA(datastore=ds)
+    page.__panel__()
+    builds = count_builds(page)
     first = next(iter(ds.selection.sample_sets_of()))
     ds.selection.recolor_sample_set(first, "#123456")
     assert builds == []
-    page.__panel__()  # shown again: now it follows the selection
+    page.__panel__()  # shown now: it follows the selection
     assert builds == [1]
     assert page.plot.colors[ds.selection.names()[first]] == "#123456"
+
+
+def test_the_pca_page_does_not_draw_after_it_is_hidden(ds):
+    page = PCA(datastore=ds)
+    holder = pn.Column(page)
+    holder.get_root()
+    builds = count_builds(page)
+    first = next(iter(ds.selection.sample_sets_of()))
+    ds.selection.recolor_sample_set(first, "#111111")
+    assert builds == [1]  # shown: drawn
+    holder[:] = [pn.pane.Markdown("another page")]
+    ds.selection.recolor_sample_set(first, "#222222")
+    assert builds == [1]  # hidden: left alone
+    page.__panel__()  # shown again
+    assert builds == [1, 1]
+    assert page.plot.colors[ds.selection.names()[first]] == "#222222"
