@@ -161,13 +161,7 @@ Nd = "Nd"  # part of the HoloViews class name `NdOverlay`
 # Held back for their own updates (see the dependency update issue):
 # - pandas 3 changes copy semantics and the default string dtype;
 # - tszip 0.3 needs zarr 3 (the project uses zarr 2);
-# - the Panel stack from 1.9 on changes the Tabulator events and more.
 constraint-dependencies = [
   "pandas<3",
   "tszip<0.3",
-  "panel<1.9",
-  "holoviews<1.22",
-  "bokeh<3.9",
-  "hvplot<0.13",
-  "geoviews<1.15",
 ]

@@ -67,8 +67,13 @@ def edit(tabulator, row, column, value):
     # The browser sends the row within the page; Panel adds the offset.
     position = row + (tabulator.page - 1) * tabulator.page_size
     index = tabulator.value.index[position]
+    before = tabulator.value.at[index, column]
     tabulator.value.at[index, column] = value
-    tabulator._process_event(TableEditEvent(None, column=column, row=row))
+    # Panel 1.12 and later take the value from the event, not the table.
+    event = TableEditEvent(
+        None, column=column, row=row, value=value, old=before
+    )
+    tabulator._process_event(event)
 
 
 def test_the_table_shows_the_sample_sets_of_the_selection(store):

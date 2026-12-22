@@ -274,6 +274,8 @@ class TreePlot(Viewer):
         self._breakpoints = np.zeros(0)
         self._breakpoints_of: tskit.TreeSequence | None = None
         self._presetting = False
+        # Set while the code, not the user, moves the slider.
+        self._moving_slider = False
         self.param.watch(self._show, list(self._watched))
         self.param.watch(self._apply_look, "num_trees")
         self.param.watch(self._switch_search, "search_by")
@@ -398,7 +400,9 @@ class TreePlot(Viewer):
 
     def _on_slider(self, event) -> None:
         """Show the tree at the slider position, after it is released."""
-        if self.ts is None:
+        # Panel 1.12 and later also update `value_throttled` when the code
+        # sets `value`; only a slider that the user released shows a tree.
+        if self.ts is None or self._moving_slider:
             return
         self._prepare_ts()
         self._go_to(tree_index_at(self.ts, event.new, self._breakpoints))
@@ -413,7 +417,11 @@ class TreePlot(Viewer):
             self.ts, self.slider.value, self._breakpoints
         )
         if slider_tree != first:
-            self.slider.value = int(self._breakpoints[first])
+            self._moving_slider = True
+            try:
+                self.slider.value = int(self._breakpoints[first])
+            finally:
+                self._moving_slider = False
 
     # Drawing
 

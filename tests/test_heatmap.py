@@ -91,7 +91,8 @@ def colorbar_titles(widget):
         for r in figure.right + figure.left
         if r.__class__.__name__ == "ColorBar"
     ]
-    return [bar.title for bar in bars]
+    # Bokeh 3.10 gives a colour bar without a title the title "", not None.
+    return [bar.title or None for bar in bars]
 
 
 def test_colorbar_has_no_title_by_default(df):
