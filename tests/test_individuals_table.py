@@ -134,8 +134,13 @@ def edit(tabulator, row, column, value):
     index = tabulator.value.index[position]
     # The browser can send a value of another type than the column has.
     tabulator.value[column] = tabulator.value[column].astype(object)
+    before = tabulator.value.at[index, column]
     tabulator.value.at[index, column] = value
-    tabulator._process_event(TableEditEvent(None, column=column, row=row))
+    # Panel 1.12 and later take the value from the event, not the table.
+    event = TableEditEvent(
+        None, column=column, row=row, value=value, old=before
+    )
+    tabulator._process_event(event)
 
 
 def test_the_page_table_follows_a_change_in_place(store):
@@ -454,7 +459,7 @@ def test_a_move_to_a_set_without_a_row_is_refused_and_shown_again(store):
     assert 0 in tabulator.value.index
 
 
-@pytest.mark.parametrize("value", [1.5, None, float("nan"), "x", float("inf")])
+@pytest.mark.parametrize("value", [1.5, float("nan"), "x", float("inf")])
 def test_a_value_that_is_not_a_set_id_is_refused(store, value):
     table = store.individuals_table
     tabulator = page_table(table)
@@ -462,6 +467,16 @@ def test_a_value_that_is_not_a_set_id_is_refused(store, value):
     assert store.selection.version == 0
     assert "whole number" in table.data_mod_warning.object
     assert tabulator.value.sample_set_id.tolist()[0] == 1
+
+
+def test_an_edit_without_a_value_does_not_reach_the_model(store):
+    # Panel 1.12 and later drop an edit event whose value is None before it
+    # reaches the table, so the selection stays as it was.
+    table = store.individuals_table
+    tabulator = page_table(table)
+    edit(tabulator, 0, "sample_set_id", None)
+    assert store.selection.version == 0
+    assert store.selection.description.assignments == {}
 
 
 def test_a_value_that_is_not_a_tick_is_refused(store):
