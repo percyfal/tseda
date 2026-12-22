@@ -1,12 +1,14 @@
 """Tests for the Selection model."""
 
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
 
 from tseda import selection as functions
 from tseda.selection import SelectionDescription
-from tseda.selection_model import Selection
+from tseda.selection_model import Selection, _copy_individuals
 
 # id  nodes    population
 # 10  [0, 1]   1
@@ -734,3 +736,16 @@ def test_an_error_that_is_not_from_an_observer_has_no_such_note(selection):
     with pytest.raises(ValueError, match="already in use") as error:
         selection.add_sample_set("A")
     assert not getattr(error.value, "__notes__", [])
+
+
+def test_copying_individuals_copies_the_lists_and_ignores_text_columns():
+    table = pd.DataFrame(
+        {"name": ["a", "b"], "nodes": [[0, 1], [2]], "population": [1, 2]}
+    )
+    with warnings.catch_warnings():
+        # pandas 3 warns if the string columns are taken for object ones.
+        warnings.simplefilter("error")
+        copy = _copy_individuals(table)
+    assert copy["nodes"][0] == table["nodes"][0]
+    assert copy["nodes"][0] is not table["nodes"][0]
+    pd.testing.assert_series_equal(copy["name"], table["name"])

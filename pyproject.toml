@@ -7,6 +7,7 @@ dependencies = [
   "panel>=1.6.0",
   "tskit>=1.0.0",
   "tszip>=0.3.1",
+  "pandas>=3",
   "zarr>=3.1.0",
   "click>=8.2.1",
   "holoviews>=1.19.1",
@@ -155,10 +156,3 @@ extend-exclude = ["uv.lock", "tests/data/**", "docs/_site/**"]
 [tool.typos.default.extend-words]
 pn = "pn"  # conventional alias for `import panel as pn`
 Nd = "Nd"  # part of the HoloViews class name `NdOverlay`
-
-[tool.uv]
-# Held back for their own updates (see the dependency update issue):
-# - pandas 3 changes copy semantics and the default string dtype;
-constraint-dependencies = [
-  "pandas<3",
-]
