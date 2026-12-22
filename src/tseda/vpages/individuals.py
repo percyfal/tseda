@@ -26,9 +26,8 @@ class IndividualsPage(View):
         individuals_table (param.ClassSelector): A reference to an
             `IndividualsTable` object managing individual data and filtering
             options.
-        geomap (param.ClassSelector): A reference to a `GeoMap` object
-        displaying
-            geographical locations and sample set affiliations (optional).
+        geomap (GeoMap | None): The map of geographical locations and
+            sample set affiliations; `None` if `show_map` is False.
 
     Methods:
         __panel__(): Defines the layout of the view using Panel components.
@@ -43,7 +42,9 @@ class IndividualsPage(View):
 
     def __init__(self, **params):
         super().__init__(**params)
-        self.geomap = GeoMap(datastore=self.datastore)
+        self.geomap = (
+            GeoMap(datastore=self.datastore) if self.show_map else None
+        )
         self.sample_sets_table = self.datastore.sample_sets_table
         self.individuals_table = self.datastore.individuals_table
         self.individuals_table.sample_sets_table = self.sample_sets_table
@@ -90,29 +91,15 @@ class IndividualsPage(View):
         sample_sets_accordion.param.watch(
             sample_sets_accordion_toggled, "active"
         )
-        p = pn.Column(
-            pn.Row(
-                pn.Accordion(
-                    pn.Column(
-                        pn.Column(self.geomap, sizing_mode="scale_both"),
-                        pn.pane.Markdown(
-                            "**Map** - Displays the geographical locations "
-                            "where samples were collected and visually "
-                            "represents their group sample affiliations "
-                            "through colors.",
-                            sizing_mode="stretch_both",
-                        ),
-                        min_width=300,
-                        min_height=600,
-                        sizing_mode="stretch_both",
-                        name="Geomap",
-                    ),
-                    active=[0],
-                    sizing_mode="stretch_height",
-                ),
+        top = [sample_sets_accordion]
+        if self.geomap is not None:
+            top = [
+                self._map_accordion(),
                 pn.Spacer(sizing_mode="stretch_width", max_width=5),
                 sample_sets_accordion,
-            ),
+            ]
+        p = pn.Column(
+            pn.Row(*top),
             pn.Accordion(
                 pn.Column(self.individuals_table, name="Individuals Table"),
                 active=[0],
@@ -122,6 +109,27 @@ class IndividualsPage(View):
             pn.Spacer(sizing_mode="stretch_both", max_height=5),
         )
         return p
+
+    def _map_accordion(self) -> pn.Accordion:
+        """Return the accordion with the map and its caption."""
+        return pn.Accordion(
+            pn.Column(
+                pn.Column(self.geomap, sizing_mode="scale_both"),
+                pn.pane.Markdown(
+                    "**Map** - Displays the geographical locations "
+                    "where samples were collected and visually "
+                    "represents their group sample affiliations "
+                    "through colors.",
+                    sizing_mode="stretch_both",
+                ),
+                min_width=300,
+                min_height=600,
+                sizing_mode="stretch_both",
+                name="Geomap",
+            ),
+            active=[0],
+            sizing_mode="stretch_height",
+        )
 
     def sidebar(self) -> pn.Column:
         """Defines the content for the sidebar of the view containing
@@ -145,7 +153,7 @@ class IndividualsPage(View):
                 ),
                 sizing_mode="stretch_width",
             ),
-            self.geomap.sidebar,
+            *([self.geomap.sidebar] if self.geomap is not None else []),
             self.sample_sets_table.sidebar(),
             self.individuals_table.options_sidebar,
             self.individuals_table.modification_sidebar,

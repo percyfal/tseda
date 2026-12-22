@@ -131,6 +131,16 @@ def test_serve_gives_no_annotations_by_default(created):
     assert created.made[0]["annotations"] is None
 
 
+@pytest.mark.parametrize(
+    ("options", "show_map"),
+    [((), True), (("--map",), True), (("--no-map",), False)],
+)
+def test_serve_shows_the_map_unless_told_not_to(created, options, show_map):
+    result = created(*options)
+    assert result.exit_code == 0, result.output
+    assert created.made[0]["show_map"] is show_map
+
+
 def test_serve_reads_the_annotations_of_the_sequence(created, genes):
     result = created("--annotation", genes, "--sequence", "chr1")
     assert result.exit_code == 0, result.output

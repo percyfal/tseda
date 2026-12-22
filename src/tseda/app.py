@@ -79,6 +79,11 @@ class DataStoreApp(Viewer):
 
     title = param.String(doc="Application title")
 
+    show_map = param.Boolean(
+        default=True,
+        doc="Show the map on the pages that have one.",
+    )
+
     def __init__(self, **params):
         super().__init__(**params)
         t = time.time()
@@ -89,7 +94,9 @@ class DataStoreApp(Viewer):
         self.highlight = Highlight(individual_nodes=individual_nodes(inds))
         self.pages = {
             page.title: page(
-                datastore=self.datastore, highlight=self.highlight
+                datastore=self.datastore,
+                highlight=self.highlight,
+                show_map=self.show_map,
             )
             for page in vpages.PAGES
         }
@@ -145,6 +152,7 @@ def create_app(
     tsm: TSModel,
     title: str = "TSEda Datastore App",
     annotations: pd.DataFrame | None = None,
+    show_map: bool = True,
 ) -> DataStoreApp:
     """Build the app of one browser session from a loaded model.
 
@@ -160,6 +168,8 @@ def create_app(
             statistics plots: a table with the columns `start` and `end`
             and optionally `name`, `strand` and `note`, for example from
             `tseda.compute.read_annotations`.
+        show_map: Show the map on the pages that have one (the
+            Individuals & sets page and the iGNN page).
 
     Returns:
         A new app; call its `view` for the template to serve.
@@ -171,4 +181,4 @@ def create_app(
         individuals_table=individuals_table,
         annotations=annotations,
     )
-    return DataStoreApp(datastore=datastore, title=title)
+    return DataStoreApp(datastore=datastore, title=title, show_map=show_map)
