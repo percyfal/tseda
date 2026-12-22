@@ -27,6 +27,13 @@ RAW_CSS = """
         .title {
             font-size: var(--type-ramp-plus-2-font-size);
         }
+        /* The FAST design system paints the body of every card and
+           accordion with this colour (#f7f7f7); the variable reaches the
+           shadow DOM of the cards, a rule on the cards would not. */
+        body,
+        fast-design-system-provider {
+            --neutral-fill-layer-rest: #ffffff !important;
+        }
     """
 DEFAULT_PARAMS = {
     "site": "tseda",
