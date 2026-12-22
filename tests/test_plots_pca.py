@@ -1,5 +1,6 @@
 """Tests for the PCA plot, which needs no datastore."""
 
+import holoviews as hv
 import numpy as np
 import pandas as pd
 import panel as pn
@@ -37,7 +38,9 @@ def count_builds(plot):
 def test_the_data_are_the_scores_of_the_samples_named_by_set(small_ts):
     plot = PCAPlot(ts=small_ts, sample_sets=SETS, names=NAMES)
     data = plot.data()
-    expected, _ = sample_pca(small_ts, {"Beta": SETS["b"], "Alpha": SETS["a"]})
+    expected, _, _ = sample_pca(
+        small_ts, {"Beta": SETS["b"], "Alpha": SETS["a"]}
+    )
     assert data.index.tolist() == [4, 5, 6, 7, 0, 1, 2, 3]
     assert data["set"].tolist() == ["Beta"] * 4 + ["Alpha"] * 4
     pd.testing.assert_frame_equal(data[expected.columns], expected)
@@ -74,7 +77,8 @@ def test_the_scatter_shows_the_first_two_components_with_a_caption(small_ts):
     caption = texts_of(plot)
     assert len(caption) == 1
     assert caption[0].startswith("**PCA**")
-    assert "Eigenvalues: " in caption[0]
+    assert "Variance explained: PC1 (" in caption[0]
+    assert "Eigenvalues" not in caption[0]
     assert "Lorem" not in caption[0]
 
 
@@ -197,3 +201,29 @@ def test_the_controls_edit_the_options(small_ts):
     labels["x component"].value = 3
     assert plot.x_component == 3
     assert plot.scatter.x == "PC3"
+
+
+def test_the_axis_labels_give_the_variance_explained(small_ts):
+    plot = PCAPlot(ts=small_ts, sample_sets=SETS)
+    _, _, explained = sample_pca(small_ts, SETS)
+    assert plot.scatter.xlabel == f"PC1 ({100 * explained[0]:.1f}%)"
+    assert plot.scatter.ylabel == f"PC2 ({100 * explained[1]:.1f}%)"
+    plot.param.update(x_component=3, y_component=1)
+    assert plot.scatter.xlabel == f"PC3 ({100 * explained[2]:.1f}%)"
+    assert plot.scatter.ylabel == f"PC1 ({100 * explained[0]:.1f}%)"
+
+
+def test_the_caption_lists_the_variance_of_every_component(small_ts):
+    plot = PCAPlot(ts=small_ts, sample_sets=SETS)
+    _, _, explained = sample_pca(small_ts, SETS)
+    expected = ", ".join(
+        f"PC{i + 1} ({100 * value:.1f}%)" for i, value in enumerate(explained)
+    )
+    assert f"Variance explained: {expected}." in texts_of(plot)[0]
+
+
+def test_the_figure_axis_titles_show_the_labels(small_ts):
+    plot = PCAPlot(ts=small_ts, sample_sets=SETS)
+    figure = hv.renderer("bokeh").get_plot(plot.scatter.scatter()).state
+    assert figure.xaxis[0].axis_label == plot.scatter.xlabel
+    assert figure.yaxis[0].axis_label == plot.scatter.ylabel

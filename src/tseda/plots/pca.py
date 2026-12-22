@@ -17,9 +17,25 @@ PCA_TEXT = (
     "**PCA** - Principal components of the genetic relatedness between the "
     "samples. Each point is a sample (a node of the tree sequence), "
     "coloured by sample set; samples that are close are genetically similar. "
-    "The components are found with a randomised algorithm and a fixed seed, "
-    "so the plot is reproducible."
+    "The percentage on an axis is the share of the total variance that the "
+    "component explains. The components are found with a randomised "
+    "algorithm and a fixed seed, so the plot is reproducible."
 )
+
+
+def _label(component: int, explained: np.ndarray) -> str:
+    """Return the label of a component, with the variance it explains.
+
+    Examples:
+        >>> _label(1, np.array([0.244, 0.1]))
+        'PC1 (24.4%)'
+        >>> _label(1, np.array([np.nan]))
+        'PC1'
+    """
+    share = explained[component - 1]
+    if not np.isfinite(share):
+        return f"PC{component}"
+    return f"PC{component} ({100 * share:.1f}%)"
 
 
 class PCAPlot(SampleSetsPlot):
@@ -107,11 +123,11 @@ class PCAPlot(SampleSetsPlot):
         )
 
     def _pca(self) -> tuple[pd.DataFrame, np.ndarray]:
-        """Compute the scores and eigenvalues of the sample sets."""
+        """Compute the scores and the variance explained by the components."""
         sample_sets = self._populated()
         labels = self._labels(sample_sets)
         named = dict(zip(labels, sample_sets.values(), strict=True))
-        scores, eigenvalues = sample_pca(
+        scores, _, explained = sample_pca(
             self.ts,
             named,
             num_components=self.num_components,
@@ -120,7 +136,7 @@ class PCAPlot(SampleSetsPlot):
         scores["node"] = scores.index
         individuals = self.ts.nodes_individual[scores.index.to_numpy()]
         scores["individual"] = individuals
-        return scores, eigenvalues
+        return scores, explained
 
     def data(self) -> pd.DataFrame:
         """Compute the coordinates of the samples on the components.
@@ -150,13 +166,13 @@ class PCAPlot(SampleSetsPlot):
         if not self._has_samples():
             self.scatter = None
             return [pn.pane.Markdown(NO_PLOT_TEXT)]
-        scores, eigenvalues = self._pca()
+        scores, explained = self._pca()
         x_name, y_name = f"PC{self.x_component}", f"PC{self.y_component}"
         if x_name not in scores or y_name not in scores:
             self.scatter = None
             return [
                 pn.pane.Markdown(
-                    f"**Choose components up to {len(eigenvalues)}**, the "
+                    f"**Choose components up to {len(explained)}**, the "
                     "number that was computed."
                 )
             ]
@@ -164,16 +180,21 @@ class PCAPlot(SampleSetsPlot):
             data=scores,
             x=x_name,
             y=y_name,
+            xlabel=_label(self.x_component, explained),
+            ylabel=_label(self.y_component, explained),
             group="set",
             grouplabel="Sample set",
             hover=["node", "individual"],
             colors=self.colors,
         )
-        values = ", ".join(f"{value:.3g}" for value in eigenvalues)
+        shares = ", ".join(
+            _label(number, explained)
+            for number in range(1, len(explained) + 1)
+        )
         return [
             self.scatter,
             pn.pane.Markdown(
-                f"{PCA_TEXT}\n\nEigenvalues: {values}.",
+                f"{PCA_TEXT}\n\nVariance explained: {shares}.",
                 sizing_mode="stretch_width",
             ),
         ]
