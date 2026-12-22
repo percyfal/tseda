@@ -119,3 +119,46 @@ def test_the_main_area_is_not_painted_as_a_grey_card(ds):
     # The default "card" layout makes the area around the pages grey.
     template = make_app(ds).view()
     assert template.main_layout is None
+
+
+def names_of(layout):
+    """Return the names of the sections of the accordions of a page."""
+    return [
+        section.name
+        for accordion in layout.select(pn.Accordion)
+        for section in accordion.objects
+    ]
+
+
+def test_the_map_is_shown_by_default(ds):
+    component = make_app(ds)
+    for title in ("Individuals & sets", "iGNN"):
+        page = component.pages[title]
+        assert page.geomap is not None
+        assert "Geomap" in names_of(page.__panel__())
+
+
+def test_a_page_without_a_map_has_neither_map_nor_map_options(ds):
+    shown = DataStoreApp_without_map(ds)
+    with_map = make_app(ds)
+    for title in ("Individuals & sets", "iGNN"):
+        page = shown.pages[title]
+        assert page.geomap is None
+        assert "Geomap" not in names_of(page.__panel__())
+        assert len(page.sidebar()) == len(with_map.pages[title].sidebar()) - 1
+    # The other sections of the pages are still there.
+    assert "Individuals Table" in names_of(
+        shown.pages["Individuals & sets"].__panel__()
+    )
+    assert "VBar Plot" in names_of(shown.pages["iGNN"].__panel__())
+
+
+def DataStoreApp_without_map(ds):  # noqa: N802 (reads like the class it makes)
+    return app.DataStoreApp(
+        datastore=ds, title="TSEda Datastore App", show_map=False
+    )
+
+
+def test_create_app_passes_show_map_on(tsm):
+    assert create_app(tsm, show_map=False).pages["iGNN"].geomap is None
+    assert create_app(tsm).pages["iGNN"].geomap is not None

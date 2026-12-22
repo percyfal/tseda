@@ -36,6 +36,14 @@ class View(Viewer):
         ),
     )
 
+    show_map = param.Boolean(
+        default=True,
+        doc=(
+            "Show the map. The pages that have one leave it out when this "
+            "is False; the other pages ignore it."
+        ),
+    )
+
     def __init__(self, *, datastore: DataStore, **params):
         super().__init__(**params)
         self.datastore = datastore

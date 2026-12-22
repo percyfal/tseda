@@ -150,6 +150,16 @@ def load_annotations(annotation, sequence, feature):
     "--admin", default=False, is_flag=True, help="Add bokeh admin panel"
 )
 @click.option(
+    "--map/--no-map",
+    "show_map",
+    default=True,
+    help=(
+        "Show the map on the Individuals & sets and iGNN pages (default: "
+        "show it); --no-map leaves it out, for example for data without "
+        "locations, and no map tiles are loaded"
+    ),
+)
+@click.option(
     "--annotation",
     type=click.Path(exists=True, dir_okay=False),
     default=None,
@@ -174,11 +184,12 @@ def load_annotations(annotation, sequence, feature):
 )
 @log_filter_option()
 @log_level()
-def serve(path, port, show, admin, annotation, sequence, feature):
+def serve(path, port, show, admin, show_map, annotation, sequence, feature):
     """Run the tseda datastore server, version based on View base class.
 
     Genes or regions can be shown above the statistics plots:
-    `--annotation genes.gff --sequence LG4`.
+    `--annotation genes.gff --sequence LG4`. The map is left out with
+    `--no-map`.
     """
     annotations = load_annotations(annotation, sequence, feature)
     tsm = TSModel(path)
@@ -196,7 +207,10 @@ def serve(path, port, show, admin, annotation, sequence, feature):
     def session():
         """Build the app of one browser session."""
         return app.create_app(
-            tsm, title="TSEda Datastore App", annotations=annotations
+            tsm,
+            title="TSEda Datastore App",
+            annotations=annotations,
+            show_map=show_map,
         ).view()
 
     logger.info("Starting panel server")

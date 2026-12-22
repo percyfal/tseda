@@ -23,7 +23,9 @@ to produce the output `data.trees.tseda`. To launch the web app run
 `python -m tseda serve data.trees.tseda`
 
 and open the address it prints (by default `http://localhost:8080`), or add
-`--show` to open a browser window automatically.
+`--show` to open a browser window automatically. The map on the
+Individuals & sets and iGNN pages is left out with `--no-map`, for
+example for data without locations; no map tiles are loaded then.
 
 Although `tseda` is primarily an interactive application that runs in
 the browser, you can also use [tseda in the notebook](notebook.qmd).

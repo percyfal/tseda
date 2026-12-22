@@ -292,8 +292,9 @@ class IGNNPage(View):
     Attributes:
         key (str): A unique identifier for the iGNN instance.
         title (str): The display title for the iGNN instance.
-        geomap (GeoMap): An instance of the GeoMap class, providing geographic
-        visualizations of genomic data.
+        geomap (GeoMap | None): An instance of the GeoMap class, providing
+        geographic visualizations of genomic data; `None` if `show_map` is
+        False.
         vbar (VBar): An instance of the VBar class, providing bar plot
         visualizations of genomic data.
         gnnhaplotype (GNNHaplotype): An instance of the GNNHaplotype class,
@@ -308,7 +309,7 @@ class IGNNPage(View):
 
     key = "iGNN"
     title = "iGNN"
-    geomap = param.ClassSelector(class_=GeoMap)
+    geomap = param.ClassSelector(class_=GeoMap, allow_None=True)
     vbar = param.ClassSelector(class_=VBar)
     gnnhaplotype = param.ClassSelector(class_=GNNHaplotype)
 
@@ -317,8 +318,10 @@ class IGNNPage(View):
         if self.highlight is None:  # the app gives every page one
             inds = self.datastore.selection.individuals
             self.highlight = Highlight(individual_nodes=individual_nodes(inds))
-        self.geomap = GeoMap(
-            datastore=self.datastore, highlight=self.highlight
+        self.geomap = (
+            GeoMap(datastore=self.datastore, highlight=self.highlight)
+            if self.show_map
+            else None
         )
         self.vbar = VBar(datastore=self.datastore, highlight=self.highlight)
         self.gnnhaplotype = GNNHaplotype(datastore=self.datastore)
@@ -332,35 +335,40 @@ class IGNNPage(View):
             pn.Column: The layout for the main content area.
         """
 
-        return pn.Column(
-            pn.Accordion(
-                pn.Column(
-                    pn.Column(self.geomap, sizing_mode="scale_both"),
-                    pn.pane.Markdown(
-                        "**Map** - Displays the geographical locations "
-                        "where samples were collected and visually "
-                        "represents their group sample affiliations "
-                        "through colors.",
-                        sizing_mode="stretch_both",
-                    ),
-                    name="Geomap",
-                    min_width=400,
-                    min_height=600,
-                    sizing_mode="stretch_both",
-                ),
-                pn.Column(
-                    self.vbar,
-                    name="VBar Plot",
-                ),
-                pn.Column(
-                    self.gnnhaplotype,
-                    name="GNN Haplotype Plot",
-                    sizing_mode="stretch_both",
-                    min_height=600,
-                ),
-                active=[0, 1, 2],
+        sections = [
+            pn.Column(
+                self.vbar,
+                name="VBar Plot",
             ),
+            pn.Column(
+                self.gnnhaplotype,
+                name="GNN Haplotype Plot",
+                sizing_mode="stretch_both",
+                min_height=600,
+            ),
+        ]
+        if self.geomap is not None:
+            sections.insert(0, self._map_section())
+        return pn.Column(
+            pn.Accordion(*sections, active=list(range(len(sections)))),
             pn.Spacer(sizing_mode="stretch_both", max_height=5),
+        )
+
+    def _map_section(self) -> pn.Column:
+        """Return the section with the map and its caption."""
+        return pn.Column(
+            pn.Column(self.geomap, sizing_mode="scale_both"),
+            pn.pane.Markdown(
+                "**Map** - Displays the geographical locations "
+                "where samples were collected and visually "
+                "represents their group sample affiliations "
+                "through colors.",
+                sizing_mode="stretch_both",
+            ),
+            name="Geomap",
+            min_width=400,
+            min_height=600,
+            sizing_mode="stretch_both",
         )
 
     def sidebar(self) -> pn.Column:
@@ -385,7 +393,7 @@ class IGNNPage(View):
                 ),
                 sizing_mode="stretch_width",
             ),
-            self.geomap.sidebar,
+            *([self.geomap.sidebar] if self.geomap is not None else []),
             self.vbar.sidebar,
             self.gnnhaplotype.sidebar,
             self.sample_sets.sidebar_table,
