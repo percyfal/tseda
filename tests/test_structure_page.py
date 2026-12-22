@@ -2,7 +2,9 @@
 
 import panel as pn
 
-from tseda.vpages.structure import GNN, Fst
+from tseda.plots import PCAPlot
+from tseda.plots.pca import NO_PLOT_TEXT
+from tseda.vpages.structure import GNN, PCA, Fst, StructurePage
 
 
 def populated(ds, count):
@@ -83,3 +85,137 @@ def test_the_plots_show_the_new_name_when_shown_again(ds):
     ds.selection.rename_sample_set(first, "Renamed")
     for plot in (GNN, Fst):
         assert "Renamed" in labels(shown(plot, ds))
+
+
+def groups(page):
+    """Return the names of the sample sets drawn by a PCA page."""
+    return set(page.plot.data()["set"])
+
+
+def test_the_pca_page_gives_the_selection_to_the_plot(ds, monkeypatch):
+    sample_sets = populated(ds, 2)
+    use_sample_sets(ds, monkeypatch, sample_sets)
+    page = PCA(datastore=ds)
+    assert isinstance(page.plot, PCAPlot)
+    assert page.__panel__() is page.plot.__panel__()
+    assert page.plot.sample_sets == sample_sets
+    names = ds.selection.names_of(sample_sets)
+    assert page.plot.names == names
+    assert page.plot.colors == ds.selection.colors_of(sample_sets)
+    assert groups(page) == set(names.values())
+    nodes = [node for nodes in sample_sets.values() for node in nodes]
+    assert sorted(page.plot.data().index) == sorted(nodes)
+
+
+def test_the_pca_page_drops_sample_sets_without_nodes(ds, monkeypatch):
+    sample_sets = {**populated(ds, 2), 99: []}
+    use_sample_sets(ds, monkeypatch, sample_sets)
+    page = shown(PCA, ds)
+    names = ds.selection.names()
+    assert groups(page) == {names[key] for key in populated(ds, 2)}
+    assert 99 not in page.plot.sample_sets
+
+
+def test_the_pca_page_draws_a_single_sample_set(ds, monkeypatch):
+    use_sample_sets(ds, monkeypatch, populated(ds, 1))
+    page = shown(PCA, ds)
+    assert page.plot.scatter is not None
+    assert len(groups(page)) == 1
+
+
+def test_the_pca_page_has_a_text_if_there_are_too_few_samples(ds, monkeypatch):
+    use_sample_sets(ds, monkeypatch, {99: [], 98: [0]})
+    page = PCA(datastore=ds)
+    layout = page.__panel__()
+    assert page.plot.scatter is None
+    texts = [
+        pane.object for pane in layout if isinstance(pane, pn.pane.Markdown)
+    ]
+    assert texts == [NO_PLOT_TEXT]
+
+
+def test_the_pca_page_follows_the_selection_when_shown_again(ds):
+    page = shown(PCA, ds)
+    first = next(iter(ds.selection.sample_sets_of()))
+    ds.selection.rename_sample_set(first, "Renamed")
+    page.__panel__()
+    assert "Renamed" in groups(page)
+
+
+def test_the_pca_page_labels_a_set_without_a_row_with_its_id(ds_unnamed):
+    assert "Set -1" in groups(shown(PCA, ds_unnamed))
+
+
+def test_the_structure_page_shows_the_pca_and_its_options(ds):
+    page = StructurePage(datastore=ds)
+    assert isinstance(page.pca, PCA)
+    accordion = page.__panel__()[0]
+    assert [column.name for column in accordion] == [
+        "GNN Cluster Plot",
+        "Fst",
+        "PCA",
+    ]
+    cards = [c for c in page.sidebar() if isinstance(c, pn.Card)]
+    assert [card.title for card in cards] == ["PCA options"]
+    controls = cards[0][0]
+    assert isinstance(controls, pn.Param)
+    assert controls.object is page.pca.plot
+
+
+def colour_of(page, name):
+    """Return the colour that the PCA scatter has for a sample set."""
+    element = page.plot.scatter.scatter()[name]
+    return element.opts.get().kwargs["color"]
+
+
+def test_the_pca_page_follows_a_new_colour_while_it_is_shown(ds):
+    page = PCA(datastore=ds)
+    pn.panel(page).get_root()  # what the app does to show the page
+    first = next(iter(ds.selection.sample_sets_of()))
+    name = ds.selection.names()[first]
+    ds.selection.recolor_sample_set(first, "#123456")
+    assert page.plot.colors[name] == "#123456"
+    assert colour_of(page, name) == "#123456"
+
+
+def test_the_pca_page_follows_a_new_name_while_it_is_shown(ds):
+    page = PCA(datastore=ds)
+    pn.panel(page).get_root()
+    first = next(iter(ds.selection.sample_sets_of()))
+    ds.selection.rename_sample_set(first, "Renamed")
+    assert "Renamed" in groups(page)
+
+
+def count_builds(page):
+    builds = []
+    original = page.plot._build
+    page.plot._build = lambda: builds.append(1) or original()
+    return builds
+
+
+def test_the_pca_page_does_not_draw_before_it_is_shown(ds):
+    page = PCA(datastore=ds)
+    page.__panel__()
+    builds = count_builds(page)
+    first = next(iter(ds.selection.sample_sets_of()))
+    ds.selection.recolor_sample_set(first, "#123456")
+    assert builds == []
+    page.__panel__()  # shown now: it follows the selection
+    assert builds == [1]
+    assert page.plot.colors[ds.selection.names()[first]] == "#123456"
+
+
+def test_the_pca_page_does_not_draw_after_it_is_hidden(ds):
+    page = PCA(datastore=ds)
+    holder = pn.Column(page)
+    holder.get_root()
+    builds = count_builds(page)
+    first = next(iter(ds.selection.sample_sets_of()))
+    ds.selection.recolor_sample_set(first, "#111111")
+    assert builds == [1]  # shown: drawn
+    holder[:] = [pn.pane.Markdown("another page")]
+    ds.selection.recolor_sample_set(first, "#222222")
+    assert builds == [1]  # hidden: left alone
+    page.__panel__()  # shown again
+    assert builds == [1, 1]
+    assert page.plot.colors[ds.selection.names()[first]] == "#222222"
