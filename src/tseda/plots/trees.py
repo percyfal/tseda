@@ -267,14 +267,10 @@ class TreePlot(HasControls, Viewer):
             self.param.pack_unselected
         )
         self._search_card = self._make_search_card()
-        self._controls = pn.Column(
-            self._search_card,
-            self.position_index_warning,
-            self._make_advanced_card(),
-            self.advanced_warning,
-            max_width=self.controls_max_width,
-        )
+        self._advanced_card = self._make_advanced_card()
+        self._controls = self._make_controls()
         self.param.watch(self._cap_controls, "controls_max_width")
+        self.param.watch(self._remake_controls, "controls_layout")
         self._breakpoints = np.zeros(0)
         self._breakpoints_of: tskit.TreeSequence | None = None
         self._presetting = False
@@ -289,18 +285,47 @@ class TreePlot(HasControls, Viewer):
     # Controls
 
     @property
-    def controls(self) -> pn.Column:
+    def controls(self) -> pn.Column | pn.FlexBox:
         """The widgets of the options, in two cards, with their warnings.
 
         The cards are `controls[0]` (how to find the first tree and the
         size) and `controls[2]` (the advanced options); the same widgets
-        are returned each time.
+        are returned each time, until `controls_layout` changes; a change
+        of `controls_max_width` changes the largest width of the vertical
+        controls in place. The cards size their own widgets, so
+        `controls_widget_width` does not apply.
         """
         return self._controls
 
+    def _make_controls(self) -> pn.Column | pn.FlexBox:
+        """Put the two cards and their warnings in the chosen layout.
+
+        Vertically they are a column with the largest width; horizontally
+        a row that wraps, so the cards sit side by side when there is room.
+        """
+        parts = (
+            self._search_card,
+            self.position_index_warning,
+            self._advanced_card,
+            self.advanced_warning,
+        )
+        if self.controls_layout == "horizontal":
+            return pn.FlexBox(*parts, flex_wrap="wrap", gap="0 10px", margin=0)
+        return pn.Column(*parts, max_width=self.controls_max_width)
+
     def _cap_controls(self, event) -> None:
-        """Give the controls their new largest width."""
-        self._controls.max_width = event.new
+        """Give vertical controls their new largest width, in place.
+
+        Controls that are already shown keep up with the change. Horizontal
+        controls have no cap; they are made again, with the cap, when the
+        layout goes back to vertical.
+        """
+        if self.controls_layout == "vertical":
+            self._controls.max_width = event.new
+
+    def _remake_controls(self, event) -> None:
+        """Lay the controls out again after a change of the layout."""
+        self._controls = self._make_controls()
 
     def _make_search_card(self) -> pn.Card:
         card = pn.Card(title="Tree plotting options", collapsed=False)

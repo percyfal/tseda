@@ -1,5 +1,7 @@
 """What the plots of sample sets have in common."""
 
+from collections.abc import Sequence
+
 import panel as pn
 import param
 import tskit
@@ -9,13 +11,14 @@ from ._checks import check_unique_names
 
 
 class HasControls(param.Parameterized):
-    """The size of the `controls` of a plot.
+    """The size and layout of the `controls` of a plot.
 
-    The controls stretch to the width they are given, so in a `pn.Row`
-    next to the plot they would take half of it. `controls_max_width`
-    caps them; in a narrow place, such as a sidebar, they still shrink to
-    fit. Above the plot, in a `pn.Column`, there is no reason to cap them:
-    set `controls_max_width` to `None`.
+    The controls are a vertical stack of widgets that stretch to the width
+    they are given, so in a `pn.Row` next to the plot they would take half
+    of it. `controls_max_width` caps them; in a narrow place, such as a
+    sidebar, they still shrink to fit. Above the plot, in a `pn.Column`,
+    `controls_layout="horizontal"` lays the widgets out in a strip that
+    wraps onto more lines when the page is narrow.
     """
 
     controls_max_width = param.Integer(
@@ -23,9 +26,30 @@ class HasControls(param.Parameterized):
         bounds=(100, None),
         allow_None=True,
         doc=(
-            "Largest width in pixels of `controls`, so that the plot takes "
-            "the rest of a row; `None` for no cap, for controls above the "
-            "plot. It is read when `controls` is built."
+            "Largest width in pixels of vertical `controls`, so that the "
+            "plot takes the rest of a row; `None` for no cap. It is "
+            "read when `controls` is built, and is not used by "
+            "horizontal controls."
+        ),
+    )
+    controls_layout = param.Selector(
+        objects=["vertical", "horizontal"],
+        default="vertical",
+        doc=(
+            "`vertical` stacks the widgets of `controls`; `horizontal` "
+            "puts them side by side, wrapping onto more lines when there "
+            "is no room, to put the controls above the plot. The lists "
+            "for choosing sample sets or pairs stay on lines of their "
+            "own. It is read when `controls` is built."
+        ),
+    )
+    controls_widget_width = param.Integer(
+        default=220,
+        bounds=(100, None),
+        doc=(
+            "Width in pixels of each widget of horizontal `controls`, "
+            "except the cards of the tree plot, which size their own "
+            "widgets. It is read when `controls` is built."
         ),
     )
 
@@ -45,6 +69,45 @@ class HasControls(param.Parameterized):
         for widget in controls.select(pn.widgets.Widget):
             widget.param.update(sizing_mode="stretch_width", width=None)
         return controls
+
+    def _assemble(
+        self, *parts: object, choosers: Sequence[pn.widgets.Widget] = ()
+    ) -> pn.viewable.Viewable:
+        """Lay out the widgets of the options as `controls_layout` says.
+
+        Args:
+            parts: What holds the widgets, in the order of the vertical
+                layout: panels, widgets and parameters of the plot.
+            choosers: Widgets among `parts` that choose from a long list
+                (sample sets, pairs). Horizontally they stretch over lines
+                of their own, below the other widgets.
+
+        Returns:
+            A column of the widgets, or, horizontally, a column of a
+            wrapping row of the widgets and the choosers.
+        """
+        if self.controls_layout == "vertical":
+            if len(parts) == 1 and isinstance(parts[0], pn.Param):
+                # Keep the panel of the parameters as it is.
+                return self._fit(parts[0])
+            stacked = pn.Column(*parts, margin=0, sizing_mode="stretch_width")
+            return self._fit(stacked)
+        stacked = pn.Column(*parts)
+        long = [id(chooser) for chooser in choosers]
+        widgets = list(stacked.select(pn.widgets.Widget))
+        options = [w for w in widgets if id(w) not in long]
+        for widget in options:
+            widget.param.update(
+                sizing_mode=None, width=self.controls_widget_width
+            )
+        for chooser in choosers:
+            chooser.param.update(sizing_mode="stretch_width", width=None)
+        return pn.Column(
+            pn.FlexBox(*options, flex_wrap="wrap", gap="0 10px", margin=0),
+            *choosers,
+            margin=0,
+            sizing_mode="stretch_width",
+        )
 
 
 class SampleSetsPlot(HasControls, Viewer):

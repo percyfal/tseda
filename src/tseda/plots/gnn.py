@@ -101,9 +101,9 @@ class GNNHaplotypePlot(_GNNPlot):
         self.areas: list[StackedArea] = []
 
     @property
-    def controls(self) -> pn.Param:
+    def controls(self) -> pn.Column:
         """The widgets of the options: window size and linked axes."""
-        return self._fit(
+        return self._assemble(
             pn.Param(
                 self,
                 parameters=["window_size", "link_x_axes"],
@@ -262,14 +262,7 @@ class GNNBarPlot(_GNNPlot):
             self.param.sort_order,
             disabled=pn.bind(lambda sorting: not sorting, self.param.sorting),
         )
-        return self._fit(
-            pn.Column(
-                self.param.sorting,
-                sort_order,
-                margin=0,
-                sizing_mode="stretch_width",
-            )
-        )
+        return self._assemble(self.param.sorting, sort_order)
 
     def _offer_sorting(self) -> None:
         """Offer the plotted sample sets as sort options."""

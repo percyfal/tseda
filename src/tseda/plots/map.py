@@ -107,9 +107,9 @@ class MapPlot(HasControls, Viewer):
         self._redraw()
 
     @property
-    def controls(self) -> pn.Param:
+    def controls(self) -> pn.Column:
         """The widgets of the options: the map tiles and the zoom."""
-        return self._fit(
+        return self._assemble(
             pn.Param(
                 self,
                 parameters=["tiles", "zoom"],
