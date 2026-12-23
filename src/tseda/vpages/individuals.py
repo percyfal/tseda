@@ -48,6 +48,7 @@ class IndividualsPage(View):
         self.sample_sets_table = self.datastore.sample_sets_table
         self.individuals_table = self.datastore.individuals_table
         self.individuals_table.sample_sets_table = self.sample_sets_table
+        self.individuals_table.highlight = self.highlight
 
     def __panel__(self) -> pn.Column:
         """Defines the layout of the view using Panel components.
