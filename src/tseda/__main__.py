@@ -117,7 +117,8 @@ def load_annotations(annotation, sequence, feature):
 
     Raises:
         click.UsageError: If only one of `annotation` and `sequence` is
-            given, the file cannot be read, or it has nothing to show.
+            given, the file cannot be read (it is missing, unreadable or a
+            damaged gzip file), or it has nothing to show.
     """
     if annotation is None and sequence is None:
         return None
@@ -128,8 +129,8 @@ def load_annotations(annotation, sequence, feature):
         )
     try:
         table = read_annotations(annotation, sequence, feature=feature)
-    except ValueError as error:
-        raise click.UsageError(str(error)) from error
+    except (ValueError, OSError, EOFError) as error:
+        raise click.UsageError(f"cannot read {annotation}: {error}") from error
     if table.empty:
         raise click.UsageError(
             f"{annotation} has no features to show on {sequence!r} "

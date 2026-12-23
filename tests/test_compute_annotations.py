@@ -307,3 +307,16 @@ def test_the_smallest_intervals_are_accepted(tmp_path):
     assert read_annotations(bed, "chr1")[["start", "end"]].values.tolist() == [
         [0, 0]
     ]
+
+
+def test_a_comment_that_starts_like_the_fasta_marker_does_not_end_a_gff(
+    tmp_path,
+):
+    path = tmp_path / "x.gff"
+    path.write_text(
+        "##FASTAfoo\n"
+        "chr1\tmaker\tgene\t1\t10\t.\t+\t.\tID=g1\n"
+        "##FASTA\n"
+        "chr1\tmaker\tgene\t21\t30\t.\t+\t.\tID=g2\n"
+    )
+    assert read_annotations(path, "chr1").start.tolist() == [0]
