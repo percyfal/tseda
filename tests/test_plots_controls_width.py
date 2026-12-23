@@ -56,6 +56,11 @@ def test_the_largest_width_follows_a_change(plot):
     assert plot.controls.max_width == 200
 
 
+def test_the_largest_width_can_be_removed(plot):
+    plot.controls_max_width = None
+    assert plot.controls.max_width is None
+
+
 def test_a_width_too_small_for_the_widgets_is_refused(small_ts):
     with pytest.raises(ValueError, match="at least 100"):
         DensityPlot(ts=small_ts, sample_sets=SETS, controls_max_width=50)
