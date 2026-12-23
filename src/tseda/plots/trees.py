@@ -11,6 +11,8 @@ from panel.viewable import Viewer
 from tseda.compute import sample_nodes, tree_index_at, tree_indices
 from tseda.widgets import TreeView
 
+from ._base import HasControls
+
 OPTION_ERRORS = (ValueError, TypeError, AttributeError, KeyError, IndexError)
 """What `draw_svg` may raise for options typed by the user.
 
@@ -78,7 +80,7 @@ def eval_options(options: str) -> dict:
     return ast.literal_eval(options)
 
 
-class TreePlot(Viewer):
+class TreePlot(HasControls, Viewer):
     """Draw local trees of a tree sequence, and move along the genome.
 
     The plot shows `num_trees` consecutive trees, starting at the tree
@@ -270,7 +272,9 @@ class TreePlot(Viewer):
             self.position_index_warning,
             self._make_advanced_card(),
             self.advanced_warning,
+            max_width=self.controls_max_width,
         )
+        self.param.watch(self._cap_controls, "controls_max_width")
         self._breakpoints = np.zeros(0)
         self._breakpoints_of: tskit.TreeSequence | None = None
         self._presetting = False
@@ -293,6 +297,10 @@ class TreePlot(Viewer):
         are returned each time.
         """
         return self._controls
+
+    def _cap_controls(self, event) -> None:
+        """Give the controls their new largest width."""
+        self._controls.max_width = event.new
 
     def _make_search_card(self) -> pn.Card:
         card = pn.Card(title="Tree plotting options", collapsed=False)

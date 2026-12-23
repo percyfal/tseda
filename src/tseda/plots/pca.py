@@ -120,6 +120,7 @@ class PCAPlot(SampleSetsPlot):
             show_name=False,
             margin=0,
             sizing_mode="stretch_width",
+            max_width=self.controls_max_width,
         )
 
     def _pca(self) -> tuple[pd.DataFrame, np.ndarray]:

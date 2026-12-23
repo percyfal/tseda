@@ -24,6 +24,7 @@ from tseda.widgets import AnnotationTrack, WindowedBoxplots, WindowedCurves
 from tseda.widgets.annotation_track import check_annotations
 from tseda.widgets.boxplot import DEFAULT_COLORS, PANEL_WIDTH
 
+from ._base import HasControls
 from ._checks import check_unique_names
 from ._exclude import ExcludesSampleSets
 
@@ -310,7 +311,7 @@ class _Annotations(param.DataFrame):
         check_annotations(val.assign(lane=assign_lanes(val)))
 
 
-class _WindowedStatsPlot(Viewer):
+class _WindowedStatsPlot(HasControls, Viewer):
     """What the one-way and the multiway plot have in common.
 
     Holds the tree sequence, the sample sets and their names, the options
@@ -600,7 +601,11 @@ class OnewayStatsPlot(ExcludesSampleSets, _WindowedStatsPlot):
             sizing_mode="stretch_width",
         )
         return pn.Column(
-            options, self.exclude, margin=0, sizing_mode="stretch_width"
+            options,
+            self.exclude,
+            margin=0,
+            sizing_mode="stretch_width",
+            max_width=self.controls_max_width,
         )
 
     def data(self) -> pd.DataFrame:
@@ -844,6 +849,7 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
             colormap,
             margin=0,
             sizing_mode="stretch_width",
+            max_width=self.controls_max_width,
         )
 
     def pairs(self) -> list[tuple]:

@@ -109,6 +109,7 @@ class GNNHaplotypePlot(_GNNPlot):
             show_name=False,
             margin=0,
             sizing_mode="stretch_width",
+            max_width=self.controls_max_width,
         )
 
     def _checked_nodes(self) -> list[int]:
@@ -265,6 +266,7 @@ class GNNBarPlot(_GNNPlot):
             sort_order,
             margin=0,
             sizing_mode="stretch_width",
+            max_width=self.controls_max_width,
         )
 
     def _offer_sorting(self) -> None:
