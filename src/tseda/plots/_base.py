@@ -14,15 +14,18 @@ class HasControls(param.Parameterized):
     The controls stretch to the width they are given, so in a `pn.Row`
     next to the plot they would take half of it. `controls_max_width`
     caps them; in a narrow place, such as a sidebar, they still shrink to
-    fit.
+    fit. Above the plot, in a `pn.Column`, there is no reason to cap them:
+    set `controls_max_width` to `None`.
     """
 
     controls_max_width = param.Integer(
         default=320,
         bounds=(100, None),
+        allow_None=True,
         doc=(
             "Largest width in pixels of `controls`, so that the plot takes "
-            "the rest of a row. It is read when `controls` is built."
+            "the rest of a row; `None` for no cap, for controls above the "
+            "plot. It is read when `controls` is built."
         ),
     )
 
