@@ -11,7 +11,7 @@ import param
 from bokeh.models import Range1d
 
 from tseda import config
-from tseda.plots import MultiwayStatsPlot, OnewayStatsPlot
+from tseda.plots import DensityPlot, MultiwayStatsPlot, OnewayStatsPlot
 
 from .core import View
 
@@ -177,6 +177,82 @@ class MultiwayStats(View):
         )
 
 
+class DensityStats(View):
+    """View of the density plot of the window values of a statistic.
+
+    The plot itself, with its options, is `DensityPlot` (`tseda.plots`),
+    which knows nothing about the datastore. This page reads the current
+    selection each time it is shown and gives it to the plot, and shows
+    the options of the plot in the sidebar.
+
+    Attributes:
+        plot: The `DensityPlot` of this page.
+        sample_select_warning: Alert shown when no sample set is selected.
+    """
+
+    own_widgets = ("sample_select_warning",)
+
+    sample_select_warning = pn.pane.Alert(
+        """Select at least 1 sample set to see this plot.
+        Sample sets are selected on the Individuals page""",
+        alert_type="warning",
+    )
+
+    @property
+    def tooltip(self):
+        """Returns a TooltipIcon widget containing information about the
+        density plot.
+
+        Returns:
+            pn.widgets.TooltipIcon: A TooltipIcon widget displaying
+            the information.
+        """
+        return pn.widgets.TooltipIcon(
+            value=(
+                "Density plot of the window values of a statistic, by mode "
+                "and window size. The colors can be modified in the sample "
+                "set editor page."
+            )
+        )
+
+    def __init__(self, **params):
+        super().__init__(**params)
+        self.plot = DensityPlot(ts=self.datastore.tsm.ts)
+
+    def __panel__(self) -> pn.Column | pn.pane.Alert:
+        """Returns the plot, drawn from the current selection.
+
+        Returns:
+            The layout of the plot, or an alert if no sample set is
+            selected.
+        """
+        selection = self.datastore.selection
+        sample_sets = selection.sample_sets_of()
+        if len(sample_sets) < 1:
+            return self.sample_select_warning
+        self.plot.param.update(
+            sample_sets=sample_sets,
+            names=selection.names_of(sample_sets),
+            colors=selection.color_by_name(),
+        )
+        return self.plot.__panel__()
+
+    def sidebar(self) -> pn.Card:
+        """Returns the content of the sidebar.
+
+        Returns:
+            pn.Card: The layout for the sidebar.
+        """
+        return pn.Card(
+            self.plot.controls,
+            collapsed=False,
+            title="Density plotting options",
+            header_background=config.SIDEBAR_BACKGROUND,
+            active_header_background=config.SIDEBAR_BACKGROUND,
+            styles=config.VCARD_STYLE,
+        )
+
+
 class StatsPage(View):
     """This class defines a view for the "Statistics" page.
 
@@ -189,13 +265,15 @@ class StatsPage(View):
         A parameter to select the OnewayStats class for one-way plots.
     multiway (param.ClassSelector):
         A parameter to select the MultiwayStats class for multi-way plots.
+    density (param.ClassSelector):
+        A parameter to select the DensityStats class for density plots.
     sample_sets (SampleSetsTable):  # Assuming SampleSetsTable exists elsewhere
         The SampleSetsTable object for managing sample set information.
 
     Methods:
     __panel__() -> pn.Column:
-        Generates the panel for the "Statistics" page with one-way and
-        multi-way plot accordions.
+        Generates the panel for the "Statistics" page with one-way,
+        multi-way and density plot accordions.
     sidebar() -> pn.Card:
         Creates the sidebar panel for the "Statistics"
     """
@@ -204,11 +282,13 @@ class StatsPage(View):
     title = "Statistics"
     oneway = param.ClassSelector(class_=OnewayStats)
     multiway = param.ClassSelector(class_=MultiwayStats)
+    density = param.ClassSelector(class_=DensityStats)
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.oneway = OnewayStats(datastore=self.datastore)
         self.multiway = MultiwayStats(datastore=self.datastore)
+        self.density = DensityStats(datastore=self.datastore)
         # One x range for both plots, so that zooming or panning the genome
         # in one does the same in the other.
         shared = Range1d(start=0, end=self.datastore.tsm.ts.sequence_length)
@@ -234,7 +314,12 @@ class StatsPage(View):
                     self.multiway,
                     name="Multiway Statistics Plot",
                 ),
-                active=[0, 1],
+                pn.Column(
+                    self.density.tooltip,
+                    self.density,
+                    name="Density Plot",
+                ),
+                active=[0, 1, 2],
             ),
         )
 
@@ -261,5 +346,6 @@ class StatsPage(View):
             ),
             self.oneway.sidebar,
             self.multiway.sidebar,
+            self.density.sidebar,
             self.sample_sets.sidebar_table,
         )

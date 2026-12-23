@@ -127,6 +127,21 @@ def three_tree_ts():
 
 
 @fixture
+def varied_ts(three_tree_ts):
+    """`three_tree_ts` with mutations, so that windows of 50 differ.
+
+    In windows of 50 both the site and the branch statistics of the sets
+    (0, 1) and (2, 3) take at least two different values.
+    """
+    tables = three_tree_ts.dump_tables()
+    mutations = [(10, 0), (20, 0), (70, 2), (80, 2), (90, 2), (110, 1)]
+    for position, node in mutations:
+        site = tables.sites.add_row(position=position, ancestral_state="0")
+        tables.mutations.add_row(site=site, node=node, derived_state="1")
+    return tables.tree_sequence()
+
+
+@fixture
 def no_legacy_tables(ds, monkeypatch):
     """Return the `ds` whose tables' `table` cannot be read by a page.
 

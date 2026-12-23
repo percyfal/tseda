@@ -8,7 +8,7 @@ widgets in `own_widgets` and get their own copies.
 import pytest
 
 from tseda.vpages.ignn import GNNHaplotype, VBar
-from tseda.vpages.stats import MultiwayStats, OnewayStats
+from tseda.vpages.stats import DensityStats, MultiwayStats, OnewayStats
 from tseda.vpages.structure import GNN, Fst
 
 PAGES = [
@@ -16,6 +16,7 @@ PAGES = [
     (Fst, ["warning_pane"]),
     (OnewayStats, ["sample_select_warning"]),
     (MultiwayStats, ["sample_select_warning"]),
+    (DensityStats, ["sample_select_warning"]),
     (GNNHaplotype, ["warning_pane", "individual_id_warning"]),
     (VBar, ["warning_pane"]),
 ]

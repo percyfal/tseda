@@ -4,7 +4,15 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tseda.compute import density, silverman_bandwidth, violin_outlines
+from tseda.compute import (
+    density,
+    silverman_bandwidth,
+    violin_outlines,
+    window_densities,
+    windowed_stat,
+    windows_from_size,
+    zscore,
+)
 
 
 @pytest.fixture
@@ -135,3 +143,60 @@ def test_tuple_names_label_the_violins():
     outline = violin_outlines(table, points=5)
     assert len(outline) == 5
     assert set(outline["series"]) == {("a", "b")}
+
+
+SETS = {"a": [0, 1, 2, 3], "b": [4, 5, 6, 7]}
+PAIRS = {"a": [0, 1], "b": [2, 3]}
+
+
+def test_window_densities_has_a_panel_for_each_mode_and_window_size(
+    varied_ts,
+):
+    table = window_densities(
+        varied_ts,
+        PAIRS,
+        modes=["site", "branch"],
+        window_sizes=[50, 75],
+    )
+    assert table.columns.tolist() == ["mode", "window_size", "set", "x", "y"]
+    panels = table[["mode", "window_size"]].drop_duplicates()
+    assert [tuple(row) for row in panels.to_numpy()] == [
+        ("site", 50),
+        ("site", 75),
+        ("branch", 50),
+        ("branch", 75),
+    ]
+
+
+def test_window_densities_is_the_density_of_the_window_values(small_ts):
+    table = window_densities(small_ts, SETS, window_sizes=[10], points=50)
+    values = windowed_stat(
+        small_ts, SETS, windows=windows_from_size(small_ts, 10)
+    )
+    x, y = density(values["b"], points=50)
+    part = table[table["set"] == "b"]
+    assert part["x"].to_numpy() == pytest.approx(x)
+    assert part["y"].to_numpy() == pytest.approx(y)
+
+
+def test_window_densities_of_z_scores_is_the_density_of_the_scores(small_ts):
+    table = window_densities(
+        small_ts, SETS, window_sizes=[10], z_transform=True, points=50
+    )
+    scores = zscore(
+        windowed_stat(small_ts, SETS, windows=windows_from_size(small_ts, 10))
+    )
+    x, _ = density(scores["a"], points=50)
+    assert table[table["set"] == "a"]["x"].to_numpy() == pytest.approx(x)
+
+
+def test_window_densities_leaves_out_a_set_without_a_density(small_ts):
+    # One window: a single value per set, so no density can be estimated.
+    table = window_densities(small_ts, SETS, window_sizes=[1000])
+    assert table.empty
+    assert table.columns.tolist() == ["mode", "window_size", "set", "x", "y"]
+
+
+def test_window_densities_refuses_an_unknown_statistic(small_ts):
+    with pytest.raises(ValueError, match="Unsupported statistic"):
+        window_densities(small_ts, SETS, stat="Fst")

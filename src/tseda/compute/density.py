@@ -1,7 +1,13 @@
 """Density estimates of the window values of a statistic."""
 
+from collections.abc import Hashable, Mapping, Sequence
+from typing import Literal
+
 import numpy as np
 import pandas as pd
+import tskit
+
+from .stats import Mode, windowed_stat, windows_from_size, zscore
 
 CHUNK = 16
 """Number of grid points evaluated at a time, to bound the memory used."""
@@ -126,3 +132,89 @@ def violin_outlines(data: pd.DataFrame, points: int = 100) -> pd.DataFrame:
     if not parts:
         return pd.DataFrame({"series": [], "value": [], "width": []})
     return pd.concat(parts, ignore_index=True)
+
+
+def window_densities(
+    ts: tskit.TreeSequence,
+    sample_sets: Mapping[Hashable, Sequence[int]],
+    stat: Literal["diversity", "Tajimas_D"] = "diversity",
+    modes: Sequence[Mode] = ("site",),
+    window_sizes: Sequence[int] = (10_000,),
+    z_transform: bool = False,
+    points: int = 200,
+) -> pd.DataFrame:
+    """Estimate the density of a statistic's window values, per facet.
+
+    For every combination of mode and window size the statistic is
+    computed in windows of that size (see `windowed_stat`), and the density
+    of the window values is estimated for each sample set.
+
+    Args:
+        ts: Tree sequence to analyse.
+        sample_sets: Mapping from a label to the sample node ids of the
+            set. Sets must be non-empty.
+        stat: Name of the statistic; one of `ONEWAY_STATS`.
+        modes: Modes to compute the statistic in, `"site"` and/or
+            `"branch"`. Branch mode requires calibrated trees.
+        window_sizes: Window sizes, in sequence coordinates (see
+            `windows_from_size`).
+        z_transform: Express the window values of each sample set as Z
+            scores (see `zscore`) before the density is estimated.
+        points: Number of points of each density curve.
+
+    Returns:
+        Table with one row per point of a density curve and the columns
+        `mode`, `window_size`, `set` (the label of the sample set), `x`
+        (the value of the statistic) and `y` (the density). Rows are in
+        the order of `modes`, `window_sizes` and `sample_sets`. A sample
+        set whose window values have no density (fewer than two different
+        finite values) has no rows in that combination.
+
+    Raises:
+        ValueError: If `stat` is unsupported, there are no sample sets or
+            a set is empty, or a window size is not positive.
+
+    Examples:
+        The window values of a tree sequence with a single tree are all
+        equal, so there is no density to estimate:
+
+        >>> ts = tskit.Tree.generate_balanced(8, span=100).tree_sequence
+        >>> table = window_densities(
+        ...     ts, {"a": [0, 1, 2, 3], "b": [4, 5, 6, 7]}, window_sizes=[10]
+        ... )
+        >>> table.columns.tolist()
+        ['mode', 'window_size', 'set', 'x', 'y']
+        >>> table.empty
+        True
+    """
+    columns = ["mode", "window_size", "set", "x", "y"]
+    parts = []
+    for mode in modes:
+        for size in window_sizes:
+            values = windowed_stat(
+                ts,
+                sample_sets,
+                stat=stat,
+                windows=windows_from_size(ts, size),
+                mode=mode,
+            )
+            if z_transform:
+                values = zscore(values)
+            for label in values.columns:
+                grid, heights = density(values[label], points=points)
+                if grid.size == 0:
+                    continue
+                parts.append(
+                    pd.DataFrame(
+                        {
+                            "mode": mode,
+                            "window_size": size,
+                            "set": [label] * grid.size,
+                            "x": grid,
+                            "y": heights,
+                        }
+                    )
+                )
+    if not parts:
+        return pd.DataFrame({name: [] for name in columns})
+    return pd.concat(parts, ignore_index=True)[columns]

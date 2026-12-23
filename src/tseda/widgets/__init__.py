@@ -7,6 +7,7 @@ parameters and draw them. They do not import the datastore.
 from .annotation_track import AnnotationTrack
 from .boxplot import WindowedBoxplots
 from .curves import WindowedCurves
+from .density_grid import DensityGrid
 from .heatmap import Heatmap
 from .sample_map import SampleMap
 from .scatter import Scatter
@@ -16,6 +17,7 @@ from .tree_view import TreeView
 
 __all__ = [
     "AnnotationTrack",
+    "DensityGrid",
     "Heatmap",
     "SampleMap",
     "Scatter",

@@ -4,7 +4,12 @@ import panel as pn
 import pytest
 
 from tseda.plots import MultiwayStatsPlot, OnewayStatsPlot
-from tseda.vpages.stats import MultiwayStats, OnewayStats
+from tseda.vpages.stats import (
+    DensityStats,
+    MultiwayStats,
+    OnewayStats,
+    StatsPage,
+)
 
 
 def curve_names(layout):
@@ -263,3 +268,35 @@ def test_the_multiway_pages_have_their_own_plot_and_comparisons(ds):
     first, second = MultiwayStats(datastore=ds), MultiwayStats(datastore=ds)
     assert first.plot is not second.plot
     assert first.plot.comparisons is not second.plot.comparisons
+
+
+def test_the_density_plot_shows_the_selected_sets_by_name(ds):
+    page = DensityStats(datastore=ds)
+    layout = page.__panel__()
+    names = set(ds.selection.names().values())
+    assert set(page.plot.data()["set"]) <= names
+    assert isinstance(layout, pn.Column)
+    assert page.plot.grid is not None
+
+
+def test_the_density_plot_asks_for_a_sample_set_if_none_is_selected(ds):
+    page = DensityStats(datastore=ds)
+    ds.selection.choose_sets([])
+    assert page.__panel__() is page.sample_select_warning
+
+
+def test_the_density_options_are_in_the_sidebar(ds):
+    card = DensityStats(datastore=ds).sidebar()
+    assert card.title == "Density plotting options"
+
+
+def test_the_statistics_page_has_a_density_section_and_its_options(ds):
+    page = StatsPage(datastore=ds)
+    accordion = page.__panel__()[0]
+    assert [column.name for column in accordion] == [
+        "Oneway Statistics Plot",
+        "Multiway Statistics Plot",
+        "Density Plot",
+    ]
+    shown = [getattr(item, "object", None) for item in page.sidebar()]
+    assert page.density.sidebar in shown
