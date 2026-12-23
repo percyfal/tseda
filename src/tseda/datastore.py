@@ -502,9 +502,11 @@ class IndividualsTable(Viewer):
         sample_select (pn.widgets.MultiChoice):
             Widget for selecting sample sets.
         population_from (pn.widgets.Select):
-            Widget for selecting the original population ID.
+            Widget for selecting the original population. It shows the name
+            of the sample set of the population; its value is the id.
         sample_set_to (pn.widgets.Select):
-            Widget for selecting the new sample set ID.
+            Widget for selecting the new sample set. It shows the name of
+            the sample set; its value is the id.
         mod_update_button (pn.widgets.Button):
             Button to apply reassignment of population IDs.
         restore_button (pn.widgets.Button):
@@ -629,17 +631,20 @@ class IndividualsTable(Viewer):
             disabled=unattached,
         )
         self.population_from = pn.widgets.Select(
-            name="Original population ID",
+            name="Original population",
             value=None,
             sizing_mode="stretch_width",
-            description="Reassign individuals with this population ID.",
+            description=(
+                "Reassign the individuals of this population, which is "
+                "shown by the name of its sample set."
+            ),
             disabled=unattached,
         )
         self.sample_set_to = pn.widgets.Select(
-            name="New sample set ID",
+            name="New sample set",
             value=None,
             sizing_mode="stretch_width",
-            description="Reassign individuals to this sample set ID.",
+            description="Reassign the individuals to this sample set.",
             disabled=unattached,
         )
         self.mod_update_button = pn.widgets.Button(
@@ -733,15 +738,36 @@ class IndividualsTable(Viewer):
             self.sample_select.value = [
                 i for i in offered if i not in excluded
             ]
-            self.population_from.options = self._population_ids()
-            self.sample_set_to.options = sorted(
-                {int(i) for i in self.table["sample_set_id"]}
-                | {int(i) for i in selection.sample_sets.index}
+            self._offer(self.population_from, self._population_ids())
+            self._offer(
+                self.sample_set_to,
+                sorted(
+                    {int(i) for i in self.table["sample_set_id"]}
+                    | {int(i) for i in selection.sample_sets.index}
+                ),
             )
         finally:
             self._syncing = False
         with param.edit_constant(self):
             self.version = selection.version
+
+    def _offer(self, select: pn.widgets.Select, ids: List[int]) -> None:
+        """Offer sample sets in a selector by name; its value stays the id.
+
+        Args:
+            select: The selector to give the options.
+            ids: Ids of the sample sets to offer, in the order wanted.
+        """
+        assert self.selection is not None
+        names = self.selection.names_of(ids)
+        options = {name: key for key, name in names.items()}
+        shown = select.options if isinstance(select.options, dict) else {}
+        renamed = select.value is not None and options != shown
+        select.options = options
+        if renamed:
+            # Setting the options does not update the label the browser
+            # holds for the chosen option; sending the value does.
+            select.param.trigger("value")
 
     def _warn(self, message: str) -> None:
         """Show a message about a refused change."""

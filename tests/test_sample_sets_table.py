@@ -138,7 +138,7 @@ def test_the_set_exists_when_others_react_to_the_button(store):
 
 def test_the_individuals_table_offers_the_new_set(store):
     create(store.sample_sets_table, "D")
-    assert 3 in store.individuals_table.sample_set_to.options
+    assert 3 in store.individuals_table.sample_set_to.options.values()
 
 
 def test_a_rename_in_the_table_goes_to_the_model(store):
@@ -515,9 +515,9 @@ def test_remove_takes_the_set_and_its_choices_out_of_the_model(store):
 def test_remove_reaches_the_individuals_table(store):
     create(store.sample_sets_table, "D")
     table = store.individuals_table
-    assert 3 in table.sample_set_to.options
+    assert 3 in table.sample_set_to.options.values()
     remove(store.sample_sets_table, 3)
-    assert 3 not in table.sample_set_to.options
+    assert 3 not in table.sample_set_to.options.values()
 
 
 def test_a_removal_that_is_refused_shows_why(store):

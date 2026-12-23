@@ -98,7 +98,7 @@ def test_component(page, port, tsm):
     page.get_by_role("button", name="Individuals & sets").click()
     time.sleep(10)
     expect(page.get_by_text("Geomap").nth(0)).to_be_visible()
-    expect(page.get_by_text("Original population ID").nth(0)).to_be_visible()
+    expect(page.get_by_text("Original population").nth(0)).to_be_visible()
     expect(page.get_by_text("Create new sample set").nth(0)).to_be_visible()
 
     # A new sample set shows up in the sample sets table.
@@ -119,7 +119,9 @@ def test_component(page, port, tsm):
     page.keyboard.type("renamed_in_ui")
     page.keyboard.press("Enter")
     time.sleep(3)
-    expect(page.get_by_text("renamed_in_ui").nth(0)).to_be_visible()
+    # (The name is also an option of the selects of the controls: hidden.)
+    renamed_cell = page.locator(".tabulator-cell", has_text="renamed_in_ui")
+    expect(renamed_cell.first).to_be_visible()
     names.nth(1).dblclick()
     page.keyboard.press("Control+A")
     page.keyboard.type("renamed_in_ui")
@@ -129,8 +131,15 @@ def test_component(page, port, tsm):
 
     # The controls change the selection; there is no Refresh button.
     expect(page.get_by_role("button", name="Refresh")).to_have_count(0)
-    page.get_by_label("Original population ID").select_option(label="1")
-    page.get_by_label("New sample set ID").select_option(label="0")
+    # The sets are offered by name; the first one was renamed above, and the
+    # population with id 1 is the second row of the table.
+    ds_names = ds.selection.names()
+    page.get_by_label("Original population", exact=True).select_option(
+        label=ds_names[1]
+    )
+    page.get_by_label("New sample set", exact=True).select_option(
+        label="renamed_in_ui"
+    )
     individuals = ds.individuals_table
     wait_until(
         lambda: (

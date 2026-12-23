@@ -117,9 +117,9 @@ def test_samples_lists_every_node_in_table_order(small):
 
 def test_population_and_sample_set_ids(small):
     table = small.individuals_table
-    assert table.population_from.options == [-1, 0, 1, 2]
+    assert list(table.population_from.options.values()) == [-1, 0, 1, 2]
     # The ids of the individuals and of the sample sets table, merged.
-    assert table.sample_set_to.options == [-1, 0, 1, 2]
+    assert list(table.sample_set_to.options.values()) == [-1, 0, 1, 2]
     assert small.sample_sets_table.table.index.tolist() == [0, 1, 2]
 
 
