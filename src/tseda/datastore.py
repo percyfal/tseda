@@ -623,12 +623,11 @@ class IndividualsTable(Viewer):
         self.table = self.table.set_index(["id"])
         # The controls act on the selection, so they wait for `attach`.
         unattached = True
-        all_sample_set_ids = self._sample_set_ids()
         self.sample_select = pn.widgets.MultiChoice(
             name="Select sample sets",
-            description="Select samples based on the sample set ID.",
-            options=all_sample_set_ids,
-            value=all_sample_set_ids,
+            description="Select samples based on the sample set.",
+            options={},
+            value=[],
             disabled=unattached,
         )
         self.population_from = pn.widgets.Select(
@@ -735,10 +734,11 @@ class IndividualsTable(Viewer):
         try:
             offered = selection.populated_sample_sets()
             excluded = selection.description.excluded_sets
-            self.sample_select.options = offered
-            self.sample_select.value = [
-                i for i in offered if i not in excluded
-            ]
+            self._offer(
+                self.sample_select,
+                offered,
+                value=[i for i in offered if i not in excluded],
+            )
             self._offer(self.population_from, self._population_ids())
             self._offer(
                 self.sample_set_to,
@@ -752,23 +752,33 @@ class IndividualsTable(Viewer):
         with param.edit_constant(self):
             self.version = selection.version
 
-    def _offer(self, select: pn.widgets.Select, ids: List[int]) -> None:
-        """Offer sample sets in a selector by name; its value stays the id.
+    def _offer(
+        self,
+        widget: pn.widgets.Select | pn.widgets.MultiChoice,
+        ids: List[int],
+        value: List[int] | None = None,
+    ) -> None:
+        """Offer sample sets in a widget by name; its value stays the ids.
 
         Args:
-            select: The selector to give the options.
+            widget: The selector or multi-choice to give the options.
             ids: Ids of the sample sets to offer, in the order wanted.
+            value: The ids to choose (for a multi-choice). By default the
+                choice is left as it is.
         """
         assert self.selection is not None
         names = self.selection.names_of(ids)
         options = {name: key for key, name in names.items()}
-        shown = select.options if isinstance(select.options, dict) else {}
-        renamed = select.value is not None and options != shown
-        select.options = options
-        if renamed:
-            # Setting the options does not update the label the browser
-            # holds for the chosen option; sending the value does.
-            select.param.trigger("value")
+        shown = widget.options if isinstance(widget.options, dict) else {}
+        relabelled = options != shown
+        widget.options = options
+        if value is not None:
+            widget.value = value
+        chosen = widget.value
+        if relabelled and chosen is not None and chosen != []:
+            # Setting the options does not update the labels the browser
+            # holds for the chosen options; sending the value does.
+            widget.param.trigger("value")
 
     def _warn(self, message: str) -> None:
         """Show a message about a refused change."""
@@ -858,17 +868,6 @@ class IndividualsTable(Viewer):
         """Return the sorted population ids of the individuals shown."""
         frame = pd.DataFrame(self.table)
         return sorted(frame["population"].unique().tolist())
-
-    def _sample_set_ids(self) -> List[int]:
-        """Return the sorted ids of the sets of the individuals and the table.
-
-        Used before the table is attached, to offer the sets in the first
-        selector; once attached the selector follows the selection.
-        """
-        ids = set(pd.DataFrame(self.table)["sample_set_id"].tolist())
-        if self.sample_sets_table is not None:  # None when not yet defined
-            ids |= set(self.sample_sets_table.table.index.tolist())
-        return sorted(ids)
 
     def _combined(
         self, individuals: pd.DataFrame, sample_sets: pd.DataFrame

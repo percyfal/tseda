@@ -223,12 +223,12 @@ def ids_of(select):
 
 def test_the_options_come_from_the_model(store):
     table = store.individuals_table
-    assert table.sample_select.options == [-1, 0, 1, 2]
+    assert ids_of(table.sample_select) == [-1, 0, 1, 2]
     assert table.sample_select.value == [-1, 0, 1, 2]
     assert ids_of(table.population_from) == [-1, 0, 1, 2]
     assert ids_of(table.sample_set_to) == [-1, 0, 1, 2]
     store.selection.reassign(2, 0)  # nobody is left in set 2
-    assert table.sample_select.options == [-1, 0, 1]
+    assert ids_of(table.sample_select) == [-1, 0, 1]
     assert ids_of(table.sample_set_to) == [-1, 0, 1, 2]
 
 
@@ -267,6 +267,28 @@ def test_reassigning_by_name_moves_the_individuals_by_id(store):
     table.sample_set_to.value = table.sample_set_to.options["C"]
     click(table.mod_update_button)
     assert store.selection.description.reassignments == {1: 2}
+
+
+def test_the_sample_set_choice_offers_the_sets_by_name(store):
+    table = store.individuals_table
+    assert table.sample_select.options == {
+        "Set -1": -1,
+        "A": 0,
+        "B": 1,
+        "C": 2,
+    }
+
+
+def test_a_rename_reaches_the_sample_set_choice(store):
+    table = store.individuals_table
+    seen = []
+    table.sample_select.param.watch(seen.append, "value")
+    store.selection.rename_sample_set(1, "Renamed")
+    assert table.sample_select.options["Renamed"] == 1
+    assert "B" not in table.sample_select.options
+    assert table.sample_select.value == [-1, 0, 1, 2]
+    assert len(seen) == 1  # the new label is sent to the browser
+    assert not store.selection.description.excluded_sets
 
 
 def test_choosing_sample_sets_changes_the_model(store):
