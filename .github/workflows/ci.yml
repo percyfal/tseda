@@ -21,6 +21,7 @@ jobs:
   test:
     name: Test code base
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     strategy:
       matrix:
         python-version: ["3.12"]
@@ -37,8 +38,25 @@ jobs:
       - name: Install project
         run: uv sync --locked --all-extras --dev
 
+      - name: Get the Playwright version
+        id: playwright
+        run: |
+          version=$(uv run python -c "import importlib.metadata as m; print(m.version('playwright'))")
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the Playwright browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+
+      # The tests use Chromium only. Without a browser name Playwright
+      # also downloads Firefox and WebKit and installs the system packages
+      # for them. The step has its own time limit because a stalled
+      # download once held up a run for more than ten minutes.
       - name: Install playwright
-        run: uv run python -m playwright install --with-deps
+        timeout-minutes: 10
+        run: uv run python -m playwright install --with-deps chromium
 
       - name: Run tests
         run: uv run pytest -v -s
