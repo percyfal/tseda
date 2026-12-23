@@ -88,9 +88,11 @@ pn.Row(plot.controls, plot)
 
 The controls are at most 320 pixels wide, so that the plot takes the rest
 of the row; `controls_max_width` changes that (it is a parameter of every
-plot). To put the controls above the plot, for example on a narrow page,
-remove the cap. A plot can be shown only once in a page, so this
-makes a second plot:
+plot). To put the controls above the plot, `controls_layout="horizontal"`
+lays the widgets out side by side (each `controls_widget_width` pixels wide,
+220 by default) and wraps them onto more lines when the page is narrow;
+the lists for choosing sample sets or pairs get lines of their own. A plot
+can be shown only once in a page, so this makes a second plot:
 
 ```{python }
 above = OnewayStatsPlot(
@@ -98,7 +100,7 @@ above = OnewayStatsPlot(
     sample_sets=sample_sets,
     names=names,
     window_size=50_000,
-    controls_max_width=None,
+    controls_layout="horizontal",
 )
 pn.Column(above.controls, above)
 ```

@@ -107,9 +107,9 @@ class PCAPlot(SampleSetsPlot):
         self.scatter: Scatter | None = None
 
     @property
-    def controls(self) -> pn.Param:
+    def controls(self) -> pn.Column:
         """The widgets of the options: centring and components."""
-        return self._fit(
+        return self._assemble(
             pn.Param(
                 self,
                 parameters=[

@@ -600,14 +600,7 @@ class OnewayStatsPlot(ExcludesSampleSets, _WindowedStatsPlot):
             margin=0,
             sizing_mode="stretch_width",
         )
-        return self._fit(
-            pn.Column(
-                options,
-                self.exclude,
-                margin=0,
-                sizing_mode="stretch_width",
-            )
-        )
+        return self._assemble(options, self.exclude, choosers=[self.exclude])
 
     def data(self) -> pd.DataFrame:
         """Compute the statistic of each sample set in windows.
@@ -844,14 +837,11 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
             margin=0,
             sizing_mode="stretch_width",
         )
-        return self._fit(
-            pn.Column(
-                options,
-                self.comparisons,
-                colormap,
-                margin=0,
-                sizing_mode="stretch_width",
-            )
+        return self._assemble(
+            options,
+            self.comparisons,
+            colormap,
+            choosers=[self.comparisons],
         )
 
     def pairs(self) -> list[tuple]:
