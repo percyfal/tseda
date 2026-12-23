@@ -38,6 +38,16 @@ def test_the_map_and_the_bars_of_the_igna_page_share_it(ds):
     assert page.vbar.highlight is component.highlight
 
 
+def test_the_map_and_the_table_of_the_individuals_page_share_it(ds):
+    component = make_app(ds)
+    page = component.pages["Individuals & sets"]
+    assert page.geomap.highlight is component.highlight
+    assert page.individuals_table.highlight is component.highlight
+    # Brushing the map reaches the model, and so the table.
+    page.geomap.plot.highlighted = [3]
+    assert component.highlight.individuals == [3]
+
+
 def test_the_app_does_not_read_the_legacy_tables(no_legacy_tables):
     ds = no_legacy_tables
     component = make_app(ds)

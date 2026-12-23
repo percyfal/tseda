@@ -43,7 +43,9 @@ class IndividualsPage(View):
     def __init__(self, **params):
         super().__init__(**params)
         self.geomap = (
-            GeoMap(datastore=self.datastore) if self.show_map else None
+            GeoMap(datastore=self.datastore, highlight=self.highlight)
+            if self.show_map
+            else None
         )
         self.sample_sets_table = self.datastore.sample_sets_table
         self.individuals_table = self.datastore.individuals_table
