@@ -17,6 +17,10 @@ class FakeSequence:
 
     sequence_length = 1000
 
+    @staticmethod
+    def populations():
+        return []
+
 
 class FakeModel:
     ts = FakeSequence()
@@ -252,3 +256,21 @@ def test_example_names_the_source_when_there_is_no_licence_or_doi(
     assert "not stated here, see example.org" in result.stderr
     assert source.as_uri() in result.stderr
     assert "DOI" not in result.stderr
+
+
+def test_a_file_with_equal_population_names_is_refused(created, monkeypatch):
+    class Population:
+        def __init__(self, number):
+            self.id = number
+            self.metadata = b'{"name": "same"}'
+
+    monkeypatch.setattr(
+        FakeSequence,
+        "populations",
+        staticmethod(lambda: [Population(0), Population(1)]),
+    )
+    result = created()
+    assert result.exit_code == 2
+    assert "different names" in result.output
+    assert "'same'" in result.output
+    assert created.started == []

@@ -797,6 +797,49 @@ def check_sample_set_name(
     return clean
 
 
+def check_unique_sample_set_names(sample_sets: pd.DataFrame) -> None:
+    """Check that no two sample sets have the same name.
+
+    Plots and controls label sample sets by name, so each name must belong
+    to one set. Names that are typed in are checked one by one
+    (`check_sample_set_name`); this checks the names that come with the data,
+    for example from the populations of a tree sequence.
+
+    Args:
+        sample_sets: The sample sets table, indexed by sample set id, with
+            a column `name`.
+
+    Raises:
+        ValueError: If two sample sets have the same name; the message names
+            the sets.
+
+    Examples:
+        >>> check_unique_sample_set_names(
+        ...     pd.DataFrame({"name": ["A", "B"]}, index=[0, 1])
+        ... )
+        >>> check_unique_sample_set_names(
+        ...     pd.DataFrame({"name": ["A", "A"]}, index=[0, 1])
+        ... )
+        Traceback (most recent call last):
+        ...
+        ValueError: Sample sets must have different names, but 'A' is the name of the sample sets 0, 1; give each sample set its own name.
+    """  # noqa: E501
+    names = sample_sets["name"]
+    taken = names[names.duplicated(keep=False)]
+    if taken.empty:
+        return
+    problems = [
+        f"{name!r} is the name of the sample sets "
+        + ", ".join(str(key) for key in ids.index)
+        for name, ids in taken.groupby(taken)
+    ]
+    raise ValueError(
+        "Sample sets must have different names, but "
+        + "; ".join(problems)
+        + "; give each sample set its own name."
+    )
+
+
 def remove_sample_set(
     description: SelectionDescription,
     sample_set_id: int,

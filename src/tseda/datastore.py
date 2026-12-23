@@ -15,7 +15,6 @@ ties them to the model of the choices:
 """
 
 import math
-from collections import Counter
 from collections.abc import Callable
 from typing import List, Tuple
 
@@ -29,6 +28,7 @@ from tseda import config, model
 from tseda.compute import individual_populations
 from tseda.logging import app_logger as logger
 from tseda.model import Individual, SampleSet
+from tseda.selection import check_unique_sample_set_names
 from tseda.selection_model import Selection
 
 
@@ -480,43 +480,6 @@ class SampleSetsTable(Viewer):
         )
 
 
-def distinct_labels(names: dict[int, str]) -> dict[int, str]:
-    """Make the labels of sample sets different, keeping every id.
-
-    The names of the sample sets are unique in the application, but a file
-    can give two populations the same name. A name that several sets have
-    gets the id added, so that each set can still be chosen.
-
-    Args:
-        names: Sample set id mapped to its name.
-
-    Returns:
-        The same ids mapped to labels that differ from each other. A name
-        that only one set has is unchanged.
-
-    Examples:
-        >>> distinct_labels({0: "A", 1: "B"})
-        {0: 'A', 1: 'B'}
-        >>> distinct_labels({0: "A", 1: "A", 2: "B"})
-        {0: 'A (0)', 1: 'A (1)', 2: 'B'}
-        >>> distinct_labels({0: "A", 1: "A", 2: "A (1)"})
-        {0: 'A (0)', 1: 'A (1) (1)', 2: 'A (1)'}
-    """
-    counts = Counter(names.values())
-    used = {name for name, count in counts.items() if count == 1}
-    labels = {}
-    for key, name in names.items():
-        if counts[name] == 1:
-            labels[key] = name
-            continue
-        label = f"{name} ({key})"
-        while label in used:
-            label = f"{label} ({key})"
-        used.add(label)
-        labels[key] = label
-    return labels
-
-
 class IndividualsTable(Viewer):
     """Class represents a table for managing individuals and perform
     calculations to change filters.
@@ -798,7 +761,7 @@ class IndividualsTable(Viewer):
         """
         assert self.selection is not None
         names = self.selection.names_of(ids)
-        options = {label: key for key, label in distinct_labels(names).items()}
+        options = {name: key for key, name in names.items()}
         shown = select.options if isinstance(select.options, dict) else {}
         renamed = select.value is not None and options != shown
         select.options = options
@@ -1213,6 +1176,31 @@ def _first_ids(ids, limit: int = 10) -> str:
     """List up to `limit` ids for a message, saying if there are more."""
     shown = ", ".join(str(int(i)) for i in ids[:limit])
     return shown if len(ids) <= limit else f"{shown}, ..."
+
+
+def check_population_names(tsm: model.TSModel) -> None:
+    """Check that the populations of a model have different names.
+
+    The sample sets of the application start as the populations, and plots
+    and controls label sample sets by name.
+
+    Args:
+        tsm: The model of the tree sequence.
+
+    Raises:
+        ValueError: If two populations have the same name.
+    """
+    populations = list(tsm.ts.populations())
+    names = pd.DataFrame(
+        {
+            "name": [
+                SampleSet(sample_set_id=pop.id, population=pop).name
+                for pop in populations
+            ]
+        },
+        index=[pop.id for pop in populations],
+    )
+    check_unique_sample_set_names(names)
 
 
 def make_sample_sets_table(tsm: model.TSModel) -> SampleSetsTable:

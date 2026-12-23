@@ -612,19 +612,12 @@ def test_a_failing_observer_after_a_cell_edit_leaves_the_table_in_step():
     assert tabulator.value.sample_set_id.tolist()[0] == 2
 
 
-def test_sets_with_the_same_name_can_all_be_chosen():
-    # A file can give two populations one name; every id stays selectable.
+def test_sets_with_the_same_name_are_refused():
+    # Names label the sets everywhere, so the data must not repeat one.
     individuals_table, sample_sets_table = make_tables(names=("A", "A", "C"))
-    store = datastore.DataStore(
-        tsm=None,
-        individuals_table=individuals_table,
-        sample_sets_table=sample_sets_table,
-    )
-    table = store.individuals_table
-    assert table.sample_set_to.options == {
-        "Set -1": -1,
-        "A (0)": 0,
-        "A (1)": 1,
-        "C": 2,
-    }
-    assert table.population_from.options == table.sample_set_to.options
+    with pytest.raises(ValueError, match="different names"):
+        datastore.DataStore(
+            tsm=None,
+            individuals_table=individuals_table,
+            sample_sets_table=sample_sets_table,
+        )

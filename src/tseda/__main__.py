@@ -16,6 +16,7 @@ from . import (
 )
 from . import preprocess as preprocess_  # noqa
 from .compute import read_annotations
+from .datastore import check_population_names
 from .model import TSModel  # noqa
 
 
@@ -194,6 +195,10 @@ def serve(path, port, show, admin, show_map, annotation, sequence, feature):
     """
     annotations = load_annotations(annotation, sequence, feature)
     tsm = TSModel(path)
+    try:
+        check_population_names(tsm)
+    except ValueError as error:
+        raise click.UsageError(f"{path}: {error}") from error
     if annotations is not None:
         length = tsm.ts.sequence_length
         beyond = int((annotations["end"] > length).sum())
