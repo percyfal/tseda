@@ -86,6 +86,10 @@ plot = OnewayStatsPlot(
 pn.Row(plot.controls, plot)
 ```
 
+The controls are at most 320 pixels wide, so that the plot takes the rest
+of the row; `controls_max_width` changes that (it is a parameter of every
+plot). Put the controls in a `pn.Column` above the plot for a narrow page.
+
 The options can also be set in code, with the same effect as using the
 widgets. In an interactive notebook the plot above redraws; to change
 several at once, and redraw once, use `param.update`:

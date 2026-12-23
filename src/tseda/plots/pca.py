@@ -109,17 +109,19 @@ class PCAPlot(SampleSetsPlot):
     @property
     def controls(self) -> pn.Param:
         """The widgets of the options: centring and components."""
-        return pn.Param(
-            self,
-            parameters=[
-                "centre",
-                "num_components",
-                "x_component",
-                "y_component",
-            ],
-            show_name=False,
-            margin=0,
-            sizing_mode="stretch_width",
+        return self._fit(
+            pn.Param(
+                self,
+                parameters=[
+                    "centre",
+                    "num_components",
+                    "x_component",
+                    "y_component",
+                ],
+                show_name=False,
+                margin=0,
+                sizing_mode="stretch_width",
+            )
         )
 
     def _pca(self) -> tuple[pd.DataFrame, np.ndarray]:

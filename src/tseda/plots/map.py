@@ -10,6 +10,8 @@ from tseda.compute import lonlat_to_mercator, mercator_extent
 from tseda.widgets import SampleMap
 from tseda.widgets.sample_map import WORLD_X, WORLD_Y
 
+from ._base import HasControls
+
 TILES = {
     "WorldImagery": xyz.Esri.WorldImagery,
     "WorldTopoMap": xyz.Esri.WorldTopoMap,
@@ -22,7 +24,7 @@ TILES = {
 """The map tiles to choose from, by name."""
 
 
-class MapPlot(Viewer):
+class MapPlot(HasControls, Viewer):
     """Plot the sampling locations of individuals on map tiles.
 
     Each row of `locations` is a point, for example an individual, with its
@@ -107,12 +109,14 @@ class MapPlot(Viewer):
     @property
     def controls(self) -> pn.Param:
         """The widgets of the options: the map tiles and the zoom."""
-        return pn.Param(
-            self,
-            parameters=["tiles", "zoom"],
-            show_name=False,
-            margin=0,
-            sizing_mode="stretch_width",
+        return self._fit(
+            pn.Param(
+                self,
+                parameters=["tiles", "zoom"],
+                show_name=False,
+                margin=0,
+                sizing_mode="stretch_width",
+            )
         )
 
     def points(self) -> pd.DataFrame:

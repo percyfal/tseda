@@ -103,12 +103,14 @@ class GNNHaplotypePlot(_GNNPlot):
     @property
     def controls(self) -> pn.Param:
         """The widgets of the options: window size and linked axes."""
-        return pn.Param(
-            self,
-            parameters=["window_size", "link_x_axes"],
-            show_name=False,
-            margin=0,
-            sizing_mode="stretch_width",
+        return self._fit(
+            pn.Param(
+                self,
+                parameters=["window_size", "link_x_axes"],
+                show_name=False,
+                margin=0,
+                sizing_mode="stretch_width",
+            )
         )
 
     def _checked_nodes(self) -> list[int]:
@@ -260,11 +262,13 @@ class GNNBarPlot(_GNNPlot):
             self.param.sort_order,
             disabled=pn.bind(lambda sorting: not sorting, self.param.sorting),
         )
-        return pn.Column(
-            self.param.sorting,
-            sort_order,
-            margin=0,
-            sizing_mode="stretch_width",
+        return self._fit(
+            pn.Column(
+                self.param.sorting,
+                sort_order,
+                margin=0,
+                sizing_mode="stretch_width",
+            )
         )
 
     def _offer_sorting(self) -> None:

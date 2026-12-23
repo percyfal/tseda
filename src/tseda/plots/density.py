@@ -153,8 +153,13 @@ class DensityPlot(ExcludesSampleSets, SampleSetsPlot):
             margin=0,
             sizing_mode="stretch_width",
         )
-        return pn.Column(
-            options, self.exclude, margin=0, sizing_mode="stretch_width"
+        return self._fit(
+            pn.Column(
+                options,
+                self.exclude,
+                margin=0,
+                sizing_mode="stretch_width",
+            )
         )
 
     def _shown_labelled(self) -> dict:

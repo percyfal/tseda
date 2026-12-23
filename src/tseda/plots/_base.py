@@ -8,7 +8,43 @@ from panel.viewable import Viewer
 from ._checks import check_unique_names
 
 
-class SampleSetsPlot(Viewer):
+class HasControls(param.Parameterized):
+    """The size of the `controls` of a plot.
+
+    The controls stretch to the width they are given, so in a `pn.Row`
+    next to the plot they would take half of it. `controls_max_width`
+    caps them; in a narrow place, such as a sidebar, they still shrink to
+    fit.
+    """
+
+    controls_max_width = param.Integer(
+        default=320,
+        bounds=(100, None),
+        doc=(
+            "Largest width in pixels of `controls`, so that the plot takes "
+            "the rest of a row. It is read when `controls` is built."
+        ),
+    )
+
+    def _fit(self, controls: pn.viewable.Viewable) -> pn.viewable.Viewable:
+        """Cap the width of `controls` and let its widgets shrink to fit.
+
+        Widgets have a fixed width of 300 pixels unless they stretch, so
+        with a smaller cap they would stick out of the controls.
+
+        Args:
+            controls: The panel that holds the widgets of the options.
+
+        Returns:
+            `controls`, with `max_width` set and its widgets stretching.
+        """
+        controls.max_width = self.controls_max_width
+        for widget in controls.select(pn.widgets.Widget):
+            widget.param.update(sizing_mode="stretch_width", width=None)
+        return controls
+
+
+class SampleSetsPlot(HasControls, Viewer):
     """A plot of a tree sequence and some sample sets, redrawn on change.
 
     Holds the tree sequence and the sample sets with their names, and
