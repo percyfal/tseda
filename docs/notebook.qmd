@@ -89,11 +89,18 @@ pn.Row(plot.controls, plot)
 The controls are at most 320 pixels wide, so that the plot takes the rest
 of the row; `controls_max_width` changes that (it is a parameter of every
 plot). To put the controls above the plot, for example on a narrow page,
-remove the cap:
+remove the cap. A plot can be shown only once in a page, so this
+makes a second plot:
 
 ```{python }
-plot.controls_max_width = None
-pn.Column(plot.controls, plot)
+above = OnewayStatsPlot(
+    ts=ts,
+    sample_sets=sample_sets,
+    names=names,
+    window_size=50_000,
+    controls_max_width=None,
+)
+pn.Column(above.controls, above)
 ```
 
 The options can also be set in code, with the same effect as using the
