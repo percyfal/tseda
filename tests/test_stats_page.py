@@ -300,3 +300,56 @@ def test_the_statistics_page_has_a_density_section_and_its_options(ds):
     ]
     shown = [getattr(item, "object", None) for item in page.sidebar()]
     assert page.density.sidebar in shown
+
+
+def show_in_browser(page):
+    """Render the plot of a page, as a browser that shows the page does."""
+    layout = page.__panel__()
+    layout.get_root()
+    return layout
+
+
+def first_set(ds):
+    return next(iter(ds.selection.sample_sets_of()))
+
+
+@pytest.mark.parametrize("page_class", [OnewayStats, DensityStats])
+def test_a_shown_page_follows_a_new_colour(ds, page_class):
+    page = page_class(datastore=ds)
+    show_in_browser(page)
+    key = first_set(ds)
+    name = ds.selection.names()[key]
+    ds.selection.recolor_sample_set(key, "#123456")
+    assert page.plot.colors[name] == "#123456"
+
+
+@pytest.mark.parametrize(
+    "page_class", [OnewayStats, MultiwayStats, DensityStats]
+)
+def test_a_shown_page_follows_a_new_name(ds, page_class):
+    page = page_class(datastore=ds)
+    show_in_browser(page)
+    ds.selection.rename_sample_set(first_set(ds), "Renamed")
+    assert "Renamed" in page.plot.names.values()
+
+
+def test_a_shown_density_plot_is_drawn_again_with_the_new_colour(ds):
+    page = DensityStats(datastore=ds)
+    show_in_browser(page)
+    key = first_set(ds)
+    name = ds.selection.names()[key]
+    ds.selection.recolor_sample_set(key, "#123456")
+    assert page.plot.grid.colors[name] == "#123456"
+
+
+@pytest.mark.parametrize(
+    "page_class", [OnewayStats, MultiwayStats, DensityStats]
+)
+def test_a_page_that_is_not_shown_is_not_drawn_on_a_change(ds, page_class):
+    page = page_class(datastore=ds)
+    page.__panel__()  # made, but no browser shows it
+    builds = []
+    original = page.plot._build
+    page.plot._build = lambda: builds.append(1) or original()
+    ds.selection.recolor_sample_set(first_set(ds), "#123456")
+    assert builds == []
