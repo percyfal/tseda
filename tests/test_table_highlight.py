@@ -2,7 +2,6 @@
 
 import pandas as pd
 import panel as pn
-import pytest
 
 from tseda.selection import Highlight, link_table_highlight
 
@@ -90,7 +89,7 @@ def test_unlink_stops_the_link():
 
 
 def test_the_individuals_table_is_linked_when_it_has_a_highlight():
-    individuals_table, sample_sets_table = make_tables()
+    individuals_table, _ = make_tables()
     highlight = Highlight()
     individuals_table.highlight = highlight
     tabulator = individuals_table._tabulator()
