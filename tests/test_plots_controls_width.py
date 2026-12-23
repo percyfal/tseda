@@ -1,6 +1,7 @@
 """Tests for the largest width of the controls of the plots."""
 
 import pandas as pd
+import panel as pn
 import pytest
 
 from tseda.plots import (
@@ -58,3 +59,15 @@ def test_the_largest_width_follows_a_change(plot):
 def test_a_width_too_small_for_the_widgets_is_refused(small_ts):
     with pytest.raises(ValueError, match="at least 100"):
         DensityPlot(ts=small_ts, sample_sets=SETS, controls_max_width=50)
+
+
+def test_the_widgets_shrink_with_the_controls(plot):
+    # A widget keeps a fixed width of 300 pixels unless it stretches, so
+    # with a smaller cap it would stick out of the controls.
+    if isinstance(plot, TreePlot):
+        pytest.skip("the cards of the tree plot size their own widgets")
+    widgets = list(plot.controls.select(pn.widgets.Widget))
+    assert widgets
+    for widget in widgets:
+        assert widget.sizing_mode == "stretch_width", widget.name
+        assert widget.width is None, widget.name

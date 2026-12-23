@@ -26,6 +26,23 @@ class HasControls(param.Parameterized):
         ),
     )
 
+    def _fit(self, controls: pn.viewable.Viewable) -> pn.viewable.Viewable:
+        """Cap the width of `controls` and let its widgets shrink to fit.
+
+        Widgets have a fixed width of 300 pixels unless they stretch, so
+        with a smaller cap they would stick out of the controls.
+
+        Args:
+            controls: The panel that holds the widgets of the options.
+
+        Returns:
+            `controls`, with `max_width` set and its widgets stretching.
+        """
+        controls.max_width = self.controls_max_width
+        for widget in controls.select(pn.widgets.Widget):
+            widget.param.update(sizing_mode="stretch_width", width=None)
+        return controls
+
 
 class SampleSetsPlot(HasControls, Viewer):
     """A plot of a tree sequence and some sample sets, redrawn on change.

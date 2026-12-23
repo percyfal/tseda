@@ -109,13 +109,14 @@ class MapPlot(HasControls, Viewer):
     @property
     def controls(self) -> pn.Param:
         """The widgets of the options: the map tiles and the zoom."""
-        return pn.Param(
-            self,
-            parameters=["tiles", "zoom"],
-            show_name=False,
-            margin=0,
-            sizing_mode="stretch_width",
-            max_width=self.controls_max_width,
+        return self._fit(
+            pn.Param(
+                self,
+                parameters=["tiles", "zoom"],
+                show_name=False,
+                margin=0,
+                sizing_mode="stretch_width",
+            )
         )
 
     def points(self) -> pd.DataFrame:
