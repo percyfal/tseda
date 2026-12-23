@@ -15,7 +15,7 @@ from tseda.vpages.map import GeoMap
 # sets table has the sets 0, 1 and 2 (A, B and C). Individual 3 has no set.
 
 
-def make_tables():
+def make_tables(names=("A", "B", "C")):
     """Return an individuals table and a sample sets table."""
     individuals = pd.DataFrame(
         {
@@ -32,7 +32,7 @@ def make_tables():
     sample_sets = pd.DataFrame(
         {
             "sample_set_id": [0, 1, 2],
-            "name": ["A", "B", "C"],
+            "name": list(names),
             "color": ["#aa0000", "#00aa00", "#0000aa"],
             "predefined": [True, True, True],
         }
@@ -610,3 +610,21 @@ def test_a_failing_observer_after_a_cell_edit_leaves_the_table_in_step():
         edit(tabulator, 0, "sample_set_id", 2)
     assert selection.description.assignments == {0: 2}
     assert tabulator.value.sample_set_id.tolist()[0] == 2
+
+
+def test_sets_with_the_same_name_can_all_be_chosen():
+    # A file can give two populations one name; every id stays selectable.
+    individuals_table, sample_sets_table = make_tables(names=("A", "A", "C"))
+    store = datastore.DataStore(
+        tsm=None,
+        individuals_table=individuals_table,
+        sample_sets_table=sample_sets_table,
+    )
+    table = store.individuals_table
+    assert table.sample_set_to.options == {
+        "Set -1": -1,
+        "A (0)": 0,
+        "A (1)": 1,
+        "C": 2,
+    }
+    assert table.population_from.options == table.sample_set_to.options
