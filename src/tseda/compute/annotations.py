@@ -159,7 +159,7 @@ def _lines(handle, kind: str) -> Iterator[tuple[int, str]]:
     """
     for number, line in enumerate(handle, start=1):
         line = line.rstrip("\r\n")
-        if kind == "gff" and line.startswith("##FASTA"):
+        if kind == "gff" and line.strip() == "##FASTA":
             return
         words = line.split(None, 1)
         if not words or line.startswith("#"):

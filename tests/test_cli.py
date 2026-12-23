@@ -1,5 +1,6 @@
 """Tests for the command line interface."""
 
+import gzip
 import hashlib
 
 import pytest
@@ -193,6 +194,28 @@ def test_an_unknown_annotation_format_is_refused(created, tmp_path):
     result = created("--annotation", str(path), "--sequence", "chr1")
     assert result.exit_code == 2
     assert ".gff" in result.output
+    assert created.started == []
+
+
+@pytest.mark.parametrize("name", ["genes.gff.gz", "genes.bed.gz"])
+def test_a_damaged_gzip_annotation_file_is_a_usage_error(
+    created, tmp_path, name
+):
+    path = tmp_path / name
+    path.write_bytes(b"this is not gzip data")
+    result = created("--annotation", str(path), "--sequence", "chr1")
+    assert result.exit_code == 2
+    assert "cannot read" in result.output
+    assert created.started == []
+
+
+def test_a_truncated_gzip_annotation_file_is_a_usage_error(created, tmp_path):
+    data = gzip.compress((GFF * 200).encode())
+    path = tmp_path / "genes.gff.gz"
+    path.write_bytes(data[: len(data) // 2])
+    result = created("--annotation", str(path), "--sequence", "chr1")
+    assert result.exit_code == 2
+    assert "cannot read" in result.output
     assert created.started == []
 
 
