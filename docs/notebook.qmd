@@ -111,6 +111,24 @@ multiway.comparisons.value = [(0, 1), (0, 2)]
 pn.Row(multiway.controls, multiway)
 ```
 
+`DensityPlot` shows how the window values of a one-way statistic are
+distributed, as one density curve per sample set. There is a panel for
+each combination of mode (`modes`, `site` and, for calibrated trees,
+`branch`) and window size (`window_sizes`, in base pairs), so that you can
+see how the choice of window size changes the distribution:
+
+```{python }
+from tseda.plots import DensityPlot
+
+density = DensityPlot(
+    ts=ts,
+    sample_sets=sample_sets,
+    names=names,
+    window_sizes=[10_000, 100_000],
+)
+pn.Row(density.controls, density)
+```
+
 The statistics plots can show genes or regions in a track above the
 curves, with the same x axis, so that a peak or a dip can be related to
 what lies under it. Give `annotations` a table with the columns `start`

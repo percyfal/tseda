@@ -4,7 +4,12 @@ import panel as pn
 import pytest
 
 from tseda.plots import MultiwayStatsPlot, OnewayStatsPlot
-from tseda.vpages.stats import MultiwayStats, OnewayStats
+from tseda.vpages.stats import (
+    DensityStats,
+    MultiwayStats,
+    OnewayStats,
+    StatsPage,
+)
 
 
 def curve_names(layout):
@@ -263,3 +268,118 @@ def test_the_multiway_pages_have_their_own_plot_and_comparisons(ds):
     first, second = MultiwayStats(datastore=ds), MultiwayStats(datastore=ds)
     assert first.plot is not second.plot
     assert first.plot.comparisons is not second.plot.comparisons
+
+
+def test_the_density_plot_shows_the_selected_sets_by_name(ds):
+    page = DensityStats(datastore=ds)
+    layout = page.__panel__()
+    names = set(ds.selection.names().values())
+    assert set(page.plot.data()["set"]) <= names
+    assert isinstance(layout, pn.Column)
+    assert page.plot.grid is not None
+
+
+def test_the_density_plot_asks_for_a_sample_set_if_none_is_selected(ds):
+    page = DensityStats(datastore=ds)
+    ds.selection.choose_sets([])
+    assert page.__panel__() is page.sample_select_warning
+
+
+def test_the_density_options_are_in_the_sidebar(ds):
+    card = DensityStats(datastore=ds).sidebar()
+    assert card.title == "Density plotting options"
+
+
+def test_the_statistics_page_has_a_density_section_and_its_options(ds):
+    page = StatsPage(datastore=ds)
+    accordion = page.__panel__()[0]
+    assert [column.name for column in accordion] == [
+        "Oneway Statistics Plot",
+        "Multiway Statistics Plot",
+        "Density Plot",
+    ]
+    shown = [getattr(item, "object", None) for item in page.sidebar()]
+    assert page.density.sidebar in shown
+
+
+def show_in_browser(page):
+    """Render the plot of a page, as a browser that shows the page does."""
+    layout = page.__panel__()
+    layout.get_root()
+    return layout
+
+
+def first_set(ds):
+    return next(iter(ds.selection.sample_sets_of()))
+
+
+@pytest.mark.parametrize("page_class", [OnewayStats, DensityStats])
+def test_a_shown_page_follows_a_new_colour(ds, page_class):
+    page = page_class(datastore=ds)
+    show_in_browser(page)
+    key = first_set(ds)
+    name = ds.selection.names()[key]
+    ds.selection.recolor_sample_set(key, "#123456")
+    assert page.plot.colors[name] == "#123456"
+
+
+@pytest.mark.parametrize(
+    "page_class", [OnewayStats, MultiwayStats, DensityStats]
+)
+def test_a_shown_page_follows_a_new_name(ds, page_class):
+    page = page_class(datastore=ds)
+    show_in_browser(page)
+    ds.selection.rename_sample_set(first_set(ds), "Renamed")
+    assert "Renamed" in page.plot.names.values()
+
+
+def test_a_shown_density_plot_is_drawn_again_with_the_new_colour(ds):
+    page = DensityStats(datastore=ds)
+    show_in_browser(page)
+    key = first_set(ds)
+    name = ds.selection.names()[key]
+    ds.selection.recolor_sample_set(key, "#123456")
+    assert page.plot.grid.colors[name] == "#123456"
+
+
+@pytest.mark.parametrize(
+    "page_class", [OnewayStats, MultiwayStats, DensityStats]
+)
+def test_a_page_that_is_not_shown_is_not_drawn_on_a_change(ds, page_class):
+    page = page_class(datastore=ds)
+    page.__panel__()  # made, but no browser shows it
+    builds = []
+    original = page.plot._build
+    page.plot._build = lambda: builds.append(1) or original()
+    ds.selection.recolor_sample_set(first_set(ds), "#123456")
+    assert builds == []
+
+
+@pytest.mark.parametrize("page_class", [OnewayStats, DensityStats])
+def test_a_page_with_no_selected_set_gives_its_plot_no_sets(ds, page_class):
+    page = page_class(datastore=ds)
+    page.__panel__()  # no browser shows it, so it does not follow
+    ds.selection.choose_sets([])
+    assert page.__panel__() is page.sample_select_warning
+    assert page.plot.sample_sets == {}
+
+
+@pytest.mark.parametrize("page_class", [OnewayStats, DensityStats])
+def test_the_colours_come_from_the_selected_set_ids(
+    ds, page_class, monkeypatch
+):
+    # Two sets with one name: the plot gets the colour of the selected one.
+    table = ds.selection.sample_sets.copy()
+    first, second = table.index[:2]
+    table.loc[second, "name"] = table.loc[first, "name"]
+    table.loc[first, "color"] = "#111111"
+    table.loc[second, "color"] = "#222222"
+    monkeypatch.setattr(ds.selection, "_sample_sets", lambda: table)
+    monkeypatch.setattr(
+        ds.selection,
+        "sample_sets_of",
+        lambda *a, **k: {first: [0, 1]},
+    )
+    page = page_class(datastore=ds)
+    page.__panel__()
+    assert page.plot.colors == {table.loc[first, "name"]: "#111111"}

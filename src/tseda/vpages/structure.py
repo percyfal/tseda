@@ -17,7 +17,7 @@ from tseda import config
 from tseda.plots import FstPlot, GNNClusterPlot, PCAPlot
 from tseda.selection import drop_empty
 
-from .core import View
+from .core import FollowsSelection, View
 
 hv.extension("bokeh")
 pn.extension(sizing_mode="stretch_width")
@@ -87,7 +87,7 @@ class Fst(_StructureView):
         return FstPlot(ts=ts)
 
 
-class PCA(View):
+class PCA(FollowsSelection, View):
     """View of the PCA plot (`tseda.plots.PCAPlot`).
 
     The plot itself is in `tseda.plots` and knows nothing about the
@@ -108,20 +108,7 @@ class PCA(View):
     def __init__(self, **params):
         super().__init__(**params)
         self.plot = PCAPlot(ts=self.datastore.tsm.ts)
-        self.datastore.individuals_table.param.watch(self._follow, "version")
-
-    def _is_shown(self) -> bool:
-        """Tell if the plot is in a page that a browser shows.
-
-        Panel forgets the models of a layout that is no longer shown, so
-        none is left once the user has gone to another page.
-        """
-        return bool(self.plot.__panel__()._models)
-
-    def _follow(self, *events) -> None:
-        """Draw the plot from the new selection, if it is shown."""
-        if self._is_shown():
-            self._update_plot()
+        self._follow_selection()
 
     def _update_plot(self) -> None:
         """Give the plot the current selection."""

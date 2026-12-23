@@ -7,6 +7,7 @@ plot works in a notebook and in the application. Plots do not import the
 datastore, the selection or the pages.
 """
 
+from .density import DensityPlot
 from .gnn import GNNBarPlot, GNNHaplotypePlot
 from .map import MapPlot
 from .pca import PCAPlot
@@ -15,6 +16,7 @@ from .structure import FstPlot, GNNClusterPlot
 from .trees import TreePlot
 
 __all__ = [
+    "DensityPlot",
     "FstPlot",
     "GNNBarPlot",
     "GNNClusterPlot",

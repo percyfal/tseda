@@ -6,7 +6,12 @@ plotting, hold no state and know nothing about Panel or the datastore.
 
 from .annotations import assign_lanes, read_annotations
 from .defaults import add_default_individuals_and_population
-from .density import density, silverman_bandwidth, violin_outlines
+from .density import (
+    density,
+    silverman_bandwidth,
+    violin_outlines,
+    window_densities,
+)
 from .geo import lonlat_to_mercator, mercator_extent
 from .individuals import individual_populations
 from .pca import sample_pca
@@ -48,6 +53,7 @@ __all__ = [
     "tree_indices",
     "violin_outlines",
     "window_breakpoints",
+    "window_densities",
     "windowed_pairwise_stat",
     "windowed_stat",
     "windows_from_size",
