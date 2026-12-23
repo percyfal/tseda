@@ -15,7 +15,7 @@ from tseda.vpages.map import GeoMap
 # sets table has the sets 0, 1 and 2 (A, B and C). Individual 3 has no set.
 
 
-def make_tables():
+def make_tables(names=("A", "B", "C")):
     """Return an individuals table and a sample sets table."""
     individuals = pd.DataFrame(
         {
@@ -32,7 +32,7 @@ def make_tables():
     sample_sets = pd.DataFrame(
         {
             "sample_set_id": [0, 1, 2],
-            "name": ["A", "B", "C"],
+            "name": list(names),
             "color": ["#aa0000", "#00aa00", "#0000aa"],
             "predefined": [True, True, True],
         }
@@ -186,7 +186,7 @@ def test_the_map_is_drawn_again_when_the_selection_changes(store, monkeypatch):
 
 def test_a_new_sample_set_is_offered_for_reassignment(store):
     set_id = store.selection.add_sample_set("D")
-    assert set_id in store.individuals_table.sample_set_to.options
+    assert set_id in store.individuals_table.sample_set_to.options.values()
 
 
 # ---------------------------------------------------------------------------
@@ -216,15 +216,57 @@ def test_the_widgets_belong_to_the_table():
     assert first.data_mod_warning is not second.data_mod_warning
 
 
+def ids_of(select):
+    """Return the ids a selector offers, in order."""
+    return list(select.options.values())
+
+
 def test_the_options_come_from_the_model(store):
     table = store.individuals_table
     assert table.sample_select.options == [-1, 0, 1, 2]
     assert table.sample_select.value == [-1, 0, 1, 2]
-    assert table.population_from.options == [-1, 0, 1, 2]
-    assert table.sample_set_to.options == [-1, 0, 1, 2]
+    assert ids_of(table.population_from) == [-1, 0, 1, 2]
+    assert ids_of(table.sample_set_to) == [-1, 0, 1, 2]
     store.selection.reassign(2, 0)  # nobody is left in set 2
     assert table.sample_select.options == [-1, 0, 1]
-    assert table.sample_set_to.options == [-1, 0, 1, 2]
+    assert ids_of(table.sample_set_to) == [-1, 0, 1, 2]
+
+
+def test_the_reassign_selectors_offer_the_sets_by_name(store):
+    table = store.individuals_table
+    assert table.population_from.options == {
+        "Set -1": -1,
+        "A": 0,
+        "B": 1,
+        "C": 2,
+    }
+    assert table.sample_set_to.options == table.population_from.options
+
+
+def test_a_rename_reaches_the_reassign_selectors(store):
+    table = store.individuals_table
+    store.selection.rename_sample_set(1, "Renamed")
+    assert table.population_from.options["Renamed"] == 1
+    assert "B" not in table.population_from.options
+    assert table.sample_set_to.options["Renamed"] == 1
+
+
+def test_a_chosen_set_stays_chosen_when_it_is_renamed(store):
+    table = store.individuals_table
+    table.sample_set_to.value = 1
+    seen = []
+    table.sample_set_to.param.watch(seen.append, "value")
+    store.selection.rename_sample_set(1, "Renamed")
+    assert table.sample_set_to.value == 1
+    assert len(seen) == 1  # the new label is sent to the browser
+
+
+def test_reassigning_by_name_moves_the_individuals_by_id(store):
+    table = store.individuals_table
+    table.population_from.value = table.population_from.options["B"]
+    table.sample_set_to.value = table.sample_set_to.options["C"]
+    click(table.mod_update_button)
+    assert store.selection.description.reassignments == {1: 2}
 
 
 def test_choosing_sample_sets_changes_the_model(store):
@@ -284,7 +326,7 @@ def test_reassigning_without_a_choice_warns(store):
 
 def test_a_refused_reassignment_warns_with_the_reason(store):
     table = store.individuals_table
-    table.sample_set_to.options = [0, 99]
+    table.sample_set_to.options = {"A": 0, "Unknown": 99}
     reassign(table, 1, 99)
     assert table.data_mod_warning.visible is True
     assert "Unknown sample set 99" in table.data_mod_warning.object
@@ -377,7 +419,7 @@ def test_an_observer_that_fails_leaves_the_table_in_step():
 def test_a_refusal_is_not_an_observer_error(store):
     # The model is as it was, so nothing is raised.
     table = store.individuals_table
-    table.sample_set_to.options = [0, 99]
+    table.sample_set_to.options = {"A": 0, "Unknown": 99}
     reassign(table, 1, 99)
     assert store.selection.version == 0
 
@@ -568,3 +610,14 @@ def test_a_failing_observer_after_a_cell_edit_leaves_the_table_in_step():
         edit(tabulator, 0, "sample_set_id", 2)
     assert selection.description.assignments == {0: 2}
     assert tabulator.value.sample_set_id.tolist()[0] == 2
+
+
+def test_sets_with_the_same_name_are_refused():
+    # Names label the sets everywhere, so the data must not repeat one.
+    individuals_table, sample_sets_table = make_tables(names=("A", "A", "C"))
+    with pytest.raises(ValueError, match="different names"):
+        datastore.DataStore(
+            tsm=None,
+            individuals_table=individuals_table,
+            sample_sets_table=sample_sets_table,
+        )

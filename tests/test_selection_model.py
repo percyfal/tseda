@@ -760,3 +760,11 @@ def test_copying_individuals_works_with_duplicate_column_labels():
     assert copy.iloc[0, 1] == table.iloc[0, 1]
     assert copy.iloc[0, 1] is not table.iloc[0, 1]
     assert list(copy.columns) == list(table.columns)
+
+
+def test_a_selection_refuses_sample_sets_with_equal_names(
+    individuals, sample_sets
+):
+    sample_sets["name"] = ["A", "A", "C"]
+    with pytest.raises(ValueError, match="different names"):
+        Selection(individuals, sample_sets, palette=PALETTE)

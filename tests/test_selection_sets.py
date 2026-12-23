@@ -9,6 +9,7 @@ import pytest
 from tseda.selection import (
     SelectionDescription,
     check_sample_set_name,
+    check_unique_sample_set_names,
     edit_problems,
     next_sample_set_id,
     remove_sample_set,
@@ -326,3 +327,23 @@ def test_edits_that_do_not_fit_the_data_are_reported(base):
         "Rename of unknown sample set 9 is ignored.",
         "Recolour of unknown sample set 8 is ignored.",
     ]
+
+
+def test_different_names_pass_the_uniqueness_check(base):
+    check_unique_sample_set_names(base)
+
+
+def test_equal_names_are_refused_and_the_sets_are_named(base):
+    base["name"] = ["A", "A", "A"]
+    base.loc[2, "name"] = "C"
+    with pytest.raises(
+        ValueError, match=r"'A' is the name of the sample sets 0, 1"
+    ):
+        check_unique_sample_set_names(base)
+
+
+def test_every_repeated_name_is_reported(base):
+    base["name"] = ["A", "B", "A"]
+    base = pd.concat([base, base.rename(index={0: 3, 1: 4, 2: 5})])
+    with pytest.raises(ValueError, match=r"'A'.*'B'"):
+        check_unique_sample_set_names(base)

@@ -25,6 +25,7 @@ import param
 from tseda.selection import (
     SelectionDescription,
     check_sample_set_name,
+    check_unique_sample_set_names,
     colors_by_name,
     colors_of,
     edit_problems,
@@ -149,6 +150,7 @@ class Selection(param.Parameterized):
         if description is not None:
             with param.edit_constant(self):
                 self.description = description
+        check_unique_sample_set_names(self._sample_sets())
 
     # ------------------------------------------------------------------
     # The tables
