@@ -346,3 +346,14 @@ def test_zscore_of_values_at_both_ends_of_the_float_range():
     df = pd.DataFrame({"a": [-1.7e308, 0.0, 1.7e308]})
     z = zscore(df)["a"]
     assert z.tolist() == pytest.approx([-1.224744871, 0, 1.224744871])
+
+
+@pytest.mark.parametrize("start", [1e-200, 1e300, 0.1, -3.3])
+def test_zscore_of_three_consecutive_floats_is_exact(start):
+    # Dividing by the maximum would round the smaller values; scaling by a
+    # power of two does not.
+    middle = np.nextafter(start, np.inf)
+    last = np.nextafter(middle, np.inf)
+    df = pd.DataFrame({"a": [start, middle, last]})
+    z = zscore(df)["a"]
+    assert z.tolist() == pytest.approx([-1.224744871, 0, 1.224744871])

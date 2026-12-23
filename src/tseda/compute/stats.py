@@ -354,10 +354,13 @@ def zscore(data: pd.DataFrame) -> pd.DataFrame:
         series = values[finite, column]
         if np.all(series == series[0]):
             continue  # no deviation; rounding must not invent one
-        # Scale to at most 1 in size, so that nothing can overflow, then move
-        # the smallest value to 0 (exact for values that are close, whose
-        # difference a mean near 1 would round away) and scale to 1 again.
-        series = series / np.abs(series).max()
+        # Scale to at most 1 in size, so that nothing can overflow, by a power
+        # of two, which is exact (dividing by the maximum rounds values that
+        # are a few steps apart). Then move the smallest value to 0 (exact
+        # for values that are close, whose difference a mean near 1 would
+        # round away) and scale to 1 again.
+        _, exponent = np.frexp(np.abs(series).max())
+        series = np.ldexp(series, -exponent)
         series = series - series.min()
         top = series.max()
         if top == 0:
