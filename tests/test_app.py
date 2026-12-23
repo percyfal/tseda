@@ -171,3 +171,25 @@ def test_the_cards_are_white_not_the_grey_of_the_design_system(ds):
     assert "--neutral-fill-layer-rest: #ffffff" in "".join(
         template.config.raw_css
     )
+
+
+def test_the_title_bars_have_the_green_of_the_sidebar(ds):
+    template = make_app(ds).view()
+    assert template.design is app.TsedaFast
+    modifiers = app.TsedaFast.modifiers
+    for component in (pn.Accordion, pn.Card):
+        assert (
+            modifiers[component]["header_background"]
+            == app.config.SIDEBAR_BACKGROUND
+        )
+        assert (
+            modifiers[component]["active_header_background"]
+            == app.config.SIDEBAR_BACKGROUND
+        )
+
+
+def test_the_design_finds_its_files(ds):
+    # A subclass of a Panel design looks for its files under its own name.
+    resources = make_app(ds).view().resolve_resources()
+    modules = list(resources["js_modules"].values())
+    assert any(url.endswith("fast/js/fast_design.js") for url in modules)

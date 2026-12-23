@@ -12,7 +12,12 @@ import pandas as pd
 import panel as pn
 import param
 from holoviews import opts
+from panel.io.resources import CDN_DIST
+from panel.layout import Accordion, Card
+from panel.theme.base import Inherit
+from panel.theme.fast import Fast
 from panel.viewable import Viewer
+from panel.widgets import Tabulator
 
 from tseda import config, vpages
 from tseda.datastore import DataStore, make_tables
@@ -35,6 +40,59 @@ RAW_CSS = """
             --neutral-fill-layer-rest: #ffffff !important;
         }
     """
+# The FAST design of Panel paints every second row of a table with
+# `--neutral-fill-rest` (grey), which also colours the buttons. This rule goes
+# to the shadow DOM of the tables only, and leaves the buttons alone.
+WHITE_ROWS_CSS = """
+.tabulator .tabulator-row.tabulator-row-even:not(.tabulator-selected, :hover),
+.tabulator .tabulator-row.tabulator-row-even:not(.tabulator-selected, :hover)
+  .tabulator-cell.tabulator-frozen {
+  background-color: #ffffff;
+}
+.tabulator .tabulator-row {
+  border-bottom: 1px solid var(--neutral-stroke-divider-rest);
+}
+"""
+
+
+class TsedaFast(Fast):
+    """The FAST design of Panel with the colours of the app.
+
+    The title bars of the accordions and cards are green, as in the sidebar
+    (`config.SIDEBAR_BACKGROUND`), and the rows of the tables are white.
+    A design only sets what the code has not set, so a title bar that the
+    code colours itself keeps its colour.
+    """
+
+    # Panel looks up the files of a design under the name of its class
+    # (`tsedafast/js/...`), which does not exist for a subclass; point to
+    # the files of `Fast` instead.
+    _resources = {
+        **Fast._resources,
+        "js_modules": {
+            **Fast._resources["js_modules"],
+            "fast-design": f"{CDN_DIST}bundled/fast/js/fast_design.js",
+        },
+    }
+
+    modifiers = {
+        **Fast.modifiers,
+        Accordion: {
+            **Fast.modifiers[Accordion],
+            "header_background": config.SIDEBAR_BACKGROUND,
+            "active_header_background": config.SIDEBAR_BACKGROUND,
+        },
+        Card: {
+            "header_background": config.SIDEBAR_BACKGROUND,
+            "active_header_background": config.SIDEBAR_BACKGROUND,
+        },
+        Tabulator: {
+            **Fast.modifiers[Tabulator],
+            "stylesheets": [Inherit, WHITE_ROWS_CSS],
+        },
+    }
+
+
 DEFAULT_PARAMS = {
     "site": "tseda",
     "theme_toggle": False,
@@ -42,6 +100,7 @@ DEFAULT_PARAMS = {
     # the FAST design system (#f7f7f7, Panel 1.9 and later); None gives a
     # plain white area.
     "main_layout": None,
+    "design": TsedaFast,
 }
 
 pn.extension("tabulator")
