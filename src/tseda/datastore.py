@@ -28,7 +28,11 @@ from tseda import config, model
 from tseda.compute import individual_populations
 from tseda.logging import app_logger as logger
 from tseda.model import Individual, SampleSet
-from tseda.selection import check_unique_sample_set_names
+from tseda.selection import (
+    Highlight,
+    check_unique_sample_set_names,
+    link_table_highlight,
+)
 from tseda.selection_model import Selection
 
 
@@ -601,6 +605,17 @@ class IndividualsTable(Viewer):
         doc="Number of rows per page to display",
     )
     selection = param.ClassSelector(class_=Selection, allow_None=True)
+    highlight = param.ClassSelector(
+        class_=Highlight,
+        default=None,
+        allow_None=True,
+        doc=(
+            "Highlighted individuals, shared with the plots of the app. "
+            "The selected rows of the table are the highlighted "
+            "individuals. Set it before the table is shown; without it "
+            "the table is not linked."
+        ),
+    )
     version = param.Integer(
         default=0,
         constant=True,
@@ -620,6 +635,7 @@ class IndividualsTable(Viewer):
         super().__init__(**params)
         self._attached: Selection | None = None
         self._syncing = False
+        self._unlink_highlight: Callable[[], None] | None = None
         self.table = self.table.set_index(["id"])
         # The controls act on the selection, so they wait for `attach`.
         unattached = True
@@ -926,6 +942,13 @@ class IndividualsTable(Viewer):
             # Follows the attachment, also for tables made before `attach`.
             disabled=self.param.selection.rx.is_(None),
         )
+        if self._unlink_highlight is not None:
+            self._unlink_highlight()
+            self._unlink_highlight = None
+        if self.highlight is not None:
+            self._unlink_highlight = link_table_highlight(
+                self.highlight, tabulator
+            )
         tabulator.on_edit(
             lambda event: self._edit_individual(tabulator, event)
         )

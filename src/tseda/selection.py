@@ -12,6 +12,7 @@ table, which says which individuals are included in the analyses.
 import dataclasses
 from collections.abc import Callable, Iterable, Mapping, Sequence
 
+import numpy as np
 import pandas as pd
 import param
 
@@ -1098,5 +1099,99 @@ def link_highlight(
     def unlink() -> None:
         highlight.param.unwatch(model_watcher)
         widget.param.unwatch(widget_watcher)
+
+    return unlink
+
+
+def link_table_highlight(
+    highlight: Highlight, table: param.Parameterized
+) -> Callable[[], None]:
+    """Keep the selected rows of a table in step with a model.
+
+    The table is a Panel `Tabulator` with remote pagination (or anything
+    with the same parameters `value`, `selection`, `page` and
+    `page_size`, and the property `current_view`). Its `value` is
+    indexed by individual id. The selected rows show the highlighted
+    individuals. A change of the model selects the rows and, when the
+    change does not come from this table, goes to the page of the first
+    highlighted row that the table shows. Choosing rows in the table sets
+    the model.
+
+    Highlighted individuals that the table does not show stay in the
+    model when rows are chosen, as the user cannot see them. A table that
+    gets a new `value` forgets its selection; the link then shows the
+    model again instead of reporting the empty selection.
+
+    Args:
+        highlight: The model to link.
+        table: The table to link; its `selection` holds row positions in
+            `value`.
+
+    Returns:
+        Function that removes the link, to call before the table is
+        replaced so that it stops reacting.
+    """
+    showing = False
+    from_table = False
+    seen_value = table.value
+
+    def first_page() -> int | None:
+        """Return the page of the first highlighted row, if it is shown."""
+        view = table.current_view
+        if view is None:
+            return None
+        rows = np.flatnonzero(view.index.isin(highlight.individuals))
+        if len(rows) == 0:
+            return None
+        return int(rows[0]) // table.page_size + 1
+
+    def show_highlight(go_to_page: bool) -> None:
+        """Select the rows of the highlighted individuals."""
+        nonlocal showing
+        showing = True
+        try:
+            wanted = highlight.individuals
+            positions = np.flatnonzero(table.value.index.isin(wanted))
+            table.selection = [int(p) for p in positions]
+            if go_to_page:
+                page = first_page()
+                if page is not None:
+                    table.page = page
+        finally:
+            showing = False
+
+    def update_table(event) -> None:
+        show_highlight(go_to_page=not from_table)
+
+    def update_model(event) -> None:
+        nonlocal from_table
+        if showing:
+            return
+        if table.value is not seen_value:
+            # The table has a new value and has cleared its selection.
+            return
+        index = table.value.index
+        chosen = {int(index[p]) for p in event.new if p < len(index)}
+        hidden = set(highlight.individuals) - {int(i) for i in index}
+        from_table = True
+        try:
+            highlight.set(chosen | hidden)
+        finally:
+            from_table = False
+
+    def update_value(event) -> None:
+        nonlocal seen_value
+        seen_value = table.value
+        show_highlight(go_to_page=False)
+
+    show_highlight(go_to_page=True)
+    model_watcher = highlight.param.watch(update_table, "individuals")
+    selection_watcher = table.param.watch(update_model, "selection")
+    value_watcher = table.param.watch(update_value, "value")
+
+    def unlink() -> None:
+        highlight.param.unwatch(model_watcher)
+        table.param.unwatch(selection_watcher)
+        table.param.unwatch(value_watcher)
 
     return unlink
