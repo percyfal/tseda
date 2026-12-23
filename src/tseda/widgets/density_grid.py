@@ -1,6 +1,7 @@
 """Grid of density curves, one panel per row and column value."""
 
 import html
+import re
 
 import holoviews as hv
 import holoviews.plotting.bokeh  # registers the backend
@@ -10,6 +11,27 @@ import param
 from panel.viewable import Viewer
 
 from ._helpers import series_colors
+
+SAFE_COLOR = re.compile(
+    r"^(#[0-9a-fA-F]{3,8}|[a-zA-Z]+|(rgb|hsl)a?\([0-9 ,.%/]+\))$"
+)
+"""A CSS colour that can go in a style attribute: hex, name, rgb() or hsl()."""
+
+FALLBACK_COLOR = "#888888"
+
+
+def css_color(color: str) -> str:
+    """Return `color` if it is a plain CSS colour, else a neutral grey.
+
+    Examples:
+        >>> css_color("#ff0000")
+        '#ff0000'
+        >>> css_color("rgb(1, 2, 3)")
+        'rgb(1, 2, 3)'
+        >>> css_color("red;position:fixed")
+        '#888888'
+    """
+    return color if SAFE_COLOR.match(color) else FALLBACK_COLOR
 
 
 class DensityGrid(Viewer):
@@ -55,6 +77,24 @@ class DensityGrid(Viewer):
         default="group",
         doc="Column of the group of each point, which gives its colour",
     )
+    rows = param.List(
+        default=None,
+        allow_None=True,
+        doc=(
+            "Rows of panels, as text, in order. By default the values of "
+            "the `row` column in order of appearance. Give them to keep an "
+            "empty panel for a row that has no points."
+        ),
+    )
+    columns = param.List(
+        default=None,
+        allow_None=True,
+        doc=(
+            "Columns of panels, as text, in order. By default the values "
+            "of the `column` column in order of appearance. Give them to "
+            "keep an empty panel for a column that has no points."
+        ),
+    )
     x = param.String(default="x", doc="Column of the x coordinates")
     y = param.String(default="y", doc="Column of the y coordinates")
     colors = param.Dict(
@@ -74,6 +114,8 @@ class DensityGrid(Viewer):
         "row",
         "column",
         "group",
+        "rows",
+        "columns",
         "x",
         "y",
         "colors",
@@ -100,7 +142,8 @@ class DensityGrid(Viewer):
 
         Returns:
             `hv.Layout` with one panel for each combination of row and
-            column, in rows of as many panels as there are columns. A
+            column (those in `rows` and `columns`, or else those that have
+            points), in rows of as many panels as there are columns. A
             panel is an overlay of one curve per group, titled
             `<row>, <column>`, and is empty for a combination without
             points. The layout is empty if there is no data.
@@ -118,8 +161,8 @@ class DensityGrid(Viewer):
             }
         )
         colors = dict(zip(*self._group_colors(table), strict=True))
-        rows = list(dict.fromkeys(table[self.row]))
-        columns = list(dict.fromkeys(table[self.column]))
+        rows = self.rows or list(dict.fromkeys(table[self.row]))
+        columns = self.columns or list(dict.fromkeys(table[self.column]))
         panels = []
         for row in rows:
             for column in columns:
@@ -178,7 +221,7 @@ class DensityGrid(Viewer):
         items = "".join(
             f'<span style="margin-right:1.2em;white-space:nowrap">'
             f'<span style="display:inline-block;width:1.4em;height:0.3em;'
-            f"background:{html.escape(color)};vertical-align:middle;"
+            f"background:{html.escape(css_color(color))};vertical-align:middle;"
             f'margin-right:0.4em"></span>{html.escape(name)}</span>'
             for name, color in zip(names, colors, strict=True)
         )

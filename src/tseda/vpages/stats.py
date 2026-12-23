@@ -70,7 +70,7 @@ class OnewayStats(FollowsSelection, View):
         self.plot.param.update(
             sample_sets=sample_sets,
             names=selection.names_of(sample_sets),
-            colors=selection.color_by_name(),
+            colors=selection.colors_of(sample_sets),
         )
 
     def __panel__(self) -> pn.Column | pn.pane.Alert:
@@ -80,9 +80,9 @@ class OnewayStats(FollowsSelection, View):
             The layout of the plot, or an alert if no sample set is
             selected.
         """
-        if len(self.datastore.selection.sample_sets_of()) < 1:
-            return self.sample_select_warning
         self._update_plot()
+        if len(self.plot.sample_sets) < 1:
+            return self.sample_select_warning
         return self.plot.__panel__()
 
     def sidebar(self) -> pn.Card:
@@ -237,7 +237,7 @@ class DensityStats(FollowsSelection, View):
         self.plot.param.update(
             sample_sets=sample_sets,
             names=selection.names_of(sample_sets),
-            colors=selection.color_by_name(),
+            colors=selection.colors_of(sample_sets),
         )
 
     def __panel__(self) -> pn.Column | pn.pane.Alert:
@@ -247,9 +247,9 @@ class DensityStats(FollowsSelection, View):
             The layout of the plot, or an alert if no sample set is
             selected.
         """
-        if len(self.datastore.selection.sample_sets_of()) < 1:
-            return self.sample_select_warning
         self._update_plot()
+        if len(self.plot.sample_sets) < 1:
+            return self.sample_select_warning
         return self.plot.__panel__()
 
     def sidebar(self) -> pn.Card:

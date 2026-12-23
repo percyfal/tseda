@@ -168,3 +168,28 @@ def test_the_controls_show_the_options_and_the_exclusion(small_ts):
 )
 def test_window_size_label(size, label):
     assert window_size_label(size) == label
+
+
+def test_a_set_without_nodes_does_not_change_the_colours(small_ts):
+    sets = {"a": [0, 1], "b": []}
+    names = {"a": "X", "b": "X"}
+    plot = DensityPlot(
+        ts=small_ts, sample_sets=sets, names=names, window_sizes=[10]
+    )
+    assert plot.grid.colors == {"X": DEFAULT_COLORS[0]}
+    plot.excluded = ["b"]
+    assert plot.grid.colors == {"X": DEFAULT_COLORS[0]}
+
+
+def test_a_window_size_without_a_density_keeps_an_empty_panel(varied_ts):
+    plot = DensityPlot(
+        ts=varied_ts,
+        sample_sets={"a": [0, 1], "b": [2, 3]},
+        window_sizes=[50, 1000],
+    )
+    layout = plot.grid.panels()
+    assert [panel.label for panel in layout] == [
+        "site, 50 bp",
+        "site, 1 kb",
+    ]
+    assert [len(next(iter(panel))) for panel in layout][1] == 0

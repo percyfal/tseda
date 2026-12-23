@@ -90,3 +90,37 @@ def test_the_legend_escapes_the_group_names(df):
     widget = DensityGrid(data=df.assign(group="<b>x</b>"))
     assert "<b>x</b>" not in widget._legend_html()
     assert "&lt;b&gt;x&lt;/b&gt;" in widget._legend_html()
+
+
+def test_given_rows_and_columns_keep_a_panel_without_points(df):
+    df = df[df["column"] == "1 kb"]
+    widget = DensityGrid(
+        data=df, rows=["site", "branch"], columns=["1 kb", "10 kb"]
+    )
+    layout = widget.panels()
+    assert titles(layout) == [
+        "site, 1 kb",
+        "site, 10 kb",
+        "branch, 1 kb",
+        "branch, 10 kb",
+    ]
+    empty = [len(next(iter(panel))) == 0 for panel in layout]
+    assert empty == [False, True, False, True]
+
+
+@pytest.mark.parametrize(
+    "color", ["red;position:fixed", "url(x)", "#12;x", 'a"b']
+)
+def test_an_unsafe_colour_is_not_put_in_the_legend(df, color):
+    widget = DensityGrid(data=df, colors={"a": color})
+    legend = widget._legend_html()
+    assert color not in legend
+    assert "background:#888888;" in legend
+
+
+@pytest.mark.parametrize(
+    "color", ["#ff0000", "#f00", "red", "rgb(1, 2, 3)", "hsl(10, 50%, 50%)"]
+)
+def test_a_plain_css_colour_is_kept_in_the_legend(df, color):
+    widget = DensityGrid(data=df, colors={"a": color})
+    assert f"background:{color};" in widget._legend_html()

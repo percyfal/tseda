@@ -211,11 +211,12 @@ class DensityPlot(ExcludesSampleSets, SampleSetsPlot):
 
         A set that `colors` has no colour for gets the default colour of its
         place among all the sample sets, so that excluding a set does not
-        change the colours of the others.
+        change the colours of the others. A set without nodes is not drawn
+        and has no colour here.
         """
         colors = {}
-        for place, key in enumerate(self.sample_sets):
-            if key in self.excluded:
+        for place, (key, nodes) in enumerate(self.sample_sets.items()):
+            if key in self.excluded or not nodes:
                 continue
             name = self._name_of(key)
             colors[name] = self.colors.get(
@@ -242,6 +243,13 @@ class DensityPlot(ExcludesSampleSets, SampleSetsPlot):
             row="mode",
             column="window",
             group="set",
+            rows=self._available_modes(),
+            columns=list(
+                dict.fromkeys(
+                    window_size_label(size)
+                    for size in sorted(self.window_sizes)
+                )
+            ),
             xlabel=f"{self.statistic} (Z score)"
             if self.z_transform
             else self.statistic,

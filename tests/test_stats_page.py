@@ -353,3 +353,33 @@ def test_a_page_that_is_not_shown_is_not_drawn_on_a_change(ds, page_class):
     page.plot._build = lambda: builds.append(1) or original()
     ds.selection.recolor_sample_set(first_set(ds), "#123456")
     assert builds == []
+
+
+@pytest.mark.parametrize("page_class", [OnewayStats, DensityStats])
+def test_a_page_with_no_selected_set_gives_its_plot_no_sets(ds, page_class):
+    page = page_class(datastore=ds)
+    page.__panel__()  # no browser shows it, so it does not follow
+    ds.selection.choose_sets([])
+    assert page.__panel__() is page.sample_select_warning
+    assert page.plot.sample_sets == {}
+
+
+@pytest.mark.parametrize("page_class", [OnewayStats, DensityStats])
+def test_the_colours_come_from_the_selected_set_ids(
+    ds, page_class, monkeypatch
+):
+    # Two sets with one name: the plot gets the colour of the selected one.
+    table = ds.selection.sample_sets.copy()
+    first, second = table.index[:2]
+    table.loc[second, "name"] = table.loc[first, "name"]
+    table.loc[first, "color"] = "#111111"
+    table.loc[second, "color"] = "#222222"
+    monkeypatch.setattr(ds.selection, "_sample_sets", lambda: table)
+    monkeypatch.setattr(
+        ds.selection,
+        "sample_sets_of",
+        lambda *a, **k: {first: [0, 1]},
+    )
+    page = page_class(datastore=ds)
+    page.__panel__()
+    assert page.plot.colors == {table.loc[first, "name"]: "#111111"}
