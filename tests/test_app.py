@@ -162,3 +162,12 @@ def DataStoreApp_without_map(ds):  # noqa: N802 (reads like the class it makes)
 def test_create_app_passes_show_map_on(tsm):
     assert create_app(tsm, show_map=False).pages["iGNN"].geomap is None
     assert create_app(tsm).pages["iGNN"].geomap is not None
+
+
+def test_the_cards_are_white_not_the_grey_of_the_design_system(ds):
+    # The FAST design system paints the body of cards and accordions with
+    # `--neutral-fill-layer-rest` (#f7f7f7).
+    template = make_app(ds).view()
+    assert "--neutral-fill-layer-rest: #ffffff" in "".join(
+        template.config.raw_css
+    )
