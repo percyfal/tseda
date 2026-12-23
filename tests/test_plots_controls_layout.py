@@ -120,3 +120,24 @@ def test_the_layout_can_go_back_to_vertical(plot):
     plot.controls_layout = "vertical"
     assert not flexboxes(plot.controls)
     assert plot.controls.max_width == plot.controls_max_width
+
+
+def test_a_width_change_reaches_the_tree_controls_that_are_shown(small_ts):
+    # The other plots build their controls when asked; the tree plot keeps
+    # them, so a notebook layout or a sidebar holds them.
+    plot = TreePlot(ts=small_ts)
+    shown = plot.controls
+    plot.controls_max_width = 200
+    assert shown.max_width == 200
+    assert plot.controls is shown
+
+
+def test_the_widgets_are_made_to_stretch_again_when_vertical(small_ts):
+    plot = OnewayStatsPlot(
+        ts=small_ts, sample_sets=SETS, controls_layout="horizontal"
+    )
+    plot.exclude.param.update(sizing_mode=None, width=123)
+    plot.controls_layout = "vertical"
+    plot.controls  # noqa: B018  (the property builds the controls)
+    assert plot.exclude.sizing_mode == "stretch_width"
+    assert plot.exclude.width is None

@@ -47,8 +47,9 @@ class HasControls(param.Parameterized):
         default=220,
         bounds=(100, None),
         doc=(
-            "Width in pixels of each widget of horizontal `controls`. It "
-            "is read when `controls` is built."
+            "Width in pixels of each widget of horizontal `controls`, "
+            "except the cards of the tree plot, which size their own "
+            "widgets. It is read when `controls` is built."
         ),
     )
 
