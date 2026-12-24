@@ -6,7 +6,7 @@ import param
 import xyzservices.providers as xyz
 
 from tseda.compute import lonlat_to_mercator, mercator_extent
-from tseda.widgets import SampleMap
+from tseda.widgets import HasHeight, SampleMap
 from tseda.widgets.sample_map import WORLD_X, WORLD_Y
 
 from ._base import BasePlot
@@ -23,7 +23,7 @@ TILES = {
 """The map tiles to choose from, by name."""
 
 
-class MapPlot(BasePlot):
+class MapPlot(HasHeight, BasePlot):
     """Plot the sampling locations of individuals on map tiles.
 
     Each row of `locations` is a point, for example an individual, with its
@@ -58,11 +58,7 @@ class MapPlot(BasePlot):
 
     _watched = ("locations", "details", "tiles", "zoom", "height")
 
-    height = param.Integer(
-        default=600,
-        bounds=(50, None),
-        doc="Height in pixels of the map.",
-    )
+    height = param.Integer(default=600, doc="Height in pixels of the map.")
     locations = param.DataFrame(
         default=None,
         doc=(

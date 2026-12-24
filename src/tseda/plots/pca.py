@@ -6,7 +6,7 @@ import panel as pn
 import param
 
 from tseda.compute import sample_pca
-from tseda.widgets import LEGEND_POSITIONS, Scatter
+from tseda.widgets import HasHeight, HasLegendPosition, HasTitle, Scatter
 
 from ._base import SampleSetsPlot
 
@@ -38,7 +38,7 @@ def _label(component: int, explained: np.ndarray) -> str:
     return f"PC{component} ({100 * share:.1f}%)"
 
 
-class PCAPlot(SampleSetsPlot):
+class PCAPlot(HasHeight, HasLegendPosition, HasTitle, SampleSetsPlot):
     """Plot two principal components of the samples as a scatter plot.
 
     The points are the sample nodes of the sample sets, coloured by set.
@@ -78,17 +78,6 @@ class PCAPlot(SampleSetsPlot):
             "Mapping from sample set name to colour. Names without an "
             "entry get a colour from a default palette."
         ),
-    )
-    height = param.Integer(
-        default=400,
-        bounds=(50, None),
-        doc="Height in pixels of the plot.",
-    )
-    title = param.String(default="", doc="Title of the plot.")
-    legend_position = param.Selector(
-        default="right",
-        objects=LEGEND_POSITIONS,
-        doc="Where to place the legend.",
     )
     centre = param.Boolean(
         default=True,

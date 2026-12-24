@@ -9,7 +9,7 @@ import panel as pn
 import param
 
 from tseda.compute import fst_matrix, gnn_mean
-from tseda.widgets import Heatmap
+from tseda.widgets import HasHeight, HasTitle, Heatmap
 
 from ._base import SampleSetsPlot
 
@@ -27,7 +27,7 @@ FST_TEXT = (
 )
 
 
-class _MatrixPlot(SampleSetsPlot):
+class _MatrixPlot(HasHeight, HasTitle, SampleSetsPlot):
     """A heatmap of a value between every two sample sets, with a caption.
 
     A subclass makes the table in `_matrix` and gives the `caption`.
@@ -39,12 +39,8 @@ class _MatrixPlot(SampleSetsPlot):
 
     caption = ""
 
-    height = param.Integer(
-        default=300,
-        bounds=(50, None),
-        doc="Height in pixels of the heatmap.",
-    )
-    title = param.String(default="", doc="Title of the heatmap.")
+    height = param.Integer(default=300, doc="Height in pixels of the heatmap.")
+    title = param.String(doc="Title of the heatmap.")
 
     def _setup(self) -> None:
         self.heatmap: Heatmap | None = None

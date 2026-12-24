@@ -6,7 +6,13 @@ import param
 from bokeh.models import DataRange1d
 
 from tseda.compute import gnn_haplotypes, gnn_samples, windows_from_size
-from tseda.widgets import LEGEND_POSITIONS, StackedArea, StackedBar
+from tseda.widgets import (
+    HasHeight,
+    HasLegendPosition,
+    HasTitle,
+    StackedArea,
+    StackedBar,
+)
 
 from ._base import SampleSetsPlot
 
@@ -47,7 +53,7 @@ class _GNNPlot(SampleSetsPlot):
         }
 
 
-class GNNHaplotypePlot(_GNNPlot):
+class GNNHaplotypePlot(HasHeight, HasLegendPosition, _GNNPlot):
     """Plot the GNN of haplotypes along the genome.
 
     Shows one area plot for each node in `nodes`, for example the two
@@ -86,13 +92,7 @@ class GNNHaplotypePlot(_GNNPlot):
 
     height = param.Integer(
         default=300,
-        bounds=(50, None),
         doc="Height in pixels of the plot of each haplotype.",
-    )
-    legend_position = param.Selector(
-        default="right",
-        objects=LEGEND_POSITIONS,
-        doc="Where to place the legend.",
     )
     nodes = param.List(
         default=[],
@@ -196,7 +196,7 @@ class GNNHaplotypePlot(_GNNPlot):
         return contents
 
 
-class GNNBarPlot(_GNNPlot):
+class GNNBarPlot(HasHeight, HasLegendPosition, HasTitle, _GNNPlot):
     """Plot the GNN of every sample as stacked bars, grouped by sample set.
 
     Each bar is a sample node and its segments are the proportions of its
@@ -229,17 +229,8 @@ class GNNBarPlot(_GNNPlot):
         "legend_position",
     )
 
-    height = param.Integer(
-        default=400,
-        bounds=(50, None),
-        doc="Height in pixels of the bars.",
-    )
-    title = param.String(default="", doc="Title of the bars.")
-    legend_position = param.Selector(
-        default="right",
-        objects=LEGEND_POSITIONS,
-        doc="Where to place the legend.",
-    )
+    height = param.Integer(doc="Height in pixels of the bars.")
+    title = param.String(doc="Title of the bars.")
     individual_names = param.Dict(
         default={},
         doc=(

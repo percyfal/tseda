@@ -10,16 +10,16 @@ from bokeh.plotting import figure as bokeh_figure
 from panel.viewable import Viewer
 
 from ._helpers import (
-    LEGEND_POSITIONS,
     check_unique_text,
     place_legend,
     series_colors,
 )
+from ._options import HasHeight, HasLegendPosition, HasTitle
 
 SORT_ORDERS = ["Ascending", "Descending"]
 
 
-class StackedBar(Viewer):
+class StackedBar(HasHeight, HasLegendPosition, HasTitle, Viewer):
     """Plot proportions as stacked bars, grouped along the x axis.
 
     Each row of `data` is one bar and each column one stacked segment. The
@@ -95,13 +95,6 @@ class StackedBar(Viewer):
         default="Ascending", objects=SORT_ORDERS, doc="Direction of sorting"
     )
     ylabel = param.String(default="Proportion", doc="y axis label")
-    title = param.String(default="", doc="Plot title")
-    legend_position = param.Selector(
-        default="right",
-        objects=LEGEND_POSITIONS,
-        doc="Where to place the legend.",
-    )
-    height = param.Integer(default=400, bounds=(50, None), doc="Plot height")
 
     def __init__(self, **params):
         """Create the widget and draw the initial plot."""

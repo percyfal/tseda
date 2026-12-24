@@ -19,8 +19,10 @@ from tseda.compute import (
     zscore,
 )
 from tseda.widgets import (
-    LEGEND_POSITIONS,
     AnnotationTrack,
+    HasHeight,
+    HasLegendPosition,
+    HasTitle,
     WindowedBoxplots,
     WindowedCurves,
 )
@@ -349,7 +351,9 @@ class _Annotations(param.DataFrame):
         check_annotations(val.assign(lane=assign_lanes(val)))
 
 
-class _WindowedStatsPlot(SampleSetsPlot):
+class _WindowedStatsPlot(
+    HasHeight, HasLegendPosition, HasTitle, SampleSetsPlot
+):
     """What the one-way and the multiway plot have in common.
 
     Holds the tree sequence, the sample sets and their names, the options
@@ -440,9 +444,7 @@ class _WindowedStatsPlot(SampleSetsPlot):
         ),
     )
     height = param.Integer(
-        default=400,
-        bounds=(50, None),
-        doc="Height in pixels of the curves and of the panel beside them.",
+        doc="Height in pixels of the curves and of the panel beside them."
     )
     distribution_width = param.Integer(
         default=PANEL_WIDTH,
@@ -454,7 +456,6 @@ class _WindowedStatsPlot(SampleSetsPlot):
     )
     legend_position = param.Selector(
         default="bottom",
-        objects=LEGEND_POSITIONS,
         doc=(
             "Where to place the legend of the curves. With `annotations` "
             "use top, bottom, inside or none: a legend on the left or right "
@@ -462,7 +463,7 @@ class _WindowedStatsPlot(SampleSetsPlot):
             "lines up with the track."
         ),
     )
-    title = param.String(default="", doc="Title of the curves.")
+    title = param.String(doc="Title of the curves.")
 
     annotations = _Annotations(
         default=None,
