@@ -6,7 +6,11 @@ import panel as pn
 import param
 from panel.viewable import Viewer
 
-from ._helpers import series_colors
+from ._helpers import (
+    LEGEND_POSITIONS,
+    holoviews_legend_position,
+    series_colors,
+)
 
 
 class Scatter(Viewer):
@@ -59,6 +63,11 @@ class Scatter(Viewer):
         default="", doc="Legend title; default the name of the group column"
     )
     title = param.String(default="", doc="Plot title")
+    legend_position = param.Selector(
+        default="right",
+        objects=LEGEND_POSITIONS,
+        doc="Where to place the legend.",
+    )
     xlabel = param.String(default="", doc="x axis label; default the column")
     ylabel = param.String(default="", doc="y axis label; default the column")
     height = param.Integer(default=400, bounds=(50, None), doc="Plot height")
@@ -80,6 +89,7 @@ class Scatter(Viewer):
         "colors",
         "grouplabel",
         "title",
+        "legend_position",
         "xlabel",
         "ylabel",
         "height",
@@ -135,7 +145,7 @@ class Scatter(Viewer):
         group = hv.Dimension("group", label=self.grouplabel or self.group)
         return hv.NdOverlay(elements, kdims=[group], sort=False).opts(
             title=self.title,
-            legend_position="right",
+            legend_position=holoviews_legend_position(self.legend_position),
             height=self.height,
             responsive=True,
         )

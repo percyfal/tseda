@@ -8,6 +8,8 @@ import param
 from bokeh.models import Range
 from panel.viewable import Viewer
 
+from ._helpers import LEGEND_POSITIONS, holoviews_legend_position
+
 
 def share_y_range(y_range: Range):
     """Return a HoloViews hook that gives a plot the shared `y_range`."""
@@ -88,9 +90,10 @@ class WindowedCurves(Viewer):
     ylabel = param.String(default="Statistic", doc="y axis label")
     legend_position = param.Selector(
         default="right",
-        objects=["right", "left", "top", "bottom", "inside"],
+        objects=LEGEND_POSITIONS,
         doc="Where to place the legend.",
     )
+    title = param.String(default="", doc="Plot title")
     height = param.Integer(default=400, bounds=(50, None), doc="Plot height")
     y_range = param.ClassSelector(
         class_=Range,
@@ -143,6 +146,7 @@ class WindowedCurves(Viewer):
         "marked",
         "xlabel",
         "ylabel",
+        "title",
         "legend_position",
         "height",
         "y_range",
@@ -176,7 +180,8 @@ class WindowedCurves(Viewer):
             ]
             curves += self._make_markers(position, statistic)
         overlay = hv.Overlay(curves).opts(
-            legend_position=self.legend_position,
+            title=self.title,
+            legend_position=holoviews_legend_position(self.legend_position),
             height=self.height,
             responsive=True,
         )

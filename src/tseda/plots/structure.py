@@ -44,17 +44,20 @@ class _MatrixPlot(SampleSetsPlot):
         bounds=(50, None),
         doc="Height in pixels of the heatmap.",
     )
+    title = param.String(default="", doc="Title of the heatmap.")
 
     def _setup(self) -> None:
         self.heatmap: Heatmap | None = None
         # The matrix does not depend on the height: resize the drawn heatmap
         # instead of computing the matrix again.
-        self.param.watch(self._resize, "height")
+        self.param.watch(self._restyle, ["height", "title"])
 
-    def _resize(self, event) -> None:
-        """Give the heatmap the new height, if there is one."""
+    def _restyle(self, *events) -> None:
+        """Give the heatmap the new height or title, if there is one."""
         if self.heatmap is not None:
-            self.heatmap.height = event.new
+            self.heatmap.param.update(
+                **{event.name: event.new for event in events}
+            )
 
     def _matrix(self, sample_sets: dict, labels: list[str]) -> pd.DataFrame:
         """Return the table to plot, labelled by `labels`."""
@@ -84,7 +87,9 @@ class _MatrixPlot(SampleSetsPlot):
         if self.ts is None or len(sample_sets) < 2:
             self.heatmap = None
             return [pn.pane.Markdown(NO_PLOT_TEXT)]
-        self.heatmap = Heatmap(data=self.data(), height=self.height)
+        self.heatmap = Heatmap(
+            data=self.data(), height=self.height, title=self.title
+        )
         return [
             self.heatmap,
             pn.pane.Markdown(self.caption, sizing_mode="stretch_width"),

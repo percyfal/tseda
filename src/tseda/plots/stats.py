@@ -20,7 +20,12 @@ from tseda.compute import (
     windows_from_size,
     zscore,
 )
-from tseda.widgets import AnnotationTrack, WindowedBoxplots, WindowedCurves
+from tseda.widgets import (
+    LEGEND_POSITIONS,
+    AnnotationTrack,
+    WindowedBoxplots,
+    WindowedCurves,
+)
 from tseda.widgets.annotation_track import check_annotations
 from tseda.widgets.boxplot import DEFAULT_COLORS, PANEL_WIDTH
 
@@ -167,6 +172,8 @@ def curves_and_boxplots(
     distribution="box",
     height=400,
     distribution_width=PANEL_WIDTH,
+    legend_position="bottom",
+    title="",
 ) -> pn.viewable.Viewable:
     """Show windowed curves with a boxplot of their values beside them.
 
@@ -195,6 +202,11 @@ def curves_and_boxplots(
             width). The panel has the same width for any number of curves.
         height: Height in pixels of the curves and the panel.
         distribution_width: Width in pixels of the panel beside the curves.
+        legend_position: Where to place the legend of the curves. With
+            annotations use "top", "bottom" or "inside": a legend on the
+            left or right narrows the plot area of the curves, which then
+            no longer lines up with the track.
+        title: Title of the curves; none by default.
 
     Returns:
         Row with the curves, which take most of the width, and the boxplot;
@@ -207,7 +219,8 @@ def curves_and_boxplots(
         "ylabel": ylabel,
         "y_range": y_range,
         "marked": marked,
-        "legend_position": "bottom",
+        "legend_position": legend_position,
+        "title": title,
         "height": height,
     }
     track = None
@@ -363,6 +376,8 @@ class _WindowedStatsPlot(HasControls, Viewer):
         "distribution",
         "height",
         "distribution_width",
+        "legend_position",
+        "title",
     )
 
     ts = param.ClassSelector(
@@ -449,6 +464,17 @@ class _WindowedStatsPlot(HasControls, Viewer):
             "take the rest of the width."
         ),
     )
+    legend_position = param.Selector(
+        default="bottom",
+        objects=LEGEND_POSITIONS,
+        doc=(
+            "Where to place the legend of the curves. With `annotations` "
+            "use top, bottom or inside: a legend on the left or right "
+            "narrows the plot area of the curves, which then no longer "
+            "lines up with the track."
+        ),
+    )
+    title = param.String(default="", doc="Title of the curves.")
 
     annotations = _Annotations(
         default=None,
@@ -719,6 +745,8 @@ class OnewayStatsPlot(ExcludesSampleSets, _WindowedStatsPlot):
             self.distribution,
             self.height,
             self.distribution_width,
+            self.legend_position,
+            self.title,
         )
         caption = self._caption(ONEWAY_FIG_TEXT[self.statistic])
         return [plots, *notes, caption]
@@ -981,6 +1009,8 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
             self.distribution,
             self.height,
             self.distribution_width,
+            self.legend_position,
+            self.title,
         )
         caption = self._caption(MULTIWAY_FIG_TEXT[self.statistic])
         return [plots, *notes, caption]

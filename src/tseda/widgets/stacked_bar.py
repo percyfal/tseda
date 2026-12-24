@@ -9,7 +9,12 @@ from bokeh.models import ColumnDataSource, FactorRange, HoverTool
 from bokeh.plotting import figure as bokeh_figure
 from panel.viewable import Viewer
 
-from ._helpers import check_unique_text, series_colors
+from ._helpers import (
+    LEGEND_POSITIONS,
+    check_unique_text,
+    place_legend,
+    series_colors,
+)
 
 SORT_ORDERS = ["Ascending", "Descending"]
 
@@ -90,6 +95,12 @@ class StackedBar(Viewer):
         default="Ascending", objects=SORT_ORDERS, doc="Direction of sorting"
     )
     ylabel = param.String(default="Proportion", doc="y axis label")
+    title = param.String(default="", doc="Plot title")
+    legend_position = param.Selector(
+        default="right",
+        objects=LEGEND_POSITIONS,
+        doc="Where to place the legend.",
+    )
     height = param.Integer(default=400, bounds=(50, None), doc="Plot height")
 
     def __init__(self, **params):
@@ -113,6 +124,8 @@ class StackedBar(Viewer):
         "sort_by",
         "sort_order",
         "ylabel",
+        "title",
+        "legend_position",
         "height",
         watch=True,
     )
@@ -255,6 +268,7 @@ class StackedBar(Viewer):
             sizing_mode="stretch_width",
             tools="xpan,xwheel_zoom,box_select,save,reset",
             y_axis_label=self.ylabel,
+            title=self.title or None,
         )
         fig.axis.major_tick_line_color = None
         fig.axis.minor_tick_line_color = None
@@ -292,8 +306,7 @@ class StackedBar(Viewer):
             line_width=0.5,
             fill_alpha=0.5,
         )
-        fig.add_layout(fig.legend[0], "right")
-        fig.legend[0].label_text_font_size = "12pt"
+        place_legend(fig, self.legend_position)
 
     def _add_hover(
         self, fig: bokeh_figure, series: dict[str, Hashable]
