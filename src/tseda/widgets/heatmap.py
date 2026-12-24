@@ -50,6 +50,7 @@ class Heatmap(Viewer):
     xlabel = param.String(default="", doc="x axis label")
     ylabel = param.String(default="", doc="y axis label")
     clabel = param.String(default="", doc="Colour bar title")
+    title = param.String(default="", doc="Plot title")
     height = param.Integer(default=300, bounds=(50, None), doc="Plot height")
 
     def __init__(self, **params):
@@ -60,7 +61,14 @@ class Heatmap(Viewer):
         )
 
     @param.depends(
-        "data", "cmap", "xlabel", "ylabel", "clabel", "height", watch=True
+        "data",
+        "cmap",
+        "title",
+        "xlabel",
+        "ylabel",
+        "clabel",
+        "height",
+        watch=True,
     )
     def _update(self) -> None:
         self._pane.object = self.heatmap()
@@ -103,6 +111,7 @@ class Heatmap(Viewer):
         return element.opts(
             cmap=self.cmap,
             colorbar=True,
+            title=self.title,
             clabel=self.clabel,
             tools=["hover"],
             xlabel=self.xlabel,

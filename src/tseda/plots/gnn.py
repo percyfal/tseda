@@ -6,7 +6,7 @@ import param
 from bokeh.models import DataRange1d
 
 from tseda.compute import gnn_haplotypes, gnn_samples, windows_from_size
-from tseda.widgets import StackedArea, StackedBar
+from tseda.widgets import LEGEND_POSITIONS, StackedArea, StackedBar
 
 from ._base import SampleSetsPlot
 
@@ -82,12 +82,18 @@ class GNNHaplotypePlot(_GNNPlot):
         "window_size",
         "link_x_axes",
         "height",
+        "legend_position",
     )
 
     height = param.Integer(
         default=300,
         bounds=(50, None),
         doc="Height in pixels of the plot of each haplotype.",
+    )
+    legend_position = param.Selector(
+        default="right",
+        objects=LEGEND_POSITIONS,
+        doc="Where to place the legend.",
     )
     nodes = param.List(
         default=[],
@@ -178,6 +184,7 @@ class GNNHaplotypePlot(_GNNPlot):
                 colors=colors,
                 x_range=x_range,
                 height=self.height,
+                legend_position=self.legend_position,
             )
             for node in nodes
         ]
@@ -220,12 +227,20 @@ class GNNBarPlot(_GNNPlot):
         "sorting",
         "sort_order",
         "height",
+        "title",
+        "legend_position",
     )
 
     height = param.Integer(
         default=400,
         bounds=(50, None),
         doc="Height in pixels of the bars.",
+    )
+    title = param.String(default="", doc="Title of the bars.")
+    legend_position = param.Selector(
+        default="right",
+        objects=LEGEND_POSITIONS,
+        doc="Where to place the legend.",
     )
     individual_names = param.Dict(
         default={},
@@ -371,6 +386,8 @@ class GNNBarPlot(_GNNPlot):
             sort_by=self.sorting or None,
             sort_order=self.sort_order,
             height=self.height,
+            title=self.title,
+            legend_position=self.legend_position,
         )
         self._show(bars)
         return [bars, pn.pane.Markdown(BAR_TEXT)]

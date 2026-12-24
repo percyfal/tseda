@@ -110,7 +110,9 @@ height of the curves and the panel beside them, `distribution_width` the
 width of that panel (the curves take the rest), and `distribution="none"`
 removes the panel. Other plots have a `height` too (the map, the PCA plot,
 the GNN plots and the heatmaps), and the density plot has `panel_width` and
-`panel_height`. They are not among the `controls`.
+`panel_height`. The plots with a legend have `legend_position` (`"right"`,
+`"left"`, `"top"`, `"bottom"` or `"inside"`), and the statistics, PCA, GNN bar
+and heatmap plots have a `title`. None of these are among the `controls`.
 
 ```{python }
 slim = OnewayStatsPlot(
@@ -120,6 +122,8 @@ slim = OnewayStatsPlot(
     window_size=50_000,
     height=250,
     distribution="none",
+    legend_position="right",
+    title="Diversity along the genome",
 )
 slim
 ```

@@ -6,7 +6,7 @@ import panel as pn
 import param
 
 from tseda.compute import sample_pca
-from tseda.widgets import Scatter
+from tseda.widgets import LEGEND_POSITIONS, Scatter
 
 from ._base import SampleSetsPlot
 
@@ -69,6 +69,8 @@ class PCAPlot(SampleSetsPlot):
         "x_component",
         "y_component",
         "height",
+        "title",
+        "legend_position",
     )
 
     colors = param.Dict(
@@ -82,6 +84,12 @@ class PCAPlot(SampleSetsPlot):
         default=400,
         bounds=(50, None),
         doc="Height in pixels of the plot.",
+    )
+    title = param.String(default="", doc="Title of the plot.")
+    legend_position = param.Selector(
+        default="right",
+        objects=LEGEND_POSITIONS,
+        doc="Where to place the legend.",
     )
     centre = param.Boolean(
         default=True,
@@ -195,6 +203,8 @@ class PCAPlot(SampleSetsPlot):
             hover=["node", "individual"],
             colors=self.colors,
             height=self.height,
+            title=self.title,
+            legend_position=self.legend_position,
         )
         shares = ", ".join(
             _label(number, explained)

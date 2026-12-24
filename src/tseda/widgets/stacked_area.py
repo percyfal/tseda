@@ -8,7 +8,12 @@ from bokeh.models import BasicTickFormatter, Range
 from bokeh.plotting import figure as bokeh_figure
 from panel.viewable import Viewer
 
-from ._helpers import check_unique_text, series_colors
+from ._helpers import (
+    LEGEND_POSITIONS,
+    check_unique_text,
+    place_legend,
+    series_colors,
+)
 
 
 class StackedArea(Viewer):
@@ -56,6 +61,12 @@ class StackedArea(Viewer):
     )
     xlabel = param.String(default="Position", doc="x axis label")
     ylabel = param.String(default="Proportion", doc="y axis label")
+    title = param.String(default="", doc="Plot title")
+    legend_position = param.Selector(
+        default="right",
+        objects=LEGEND_POSITIONS,
+        doc="Where to place the legend.",
+    )
     height = param.Integer(default=300, bounds=(50, None), doc="Plot height")
     x_range = param.ClassSelector(
         class_=Range,
@@ -75,7 +86,15 @@ class StackedArea(Viewer):
         self._pane.object = self.figure()
 
     @param.depends(
-        "data", "colors", "xlabel", "ylabel", "height", "x_range", watch=True
+        "data",
+        "colors",
+        "title",
+        "legend_position",
+        "xlabel",
+        "ylabel",
+        "height",
+        "x_range",
+        watch=True,
     )
     def _update(self) -> None:
         self._pane.object = self.figure()
@@ -111,8 +130,7 @@ class StackedArea(Viewer):
             legend_label=[str(column) for column in names.values()],
             fill_alpha=0.5,
         )
-        fig.add_layout(fig.legend[0], "right")
-        fig.legend[0].label_text_font_size = "12pt"
+        place_legend(fig, self.legend_position)
         return fig
 
     def _empty_figure(self) -> bokeh_figure:
@@ -124,6 +142,7 @@ class StackedArea(Viewer):
             height=self.height,
             sizing_mode="stretch_width",
             tools="xpan,xwheel_zoom,box_select,save,reset",
+            title=self.title or None,
             x_axis_label=self.xlabel,
             y_axis_label=self.ylabel,
             y_range=(0, 1),

@@ -5,6 +5,42 @@ from collections.abc import Hashable, Iterable, Mapping, Sequence
 
 import colorcet as cc
 
+# Where a legend can be placed; "inside" puts it in the plot area.
+LEGEND_POSITIONS = ["right", "left", "top", "bottom", "inside"]
+
+# The side of a Bokeh figure that each outside position stands for.
+_BOKEH_SIDES = {
+    "right": "right",
+    "left": "left",
+    "top": "above",
+    "bottom": "below",
+}
+
+
+def place_legend(figure, position: str) -> None:
+    """Place the legend of a Bokeh figure.
+
+    Args:
+        figure: Bokeh figure with a legend (made by `legend_label`).
+        position: One of `LEGEND_POSITIONS`. "inside" keeps the legend in
+            the plot area, in its top right corner; the others put it
+            outside, next to the axis on that side.
+
+    Examples:
+        >>> from bokeh.plotting import figure
+        >>> fig = figure()
+        >>> _ = fig.line([0, 1], [0, 1], legend_label="a")
+        >>> place_legend(fig, "bottom")
+        >>> [type(item).__name__ for item in fig.below]
+        ['LinearAxis', 'Legend']
+    """
+    legend = figure.legend[0]
+    if position == "inside":
+        legend.location = "top_right"
+    else:
+        figure.add_layout(legend, _BOKEH_SIDES[position])
+    legend.label_text_font_size = "12pt"
+
 
 def check_unique_text(labels: Iterable[Hashable], widget: str, kind: str):
     """Check that labels stay distinct once converted to text.
