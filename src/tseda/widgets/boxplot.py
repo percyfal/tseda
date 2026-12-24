@@ -122,6 +122,9 @@ class WindowedBoxplots(Viewer):
         ),
     )
     height = param.Integer(default=400, bounds=(50, None), doc="Plot height")
+    width = param.Integer(
+        default=PANEL_WIDTH, bounds=(50, None), doc="Plot width"
+    )
     show_boxes = param.Boolean(
         default=True, doc="Draw the boxes. Turn off to show only violins."
     )
@@ -159,6 +162,7 @@ class WindowedBoxplots(Viewer):
         "data",
         "colors",
         "height",
+        "width",
         "y_range",
         "show_boxes",
         "violins",
@@ -243,7 +247,7 @@ class WindowedBoxplots(Viewer):
             xrotation=45,
             show_legend=False,
             height=self.height,
-            width=PANEL_WIDTH,
+            width=self.width,
         )
         hooks = []
         if not self.show_boxes:

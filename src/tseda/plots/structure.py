@@ -6,6 +6,7 @@ Todo:
 
 import pandas as pd
 import panel as pn
+import param
 
 from tseda.compute import fst_matrix, gnn_mean
 from tseda.widgets import Heatmap
@@ -38,8 +39,22 @@ class _MatrixPlot(SampleSetsPlot):
 
     caption = ""
 
+    height = param.Integer(
+        default=300,
+        bounds=(50, None),
+        doc="Height in pixels of the heatmap.",
+    )
+
     def _setup(self) -> None:
         self.heatmap: Heatmap | None = None
+        # The matrix does not depend on the height: resize the drawn heatmap
+        # instead of computing the matrix again.
+        self.param.watch(self._resize, "height")
+
+    def _resize(self, event) -> None:
+        """Give the heatmap the new height, if there is one."""
+        if self.heatmap is not None:
+            self.heatmap.height = event.new
 
     def _matrix(self, sample_sets: dict, labels: list[str]) -> pd.DataFrame:
         """Return the table to plot, labelled by `labels`."""
@@ -69,7 +84,7 @@ class _MatrixPlot(SampleSetsPlot):
         if self.ts is None or len(sample_sets) < 2:
             self.heatmap = None
             return [pn.pane.Markdown(NO_PLOT_TEXT)]
-        self.heatmap = Heatmap(data=self.data())
+        self.heatmap = Heatmap(data=self.data(), height=self.height)
         return [
             self.heatmap,
             pn.pane.Markdown(self.caption, sizing_mode="stretch_width"),

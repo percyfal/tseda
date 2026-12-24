@@ -68,6 +68,7 @@ class PCAPlot(SampleSetsPlot):
         "num_components",
         "x_component",
         "y_component",
+        "height",
     )
 
     colors = param.Dict(
@@ -76,6 +77,11 @@ class PCAPlot(SampleSetsPlot):
             "Mapping from sample set name to colour. Names without an "
             "entry get a colour from a default palette."
         ),
+    )
+    height = param.Integer(
+        default=400,
+        bounds=(50, None),
+        doc="Height in pixels of the plot.",
     )
     centre = param.Boolean(
         default=True,
@@ -188,6 +194,7 @@ class PCAPlot(SampleSetsPlot):
             grouplabel="Sample set",
             hover=["node", "individual"],
             colors=self.colors,
+            height=self.height,
         )
         shares = ", ".join(
             _label(number, explained)

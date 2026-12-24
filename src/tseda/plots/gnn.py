@@ -76,8 +76,19 @@ class GNNHaplotypePlot(_GNNPlot):
         (2, 2)
     """
 
-    _watched = (*_GNNPlot._watched, "nodes", "window_size", "link_x_axes")
+    _watched = (
+        *_GNNPlot._watched,
+        "nodes",
+        "window_size",
+        "link_x_axes",
+        "height",
+    )
 
+    height = param.Integer(
+        default=300,
+        bounds=(50, None),
+        doc="Height in pixels of the plot of each haplotype.",
+    )
     nodes = param.List(
         default=[],
         doc=(
@@ -166,6 +177,7 @@ class GNNHaplotypePlot(_GNNPlot):
                 data=data.xs(node, level="node"),
                 colors=colors,
                 x_range=x_range,
+                height=self.height,
             )
             for node in nodes
         ]
@@ -207,8 +219,14 @@ class GNNBarPlot(_GNNPlot):
         "individual_names",
         "sorting",
         "sort_order",
+        "height",
     )
 
+    height = param.Integer(
+        default=400,
+        bounds=(50, None),
+        doc="Height in pixels of the bars.",
+    )
     individual_names = param.Dict(
         default={},
         doc=(
@@ -352,6 +370,7 @@ class GNNBarPlot(_GNNPlot):
             colors=self._label_colors(sample_sets),
             sort_by=self.sorting or None,
             sort_order=self.sort_order,
+            height=self.height,
         )
         self._show(bars)
         return [bars, pn.pane.Markdown(BAR_TEXT)]
