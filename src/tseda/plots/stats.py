@@ -165,6 +165,8 @@ def curves_and_boxplots(
     length=None,
     x_range=None,
     distribution="box",
+    height=400,
+    distribution_width=PANEL_WIDTH,
 ) -> pn.viewable.Viewable:
     """Show windowed curves with a boxplot of their values beside them.
 
@@ -189,8 +191,10 @@ def curves_and_boxplots(
             annotations a range from 0 to `length`.
         distribution: What the panel beside the curves shows: `"box"`
             (boxes), `"violin"` (violins, the density of the values) or
-            `"both"`. The panel has the same width for any number of
-            curves.
+            `"both"`, or `"none"` (no panel, so the curves take the whole
+            width). The panel has the same width for any number of curves.
+        height: Height in pixels of the curves and the panel.
+        distribution_width: Width in pixels of the panel beside the curves.
 
     Returns:
         Row with the curves, which take most of the width, and the boxplot;
@@ -204,6 +208,7 @@ def curves_and_boxplots(
         "y_range": y_range,
         "marked": marked,
         "legend_position": "bottom",
+        "height": height,
     }
     track = None
     if annotations is not None and len(annotations) > 0:
@@ -222,6 +227,8 @@ def curves_and_boxplots(
     if x_range is not None:
         curve_options["x_range"] = x_range
     curves = WindowedCurves(**curve_options)
+    if distribution == "none":
+        return _curves_alone(curves, track)
     violins = None
     if distribution in ("violin", "both"):
         violins = violin_outlines(data)
@@ -231,6 +238,8 @@ def curves_and_boxplots(
         y_range=y_range,
         show_boxes=distribution != "violin",
         violins=violins,
+        height=height,
+        width=distribution_width,
     )
     row = pn.Row(curves, boxes, sizing_mode="stretch_width")
     if track is None:
@@ -240,7 +249,25 @@ def curves_and_boxplots(
     # right, the width of the boxplot and the margins around it, so that it
     # is as wide as the curves.
     left = pn.Spacer(width=PANE_MARGIN, height=0)
-    right = pn.Spacer(width=PANEL_WIDTH + 3 * PANE_MARGIN, height=0)
+    right = pn.Spacer(width=distribution_width + 3 * PANE_MARGIN, height=0)
+    return pn.Column(
+        pn.Row(left, track, right, sizing_mode="stretch_width"),
+        row,
+        sizing_mode="stretch_width",
+    )
+
+
+def _curves_alone(curves, track) -> pn.viewable.Viewable:
+    """Lay out the curves without a panel beside them, below the track.
+
+    The curves are a pane with Panel's default margin of 10 pixels, so the
+    track gets the same space on both sides to be as wide as the curves.
+    """
+    row = pn.Row(curves, sizing_mode="stretch_width")
+    if track is None:
+        return row
+    left = pn.Spacer(width=PANE_MARGIN, height=0)
+    right = pn.Spacer(width=PANE_MARGIN, height=0)
     return pn.Column(
         pn.Row(left, track, right, sizing_mode="stretch_width"),
         row,
@@ -334,6 +361,8 @@ class _WindowedStatsPlot(HasControls, Viewer):
         "annotations",
         "x_range",
         "distribution",
+        "height",
+        "distribution_width",
     )
 
     ts = param.ClassSelector(
@@ -399,12 +428,25 @@ class _WindowedStatsPlot(HasControls, Viewer):
     )
 
     distribution = param.Selector(
-        objects=["box", "violin", "both"],
+        objects=["box", "violin", "both", "none"],
         default="box",
         doc=(
             "What the panel beside the curves shows for each curve: a box "
             "(median, quartiles, whiskers, outliers), a violin (the "
-            "density of the window values) or both."
+            "density of the window values), both, or `none` for no panel."
+        ),
+    )
+    height = param.Integer(
+        default=400,
+        bounds=(50, None),
+        doc="Height in pixels of the curves and of the panel beside them.",
+    )
+    distribution_width = param.Integer(
+        default=PANEL_WIDTH,
+        bounds=(50, None),
+        doc=(
+            "Width in pixels of the panel beside the curves; the curves "
+            "take the rest of the width."
         ),
     )
 
@@ -675,6 +717,8 @@ class OnewayStatsPlot(ExcludesSampleSets, _WindowedStatsPlot):
             self.ts.sequence_length,
             self.x_range,
             self.distribution,
+            self.height,
+            self.distribution_width,
         )
         caption = self._caption(ONEWAY_FIG_TEXT[self.statistic])
         return [plots, *notes, caption]
@@ -935,6 +979,8 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
             self.ts.sequence_length,
             self.x_range,
             self.distribution,
+            self.height,
+            self.distribution_width,
         )
         caption = self._caption(MULTIWAY_FIG_TEXT[self.statistic])
         return [plots, *notes, caption]

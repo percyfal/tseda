@@ -57,8 +57,13 @@ class MapPlot(HasControls, Viewer):
         [7, 8]
     """
 
-    _watched = ("locations", "details", "tiles", "zoom")
+    _watched = ("locations", "details", "tiles", "zoom", "height")
 
+    height = param.Integer(
+        default=600,
+        bounds=(50, None),
+        doc="Height in pixels of the map.",
+    )
     locations = param.DataFrame(
         default=None,
         doc=(
@@ -158,6 +163,7 @@ class MapPlot(HasControls, Viewer):
             data=points,
             details=details,
             tiles=TILES[self.tiles],
+            height=self.height,
             x_range=x_range,
             y_range=y_range,
         )

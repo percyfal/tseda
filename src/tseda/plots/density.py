@@ -83,8 +83,20 @@ class DensityPlot(ExcludesSampleSets, SampleSetsPlot):
         "window_sizes",
         "z_transform",
         "excluded",
+        "panel_width",
+        "panel_height",
     )
 
+    panel_width = param.Integer(
+        default=300,
+        bounds=(50, None),
+        doc="Width in pixels of the plot area of each panel of the grid.",
+    )
+    panel_height = param.Integer(
+        default=200,
+        bounds=(50, None),
+        doc="Height in pixels of the plot area of each panel of the grid.",
+    )
     colors = param.Dict(
         default={},
         doc=(
@@ -237,6 +249,8 @@ class DensityPlot(ExcludesSampleSets, SampleSetsPlot):
             window_size_label(size) for size in table["window_size"]
         ]
         self.grid = DensityGrid(
+            width=self.panel_width,
+            height=self.panel_height,
             data=table,
             row="mode",
             column="window",
