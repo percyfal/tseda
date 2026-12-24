@@ -23,6 +23,12 @@ DATA = pd.DataFrame({"a": [1.0, 2.0], "b": [2.0, 1.0]}, index=[0, 50])
 COLORS = {"a": "red", "b": "blue"}
 
 
+def curves_of(row):
+    """Return the plotted values of each curve of the first pane of `row`."""
+    figure = hv.render(row[0].object)
+    return [list(r.data_source.data["statistic"]) for r in figure.renderers]
+
+
 def locations():
     return pd.DataFrame(
         {"longitude": [10.0, 11.0], "latitude": [50.0, 51.0]}, index=[7, 8]
@@ -56,6 +62,7 @@ def test_no_panel_leaves_the_curves_alone():
     row = curves_and_boxplots(DATA, COLORS, "y", distribution="none")
     assert isinstance(row, pn.Row)
     assert len(row) == 1
+    assert curves_of(row) == [[1.0, 2.0], [2.0, 1.0]]
 
 
 def test_no_panel_gives_the_track_the_width_of_the_curves():
@@ -63,6 +70,12 @@ def test_no_panel_gives_the_track_the_width_of_the_curves():
         DATA, COLORS, "y", annotations=GENES, length=100, distribution="none"
     )
     assert len(drawn[1]) == 1
+    assert curves_of(drawn[1]) == [[1.0, 2.0], [2.0, 1.0]]
+    track = drawn[0][1].object
+    assert list(track.renderers[0].data_source.data["start"]) == [10, 30]
+    assert list(track.renderers[0].data_source.data["end"]) == [20, 40]
+    curves = hv.render(drawn[1][0].object)
+    assert curves.x_range is track.x_range
     assert drawn[0][0].width == PANE_MARGIN
     assert drawn[0][2].width == PANE_MARGIN
     # A Panel object is drawn once; one spacer on both sides shifts the track.
@@ -95,7 +108,9 @@ def test_the_statistics_plots_redraw_when_a_size_or_the_panel_changes(
     plot.height = 220
     assert hv.render(plot.__panel__()[0][0].object).height == 220
     plot.distribution = "none"
-    assert len(plot.__panel__()[0]) == 1
+    row = plot.__panel__()[0]
+    assert len(row) == 1
+    assert len(curves_of(row)) > 0
     plot.distribution = "box"
     plot.distribution_width = 150
     assert hv.render(plot.__panel__()[0][1].object).width == 150
@@ -139,6 +154,25 @@ def test_the_heatmap_has_the_height_asked_for(small_ts):
     plot = GNNClusterPlot(ts=small_ts, sample_sets=SETS, height=200)
     assert plot.heatmap.height == 200
     plot.height = 240
+    assert plot.heatmap.height == 240
+
+
+def test_a_new_height_does_not_compute_the_matrix_again(small_ts):
+    plot = GNNClusterPlot(ts=small_ts, sample_sets=SETS)
+    heatmap = plot.heatmap
+    computed = []
+    plot.data = lambda: computed.append(1)
+    plot.height = 240
+    assert plot.heatmap is heatmap
+    assert heatmap.height == 240
+    assert computed == []
+
+
+def test_a_new_height_is_kept_when_there_is_no_heatmap(small_ts):
+    plot = GNNClusterPlot(ts=small_ts, sample_sets={"a": [0, 1]})
+    assert plot.heatmap is None
+    plot.height = 240
+    plot.sample_sets = SETS
     assert plot.heatmap.height == 240
 
 

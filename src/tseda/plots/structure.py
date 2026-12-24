@@ -37,8 +37,6 @@ class _MatrixPlot(SampleSetsPlot):
             drawn (fewer than two sample sets).
     """
 
-    _watched = (*SampleSetsPlot._watched, "height")
-
     caption = ""
 
     height = param.Integer(
@@ -49,6 +47,14 @@ class _MatrixPlot(SampleSetsPlot):
 
     def _setup(self) -> None:
         self.heatmap: Heatmap | None = None
+        # The matrix does not depend on the height: resize the drawn heatmap
+        # instead of computing the matrix again.
+        self.param.watch(self._resize, "height")
+
+    def _resize(self, event) -> None:
+        """Give the heatmap the new height, if there is one."""
+        if self.heatmap is not None:
+            self.heatmap.height = event.new
 
     def _matrix(self, sample_sets: dict, labels: list[str]) -> pd.DataFrame:
         """Return the table to plot, labelled by `labels`."""
