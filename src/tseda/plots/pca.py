@@ -62,7 +62,6 @@ class PCAPlot(SampleSetsPlot):
     """
 
     _watched = (
-        *SampleSetsPlot._watched,
         "colors",
         "centre",
         "num_components",

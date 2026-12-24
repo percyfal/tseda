@@ -4,13 +4,12 @@ import pandas as pd
 import panel as pn
 import param
 import xyzservices.providers as xyz
-from panel.viewable import Viewer
 
 from tseda.compute import lonlat_to_mercator, mercator_extent
 from tseda.widgets import SampleMap
 from tseda.widgets.sample_map import WORLD_X, WORLD_Y
 
-from ._base import HasControls
+from ._base import BasePlot
 
 TILES = {
     "WorldImagery": xyz.Esri.WorldImagery,
@@ -24,7 +23,7 @@ TILES = {
 """The map tiles to choose from, by name."""
 
 
-class MapPlot(HasControls, Viewer):
+class MapPlot(BasePlot):
     """Plot the sampling locations of individuals on map tiles.
 
     Each row of `locations` is a point, for example an individual, with its
@@ -102,14 +101,10 @@ class MapPlot(HasControls, Viewer):
         ),
     )
 
-    def __init__(self, **params):
-        """Create the plot and draw it."""
-        super().__init__(**params)
+    def _setup(self) -> None:
         self.view = SampleMap(highlighted=list(self.highlighted))
-        self.param.watch(self._update, list(self._watched))
         self.param.watch(self._to_view, "highlighted")
         self.view.param.watch(self._from_view, "highlighted")
-        self._redraw()
 
     @property
     def controls(self) -> pn.Column:
@@ -172,10 +167,6 @@ class MapPlot(HasControls, Viewer):
         """Return the x and y range to open the map at."""
         extent = mercator_extent(points.x, points.y) if self.zoom else None
         return (WORLD_X, WORLD_Y) if extent is None else extent
-
-    def _update(self, *events) -> None:
-        """Redraw after a change; one call serves a batched update."""
-        self._redraw()
 
     def _to_view(self, event) -> None:
         if list(event.new) != list(self.view.highlighted):
