@@ -17,6 +17,26 @@ _BOKEH_SIDES = {
 }
 
 
+def holoviews_legend_position(position: str) -> str:
+    """Return the HoloViews name of a legend position.
+
+    HoloViews has no "inside"; it places such a legend in a corner.
+
+    Args:
+        position: One of `LEGEND_POSITIONS`.
+
+    Returns:
+        The position as the `legend_position` option of HoloViews has it.
+
+    Examples:
+        >>> holoviews_legend_position("inside")
+        'top_right'
+        >>> holoviews_legend_position("bottom")
+        'bottom'
+    """
+    return "top_right" if position == "inside" else position
+
+
 def place_legend(figure, position: str) -> None:
     """Place the legend of a Bokeh figure.
 

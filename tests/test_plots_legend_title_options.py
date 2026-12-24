@@ -35,10 +35,18 @@ BARS = pd.DataFrame(
 
 
 def side_of_legend(figure) -> str:
-    """Return the side of a Bokeh figure that has the legend."""
+    """Return the side of a Bokeh figure that has the legend.
+
+    "inside" is answered only for a legend in the plot area, at the top
+    right, with items; a figure without a legend raises.
+    """
     for side in ("left", "right", "above", "below"):
         if any(isinstance(m, Legend) for m in getattr(figure, side)):
             return side
+    legends = [m for m in figure.center if isinstance(m, Legend)]
+    assert len(legends) == 1, "the figure has no legend"
+    assert legends[0].items, "the legend has no items"
+    assert legends[0].location == "top_right"
     return "inside"
 
 
@@ -91,7 +99,27 @@ def test_the_scatter_places_the_legend(position):
     data = pd.DataFrame({"x": [0.0, 1.0], "y": [1.0, 0.0], "g": ["a", "b"]})
     scatter = Scatter(data=data, x="x", y="y", group="g")
     scatter.legend_position = position
-    assert scatter.scatter().opts.get().kwargs["legend_position"] == position
+    figure = hv.render(scatter._pane.object)
+    assert side_of_legend(figure) == SIDES[position]
+
+
+@pytest.mark.parametrize("position", LEGEND_POSITIONS)
+def test_the_curves_place_the_legend(position):
+    curves = WindowedCurves(data=DATA, legend_position=position)
+    assert side_of_legend(hv.render(curves.curves())) == SIDES[position]
+
+
+@pytest.mark.parametrize("position", LEGEND_POSITIONS)
+def test_the_plots_that_pass_the_position_on_can_draw_it(position, small_ts):
+    pca = PCAPlot(ts=small_ts, sample_sets=SETS, legend_position=position)
+    assert (
+        side_of_legend(hv.render(pca.scatter._pane.object)) == SIDES[position]
+    )
+    stats = OnewayStatsPlot(
+        ts=small_ts, sample_sets=SETS, window_size=10, legend_position=position
+    )
+    figure = curves_figure(stats.__panel__()[0])
+    assert side_of_legend(figure) == SIDES[position]
 
 
 def test_the_heatmap_has_the_title_asked_for():

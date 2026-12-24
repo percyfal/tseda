@@ -202,7 +202,10 @@ def curves_and_boxplots(
             width). The panel has the same width for any number of curves.
         height: Height in pixels of the curves and the panel.
         distribution_width: Width in pixels of the panel beside the curves.
-        legend_position: Where to place the legend of the curves.
+        legend_position: Where to place the legend of the curves. With
+            annotations use "top", "bottom" or "inside": a legend on the
+            left or right narrows the plot area of the curves, which then
+            no longer lines up with the track.
         title: Title of the curves; none by default.
 
     Returns:
@@ -464,7 +467,12 @@ class _WindowedStatsPlot(HasControls, Viewer):
     legend_position = param.Selector(
         default="bottom",
         objects=LEGEND_POSITIONS,
-        doc="Where to place the legend of the curves.",
+        doc=(
+            "Where to place the legend of the curves. With `annotations` "
+            "use top, bottom or inside: a legend on the left or right "
+            "narrows the plot area of the curves, which then no longer "
+            "lines up with the track."
+        ),
     )
     title = param.String(default="", doc="Title of the curves.")
 

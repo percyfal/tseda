@@ -8,7 +8,7 @@ import param
 from bokeh.models import Range
 from panel.viewable import Viewer
 
-from ._helpers import LEGEND_POSITIONS
+from ._helpers import LEGEND_POSITIONS, holoviews_legend_position
 
 
 def share_y_range(y_range: Range):
@@ -181,7 +181,7 @@ class WindowedCurves(Viewer):
             curves += self._make_markers(position, statistic)
         overlay = hv.Overlay(curves).opts(
             title=self.title,
-            legend_position=self.legend_position,
+            legend_position=holoviews_legend_position(self.legend_position),
             height=self.height,
             responsive=True,
         )
