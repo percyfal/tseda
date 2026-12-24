@@ -8,7 +8,7 @@ from panel.viewable import Viewer
 
 from ._helpers import (
     LEGEND_POSITIONS,
-    holoviews_legend_position,
+    holoviews_legend_options,
     series_colors,
 )
 
@@ -145,7 +145,7 @@ class Scatter(Viewer):
         group = hv.Dimension("group", label=self.grouplabel or self.group)
         return hv.NdOverlay(elements, kdims=[group], sort=False).opts(
             title=self.title,
-            legend_position=holoviews_legend_position(self.legend_position),
+            **holoviews_legend_options(self.legend_position),
             height=self.height,
             responsive=True,
         )

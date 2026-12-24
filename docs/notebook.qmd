@@ -110,10 +110,11 @@ height of the curves and the panel beside them, `distribution_width` the
 width of that panel (the curves take the rest), and `distribution="none"`
 removes the panel. Other plots have a `height` too (the map, the PCA plot,
 the GNN plots and the heatmaps), and the density plot has `panel_width` and
-`panel_height`. The statistics, PCA and GNN plots have `legend_position` (`"right"`,
-`"left"`, `"top"`, `"bottom"` or `"inside"`; with a gene track use `"top"`,
-`"bottom"` or `"inside"`, as a legend at the side shifts the curves away from
-the track). The density plot keeps its legend below the grid. The statistics,
+`panel_height`. The statistics, PCA and GNN plots have `legend_position`
+(`"right"`, `"left"`, `"top"`, `"bottom"`, `"inside"` or `"none"` to hide it;
+with a gene track use `"top"`, `"bottom"`, `"inside"` or `"none"`, as a legend
+at the side shifts the curves away from the track). The density plot keeps
+its legend below the grid. The statistics,
 PCA, GNN bar and heatmap plots have a `title`. None of these are among the
 `controls`.
 
