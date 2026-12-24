@@ -38,15 +38,25 @@ def side_of_legend(figure) -> str:
     """Return the side of a Bokeh figure that has the legend.
 
     "inside" is answered only for a legend in the plot area, at the top
-    right, with items; a figure without a legend raises.
+    right. "none" is answered when the figure has no legend, or only hidden
+    or empty ones (HoloViews leaves an empty legend when it hides it).
     """
-    for side in ("left", "right", "above", "below"):
-        if any(isinstance(m, Legend) for m in getattr(figure, side)):
+    sides = ("left", "right", "above", "below")
+    legends = {
+        side: [m for m in getattr(figure, side) if isinstance(m, Legend)]
+        for side in (*sides, "center")
+    }
+    shown = {
+        side: [m for m in found if m.visible and m.items]
+        for side, found in legends.items()
+    }
+    for side in sides:
+        if shown[side]:
             return side
-    legends = [m for m in figure.center if isinstance(m, Legend)]
-    assert len(legends) == 1, "the figure has no legend"
-    assert legends[0].items, "the legend has no items"
-    assert legends[0].location == "top_right"
+    if not shown["center"]:
+        return "none"
+    assert len(shown["center"]) == 1
+    assert shown["center"][0].location == "top_right"
     return "inside"
 
 
@@ -64,6 +74,7 @@ SIDES = {
     "top": "above",
     "bottom": "below",
     "inside": "inside",
+    "none": "none",
 }
 
 
@@ -237,3 +248,18 @@ def test_a_new_title_does_not_compute_the_matrix_again(small_ts):
     assert plot.heatmap is heatmap
     assert heatmap.title == "GNN"
     assert computed == []
+
+
+def test_a_hidden_legend_is_not_drawn_beside_the_gene_track():
+    row = curves_and_boxplots(DATA, COLORS, "y", legend_position="none")
+    assert side_of_legend(curves_figure(row)) == "none"
+
+
+def test_a_figure_without_a_legend_is_not_taken_for_a_placed_one():
+    figure = hv.render(
+        WindowedCurves(data=DATA, legend_position="none").curves()
+    )
+    assert side_of_legend(figure) == "none"
+    assert (
+        side_of_legend(hv.render(WindowedCurves(data=DATA).curves())) != "none"
+    )

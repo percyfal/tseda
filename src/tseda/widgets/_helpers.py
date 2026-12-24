@@ -5,8 +5,9 @@ from collections.abc import Hashable, Iterable, Mapping, Sequence
 
 import colorcet as cc
 
-# Where a legend can be placed; "inside" puts it in the plot area.
-LEGEND_POSITIONS = ["right", "left", "top", "bottom", "inside"]
+# Where a legend can be placed; "inside" puts it in the plot area and
+# "none" hides it.
+LEGEND_POSITIONS = ["right", "left", "top", "bottom", "inside", "none"]
 
 # The side of a Bokeh figure that each outside position stands for.
 _BOKEH_SIDES = {
@@ -17,24 +18,32 @@ _BOKEH_SIDES = {
 }
 
 
-def holoviews_legend_position(position: str) -> str:
-    """Return the HoloViews name of a legend position.
+def holoviews_legend_options(position: str) -> dict:
+    """Return the HoloViews options that place the legend.
 
-    HoloViews has no "inside"; it places such a legend in a corner.
+    HoloViews has no "inside" (it places such a legend in a corner) and
+    hides a legend with a separate option.
 
     Args:
         position: One of `LEGEND_POSITIONS`.
 
     Returns:
-        The position as the `legend_position` option of HoloViews has it.
+        Keyword arguments for `.opts()`: `legend_position`, or
+        `show_legend=False` to hide the legend.
 
     Examples:
-        >>> holoviews_legend_position("inside")
-        'top_right'
-        >>> holoviews_legend_position("bottom")
-        'bottom'
+        >>> holoviews_legend_options("inside")
+        {'legend_position': 'top_right'}
+        >>> holoviews_legend_options("bottom")
+        {'legend_position': 'bottom'}
+        >>> holoviews_legend_options("none")
+        {'show_legend': False}
     """
-    return "top_right" if position == "inside" else position
+    if position == "none":
+        return {"show_legend": False}
+    if position == "inside":
+        return {"legend_position": "top_right"}
+    return {"legend_position": position}
 
 
 def place_legend(figure, position: str) -> None:
@@ -43,8 +52,8 @@ def place_legend(figure, position: str) -> None:
     Args:
         figure: Bokeh figure with a legend (made by `legend_label`).
         position: One of `LEGEND_POSITIONS`. "inside" keeps the legend in
-            the plot area, in its top right corner; the others put it
-            outside, next to the axis on that side.
+            the plot area, in its top right corner; "none" hides it; the
+            others put it outside, next to the axis on that side.
 
     Examples:
         >>> from bokeh.plotting import figure
@@ -55,6 +64,9 @@ def place_legend(figure, position: str) -> None:
         ['LinearAxis', 'Legend']
     """
     legend = figure.legend[0]
+    if position == "none":
+        legend.visible = False
+        return
     if position == "inside":
         legend.location = "top_right"
     else:
