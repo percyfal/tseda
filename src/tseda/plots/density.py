@@ -76,13 +76,11 @@ class DensityPlot(ExcludesSampleSets, SampleSetsPlot):
     """
 
     _watched = (
-        *SampleSetsPlot._watched,
         "colors",
         "statistic",
         "modes",
         "window_sizes",
         "z_transform",
-        "excluded",
         "panel_width",
         "panel_height",
     )

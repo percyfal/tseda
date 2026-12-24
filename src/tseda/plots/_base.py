@@ -110,24 +110,112 @@ class HasControls(param.Parameterized):
         )
 
 
-class SampleSetsPlot(HasControls, Viewer):
-    """A plot of a tree sequence and some sample sets, redrawn on change.
+class BasePlot(HasControls, Viewer):
+    """What every plot has in common: options that redraw it, and controls.
 
-    Holds the tree sequence and the sample sets with their names, and
-    redraws the plot when one of them, or an option of a subclass, changes.
-    A subclass names its options in `_watched` and makes the contents of
-    the plot in `_build`.
+    A plot is made once and updated: assigning to one of its parameters
+    redraws it, whether in code or with the widgets of `controls`, and
+    `param.update` of several parameters redraws once. A subclass names the
+    parameters that redraw the plot in `_watched`, and provides:
+
+    - `_redraw`: draw the plot from the current parameters;
+    - `controls`: a property with the widgets of its options, made with
+      `_assemble` (see `HasControls`); empty unless a subclass overrides it;
+    - `__panel__`: the object that Panel displays.
+
+    It can also make what it needs before the first drawing in `_setup`.
+    `TreeSequencePlot` and its subclasses provide the first and the third.
+
+    Each subclass lists only the names it adds to `_watched`: the names of
+    its base classes (mixins too) are added to it when the class is made.
     """
 
     # The parameters that redraw the plot. One watcher serves them all, so
     # that a batched `param.update` redraws once.
-    _watched = ("ts", "sample_sets", "names")
+    _watched: tuple[str, ...] = ()
+
+    def __init_subclass__(cls, **kwargs):
+        """Add the watched parameters of the base classes to `_watched`."""
+        super().__init_subclass__(**kwargs)
+        names: list[str] = []
+        for klass in (*reversed(cls.__mro__[1:]), cls):
+            for name in klass.__dict__.get("_watched", ()):
+                if name not in names:
+                    names.append(name)
+        cls._watched = tuple(names)
+
+    def __init__(self, **params):
+        """Create the plot and draw it."""
+        super().__init__(**params)
+        self._setup()
+        self.param.watch(self._update, list(self._watched))
+        self._redraw()
+
+    @property
+    def controls(self) -> pn.viewable.Viewable:
+        """The widgets of the options; empty for a plot without any."""
+        return self._assemble()
+
+    def _setup(self) -> None:
+        """Make what a subclass needs before the first drawing."""
+
+    def _redraw(self) -> None:
+        """Draw the plot from the current parameters."""
+        raise NotImplementedError
+
+    def _update(self, *events) -> None:
+        """Redraw after a change; one call serves a batched update."""
+        self._redraw()
+
+
+class TreeSequencePlot(BasePlot):
+    """A plot of a tree sequence that is rebuilt when something changes.
+
+    Holds the tree sequence. A subclass makes the contents of the plot in
+    `_build` (a list of Panel objects), after `_before_build` has brought
+    what it keeps up to date, and the plot shows them in `__panel__`.
+    """
+
+    _watched = ("ts",)
 
     ts = param.ClassSelector(
         class_=tskit.TreeSequence,
         default=None,
         doc="The tree sequence to analyse.",
     )
+
+    def __init__(self, **params):
+        """Create the plot and draw it."""
+        self._layout = pn.Column(sizing_mode="stretch_width")
+        super().__init__(**params)
+
+    def _before_build(self) -> None:
+        """Bring what a subclass keeps up to date before each drawing."""
+
+    def _build(self) -> list:
+        """Make the contents of the plot from the current parameters."""
+        raise NotImplementedError
+
+    def _redraw(self) -> None:
+        self._before_build()
+        self._layout[:] = self._build()
+
+    def __panel__(self) -> pn.Column:
+        """Return the layout that Panel displays for this plot."""
+        return self._layout
+
+
+class SampleSetsPlot(TreeSequencePlot):
+    """A plot of a tree sequence and some sample sets, redrawn on change.
+
+    Holds the sample sets with their names, and redraws the plot when they,
+    the tree sequence or an option of a subclass change. A subclass names
+    its options in `_watched` and makes the contents of the plot in
+    `_build`.
+    """
+
+    _watched = ("sample_sets", "names")
+
     sample_sets = param.Dict(
         default={},
         doc=(
@@ -148,28 +236,6 @@ class SampleSetsPlot(HasControls, Viewer):
         ),
     )
 
-    def __init__(self, **params):
-        """Create the plot and draw it."""
-        super().__init__(**params)
-        self._layout = pn.Column(sizing_mode="stretch_width")
-        self._setup()
-        self.param.watch(self._update, list(self._watched))
-        self._redraw()
-
-    def _setup(self) -> None:
-        """Make what a subclass needs before the first drawing."""
-
-    def _build(self) -> list:
-        """Make the contents of the plot from the current parameters."""
-        raise NotImplementedError
-
-    def _redraw(self) -> None:
-        self._layout[:] = self._build()
-
-    def _update(self, *events) -> None:
-        """Redraw after a change; one call serves a batched update."""
-        self._redraw()
-
     def _populated(self) -> dict:
         """Return the sample sets that have nodes."""
         return {key: nodes for key, nodes in self.sample_sets.items() if nodes}
@@ -186,7 +252,3 @@ class SampleSetsPlot(HasControls, Viewer):
         names = [self._name_of(key) for key in sample_sets]
         check_unique_names(list(sample_sets), names)
         return names
-
-    def __panel__(self) -> pn.Column:
-        """Return the layout that Panel displays for this plot."""
-        return self._layout

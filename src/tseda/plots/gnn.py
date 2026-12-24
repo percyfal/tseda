@@ -28,7 +28,7 @@ class _GNNPlot(SampleSetsPlot):
     The sample sets of a GNN plot must not overlap.
     """
 
-    _watched = (*SampleSetsPlot._watched, "colors")
+    _watched = ("colors",)
 
     colors = param.Dict(
         default={},
@@ -77,7 +77,6 @@ class GNNHaplotypePlot(_GNNPlot):
     """
 
     _watched = (
-        *_GNNPlot._watched,
         "nodes",
         "window_size",
         "link_x_axes",
@@ -222,7 +221,6 @@ class GNNBarPlot(_GNNPlot):
     """
 
     _watched = (
-        *_GNNPlot._watched,
         "individual_names",
         "sorting",
         "sort_order",

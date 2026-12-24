@@ -6,12 +6,11 @@ import numpy as np
 import panel as pn
 import param
 import tskit
-from panel.viewable import Viewer
 
 from tseda.compute import sample_nodes, tree_index_at, tree_indices
 from tseda.widgets import TreeView
 
-from ._base import HasControls
+from ._base import TreeSequencePlot
 
 OPTION_ERRORS = (ValueError, TypeError, AttributeError, KeyError, IndexError)
 """What `draw_svg` may raise for options typed by the user.
@@ -80,7 +79,7 @@ def eval_options(options: str) -> dict:
     return ast.literal_eval(options)
 
 
-class TreePlot(HasControls, Viewer):
+class TreePlot(TreeSequencePlot):
     """Draw local trees of a tree sequence, and move along the genome.
 
     The plot shows `num_trees` consecutive trees, starting at the tree
@@ -218,7 +217,6 @@ class TreePlot(HasControls, Viewer):
     )
 
     _watched = (
-        "ts",
         "colors",
         "tracked",
         "highlighted",
@@ -236,9 +234,8 @@ class TreePlot(HasControls, Viewer):
         "additional_options",
     )
 
-    def __init__(self, **params):
-        """Create the plot and draw the first tree."""
-        super().__init__(**params)
+    def _setup(self) -> None:
+        """Make the view, the slider and the cards of the controls."""
         self.view = TreeView()
         self.slider = pn.widgets.IntSlider(name="Chromosome Position")
         self.position_index_warning = pn.pane.Alert(
@@ -276,10 +273,11 @@ class TreePlot(HasControls, Viewer):
         self._presetting = False
         # Set while the code, not the user, moves the slider.
         self._moving_slider = False
-        self.param.watch(self._show, list(self._watched))
         self.param.watch(self._apply_look, "num_trees")
         self.param.watch(self._switch_search, "search_by")
         self.slider.param.watch(self._on_slider, "value_throttled")
+
+    def _redraw(self) -> None:
         self._show()
 
     # Controls

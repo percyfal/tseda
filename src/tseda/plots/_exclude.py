@@ -14,10 +14,13 @@ class ExcludesSampleSets(param.Parameterized):
     set is shown, and renaming a set does not matter.
 
     A plot that uses this class must have the parameters `sample_sets` and
-    `names` and the method `_name_of`, add `"excluded"` to the parameters it
-    watches, call `_setup_exclusion` in `_setup` and `_refresh_exclusion` in
-    `_before_build`, and draw `shown_sample_sets()`.
+    `names` and the method `_name_of`, call `_setup_exclusion` in `_setup`
+    and `_refresh_exclusion` in `_before_build`, and draw
+    `shown_sample_sets()`. `excluded` is added to the parameters that the
+    plot watches.
     """
+
+    _watched = ("excluded",)
 
     excluded = param.List(
         default=[],

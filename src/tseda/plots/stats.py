@@ -5,10 +5,8 @@ import numpy as np
 import pandas as pd
 import panel as pn
 import param
-import tskit
 from bokeh.models import Range, Range1d
 from holoviews.plotting.util import process_cmap
-from panel.viewable import Viewer
 
 from tseda.compute import (
     assign_lanes,
@@ -29,7 +27,7 @@ from tseda.widgets import (
 from tseda.widgets.annotation_track import check_annotations
 from tseda.widgets.boxplot import DEFAULT_COLORS, PANEL_WIDTH
 
-from ._base import HasControls
+from ._base import SampleSetsPlot
 from ._checks import check_unique_names
 from ._exclude import ExcludesSampleSets
 
@@ -351,7 +349,7 @@ class _Annotations(param.DataFrame):
         check_annotations(val.assign(lane=assign_lanes(val)))
 
 
-class _WindowedStatsPlot(HasControls, Viewer):
+class _WindowedStatsPlot(SampleSetsPlot):
     """What the one-way and the multiway plot have in common.
 
     Holds the tree sequence, the sample sets and their names, the options
@@ -360,12 +358,7 @@ class _WindowedStatsPlot(HasControls, Viewer):
     options and `_build`, which makes the contents of the plot.
     """
 
-    # The parameters that redraw the plot. One watcher serves them all, so
-    # that a batched `param.update` redraws once.
     _watched = (
-        "ts",
-        "sample_sets",
-        "names",
         "mode",
         "window_size",
         "mark_outliers",
@@ -380,11 +373,6 @@ class _WindowedStatsPlot(HasControls, Viewer):
         "title",
     )
 
-    ts = param.ClassSelector(
-        class_=tskit.TreeSequence,
-        default=None,
-        doc="The tree sequence to analyse.",
-    )
     sample_sets = param.Dict(
         default={},
         doc=(
@@ -506,9 +494,9 @@ class _WindowedStatsPlot(HasControls, Viewer):
             ValueError: If `mode` is not available for the trees.
         """
         super().__init__(**params)
-        self._layout = pn.Column(sizing_mode="stretch_width")
-        self._setup()
-        self.param.watch(self._update, list(self._watched))
+
+    def _setup(self) -> None:
+        """Offer the modes and refuse one that does not fit the trees."""
         requested = self.mode
         self._offer_modes()
         if requested not in self.param.mode.objects:
@@ -516,22 +504,10 @@ class _WindowedStatsPlot(HasControls, Viewer):
                 f"Mode {requested!r} is not available for these trees; "
                 f"use one of {self.param.mode.objects}"
             )
-        self._redraw()
-
-    def _setup(self) -> None:
-        """Make what a subclass needs before the first drawing."""
-
-    def _before_build(self) -> None:
-        """Bring what a subclass keeps up to date before each drawing."""
-
-    def _build(self) -> list:
-        """Make the contents of the plot from the current parameters."""
-        raise NotImplementedError
 
     def _redraw(self) -> None:
         self._check_names()
-        self._before_build()
-        self._layout[:] = self._build()
+        super()._redraw()
 
     def _check_names(self) -> None:
         """Check the names of the sample sets, also if nothing is drawn.
@@ -579,9 +555,6 @@ class _WindowedStatsPlot(HasControls, Viewer):
         marked = outlier_windows(data, tail=self.outlier_tail / 100)
         return marked, [outlier_note(self.outlier_tail)]
 
-    def _name_of(self, key) -> str:
-        return self.names.get(key, str(key))
-
     def _transformed(self, data: pd.DataFrame) -> pd.DataFrame:
         """Return `data`, as Z scores if `z_transform` is on."""
         return zscore(data) if self.z_transform else data
@@ -598,10 +571,6 @@ class _WindowedStatsPlot(HasControls, Viewer):
             text = f"{text} {Z_TEXT}"
         return pn.pane.Markdown(text)
 
-    def __panel__(self) -> pn.Column:
-        """Return the layout that Panel displays for this plot."""
-        return self._layout
-
 
 class OnewayStatsPlot(ExcludesSampleSets, _WindowedStatsPlot):
     """Plot a one-way statistic of sample sets along the genome.
@@ -614,6 +583,7 @@ class OnewayStatsPlot(ExcludesSampleSets, _WindowedStatsPlot):
     in place does not redraw.
 
     Examples:
+        >>> import tskit
         >>> ts = tskit.Tree.generate_balanced(8).tree_sequence
         >>> plot = OnewayStatsPlot(
         ...     ts=ts,
@@ -624,12 +594,7 @@ class OnewayStatsPlot(ExcludesSampleSets, _WindowedStatsPlot):
         (1, 2)
     """
 
-    _watched = (
-        *_WindowedStatsPlot._watched,
-        "colors",
-        "statistic",
-        "excluded",
-    )
+    _watched = ("colors", "statistic")
 
     colors = param.Dict(
         default={},
@@ -645,6 +610,7 @@ class OnewayStatsPlot(ExcludesSampleSets, _WindowedStatsPlot):
     )
 
     def _setup(self) -> None:
+        super()._setup()
         self._setup_exclusion()
 
     def _before_build(self) -> None:
@@ -772,6 +738,7 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
         comparisons: The widget to choose pairs with. Each plot has its own.
 
     Examples:
+        >>> import tskit
         >>> ts = tskit.Tree.generate_balanced(8).tree_sequence
         >>> plot = MultiwayStatsPlot(
         ...     ts=ts,
@@ -785,7 +752,7 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
         (1, 1)
     """
 
-    _watched = (*_WindowedStatsPlot._watched, "statistic", "colormap")
+    _watched = ("statistic", "colormap")
 
     statistic = param.Selector(
         objects=["Fst", "divergence"],
@@ -799,6 +766,7 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
     )
 
     def _setup(self) -> None:
+        super()._setup()
         self._refreshing = False
         self._chosen: list[tuple] = []
         self.comparisons = pn.widgets.MultiChoice(
