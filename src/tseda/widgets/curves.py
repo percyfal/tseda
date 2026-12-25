@@ -79,6 +79,24 @@ class WindowedCurves(HasHeight, HasLegendPosition, HasTitle, Viewer):
             "entry get the default colour cycle."
         ),
     )
+    steps = param.Boolean(
+        default=False,
+        doc=(
+            "Draw each curve as steps: the value of a row holds from its "
+            "index to the index of the next row, as for a value per "
+            "window or time bin. By default the points are joined by "
+            "straight lines."
+        ),
+    )
+    logx = param.Boolean(
+        default=False,
+        doc="Use a logarithmic x axis; rows with an index of 0 or less "
+        "are not drawn.",
+    )
+    logy = param.Boolean(
+        default=False,
+        doc="Use a logarithmic y axis; values of 0 or less are not drawn.",
+    )
     marked = param.DataFrame(
         default=None,
         doc=(
@@ -138,6 +156,9 @@ class WindowedCurves(HasHeight, HasLegendPosition, HasTitle, Viewer):
         "data",
         "colors",
         "marked",
+        "steps",
+        "logx",
+        "logy",
         "xlabel",
         "ylabel",
         "title",
@@ -177,6 +198,8 @@ class WindowedCurves(HasHeight, HasLegendPosition, HasTitle, Viewer):
             title=self.title,
             **holoviews_legend_options(self.legend_position),
             height=self.height,
+            logx=self.logx,
+            logy=self.logy,
             responsive=True,
         )
         hooks = []
@@ -203,6 +226,8 @@ class WindowedCurves(HasHeight, HasLegendPosition, HasTitle, Viewer):
             statistic,
             label=str(name),
         )
+        if self.steps:
+            curve = curve.opts(interpolation="steps-post")
         if name in self.colors:
             curve = curve.opts(color=self.colors[name])
         return curve
