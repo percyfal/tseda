@@ -413,12 +413,18 @@ def test_a_page_that_is_not_shown_is_not_drawn_on_a_change(ds, page_class):
     else:
         page = page_class(datastore=ds)
     page.__panel__()  # made, but no browser shows it
+    key = first_set(ds)
+    name = ds.selection.names()[key]
     builds = count_builds(page.plot)
-    ds.selection.recolor_sample_set(first_set(ds), "#123456")
+    colors = dict(page.plot.colors)
+    ds.selection.rename_sample_set(key, "Renamed")
+    ds.selection.recolor_sample_set(key, "#123456")
     assert builds == []
+    assert page.plot.colors == colors  # not given the new colour
     page.__panel__()  # shown now: it follows the selection
     assert builds == [1]
-    assert page.plot.colors[ds.selection.names()[first_set(ds)]] == "#123456"
+    assert page.plot.colors["Renamed"] == "#123456"
+    assert name not in page.plot.colors
 
 
 @pytest.mark.parametrize("page_class", [VBar, GNNHaplotype])
@@ -431,25 +437,43 @@ def test_a_page_is_left_alone_after_it_is_hidden(ds, page_class):
     holder = pn.Column(page)
     holder.get_root()
     builds = count_builds(page.plot)
-    ds.selection.recolor_sample_set(first_set(ds), "#111111")
+    ds.selection.rename_sample_set(first_set(ds), "First")
     assert builds == [1]  # shown: drawn
     holder[:] = [pn.pane.Markdown("another page")]
+    ds.selection.rename_sample_set(first_set(ds), "Second")
     ds.selection.recolor_sample_set(first_set(ds), "#222222")
     assert builds == [1]  # hidden: left alone
+    assert "Second" not in page.plot.names.values()
 
 
-def test_the_bar_page_keeps_its_link_when_it_follows_a_change(ds):
+def test_the_bar_page_keeps_its_link_when_it_follows_a_new_colour(ds):
+    highlight = Highlight(
+        individual_nodes=individual_nodes(ds.selection.individuals)
+    )
+    page = VBar(datastore=ds, highlight=highlight)
+    show_in_browser(page)
+    bars = page.plot.bars
+    builds = count_builds(page.plot)
+    ds.selection.recolor_sample_set(first_set(ds), "#123456")
+    assert builds == []  # restyled, not drawn again
+    assert page.plot.bars is bars
+    individual = int(ds.selection.individuals.index[0])
+    highlight.set([individual])
+    assert highlight.nodes() != []
+    assert bars.highlighted == highlight.nodes()
+
+
+def test_the_bar_page_keeps_its_link_when_it_follows_a_new_name(ds):
     highlight = Highlight(
         individual_nodes=individual_nodes(ds.selection.individuals)
     )
     page = VBar(datastore=ds, highlight=highlight)
     show_in_browser(page)
     old_bars = page.plot.bars
-    ds.selection.recolor_sample_set(first_set(ds), "#123456")
-    assert page.plot.bars is not old_bars  # redrawn
+    ds.selection.rename_sample_set(first_set(ds), "Renamed")
+    assert page.plot.bars is not old_bars  # drawn again
     individual = int(ds.selection.individuals.index[0])
     highlight.set([individual])
-    assert highlight.nodes() != []
     assert page.plot.bars.highlighted == highlight.nodes()
 
 

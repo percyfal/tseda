@@ -4,6 +4,7 @@ import numpy as np
 import panel as pn
 import pytest
 
+import tseda.plots.gnn as gnn_module
 from tseda.compute import gnn_haplotypes, gnn_samples, windows_from_size
 from tseda.plots import GNNBarPlot, GNNHaplotypePlot
 from tseda.plots.gnn import BAR_TEXT
@@ -449,13 +450,11 @@ def test_new_nodes_change_the_plots(haplotypes):
     ("make", "name", "value"),
     [
         (GNNBarPlot, "names", {"a": "A"}),
-        (GNNBarPlot, "colors", {"Alpha": "green"}),
         (GNNBarPlot, "sample_sets", {"a": [0, 1], "b": [2, 3]}),
         (GNNBarPlot, "sort_order", "Descending"),
         (GNNBarPlot, "sorting", "Alpha"),
         (GNNBarPlot, "individual_names", {0: "x"}),
         (GNNHaplotypePlot, "names", {"a": "A"}),
-        (GNNHaplotypePlot, "colors", {"Alpha": "green"}),
         (GNNHaplotypePlot, "sample_sets", {"a": [0, 1], "b": [2, 3]}),
         (GNNHaplotypePlot, "nodes", [1]),
         (GNNHaplotypePlot, "window_size", 25),
@@ -531,3 +530,137 @@ def test_the_bar_data_agrees_with_tskit(ts):
     np.testing.assert_allclose(data.to_numpy(), expected)
     assert data.index.get_level_values(1).tolist() == focal
     assert data.columns.tolist() == ["first", "second"]
+
+
+# New colours alone restyle the drawing
+
+
+def count_gnn_computations(monkeypatch):
+    """Count the calls of the GNN computations from now on."""
+    calls = []
+    for name in ("gnn_samples", "gnn_haplotypes"):
+        original = getattr(gnn_module, name)
+
+        def counting(*args, _original=original, **kwargs):
+            calls.append(1)
+            return _original(*args, **kwargs)
+
+        monkeypatch.setattr(gnn_module, name, counting)
+    return calls
+
+
+NEW_COLORS = {"Alpha": "#00ff00", "Beta": "#ffff00"}
+
+
+def test_new_bar_colours_restyle_without_computing(bars, monkeypatch):
+    old_bars, old_data = bars.bars, bars.bars.data
+    builds = count_builds(bars)
+    calls = count_gnn_computations(monkeypatch)
+    bars.colors = NEW_COLORS
+    assert builds == []
+    assert calls == []
+    assert bars.bars is old_bars
+    assert bars.bars.data is old_data
+    assert bars.bars.colors == NEW_COLORS
+
+
+def test_new_haplotype_colours_restyle_without_computing(
+    haplotypes, monkeypatch
+):
+    old_areas = list(haplotypes.areas)
+    builds = count_builds(haplotypes)
+    calls = count_gnn_computations(monkeypatch)
+    haplotypes.colors = NEW_COLORS
+    assert builds == []
+    assert calls == []
+    assert haplotypes.areas == old_areas
+    for area in haplotypes.areas:
+        assert area.colors == NEW_COLORS
+
+
+def fills_of(widget):
+    """Return the fill colours of the figure that the widget shows."""
+    figure = widget.__panel__().object
+    return [
+        renderer.glyph.fill_color
+        for renderer in figure.renderers
+        if hasattr(renderer.glyph, "fill_color")
+    ]
+
+
+def test_the_new_colours_reach_the_figures(bars, haplotypes):
+    bars.colors = NEW_COLORS
+    haplotypes.colors = NEW_COLORS
+    assert set(NEW_COLORS.values()) <= set(fills_of(bars.bars))
+    for area in haplotypes.areas:
+        assert set(NEW_COLORS.values()) <= set(fills_of(area))
+    assert not {"#ff0000", "#0000ff"} & set(fills_of(bars.bars))
+
+
+def test_restyled_bars_keep_their_sort_and_their_selection(bars):
+    bars.sorting = "Beta"
+    bars.bars.highlighted = [0, 5]
+    old_bars = bars.bars
+    bars.colors = NEW_COLORS
+    assert bars.bars is old_bars
+    assert bars.bars.sort_by == "Beta"
+    assert bars.bars.highlighted == [0, 5]
+
+
+@pytest.mark.parametrize("make", [GNNBarPlot, GNNHaplotypePlot])
+def test_colours_and_another_change_redraw_once(make, small_ts):
+    plot = make(ts=small_ts, sample_sets=SETS, names=NAMES, colors=COLORS)
+    if make is GNNHaplotypePlot:
+        plot.nodes = [0, 4]
+    builds = count_builds(plot)
+    # Set "a" is now called "A" and "b" (no name) is labelled by its key.
+    colors = {"A": "#00ff00", "b": "#ffff00"}
+    plot.param.update(colors=colors, names={"a": "A"})
+    assert len(builds) == 1
+    widgets = [plot.bars] if make is GNNBarPlot else plot.areas
+    for widget in widgets:
+        assert widget.colors == colors
+
+
+@pytest.mark.parametrize("make", [GNNBarPlot, GNNHaplotypePlot])
+def test_colours_of_sets_that_are_not_plotted_change_nothing(make, small_ts):
+    plot = make(ts=small_ts, sample_sets=SETS, names=NAMES, colors=COLORS)
+    if make is GNNHaplotypePlot:
+        plot.nodes = [0, 4]
+    builds = count_builds(plot)
+    plot.colors = {**COLORS, "Gamma": "#abcdef"}
+    assert builds == []
+    widgets = [plot.bars] if make is GNNBarPlot else plot.areas
+    for widget in widgets:
+        assert widget.colors == COLORS
+
+
+def test_colours_given_while_a_message_is_shown_are_used_later(small_ts):
+    plot = GNNBarPlot(ts=small_ts, names=NAMES)
+    assert plot.bars is None
+    plot.colors = COLORS  # nothing is drawn: nothing to restyle
+    assert plot.bars is None
+    plot.sample_sets = SETS
+    assert plot.bars.colors == COLORS
+
+
+def test_the_haplotype_plot_without_nodes_takes_colours_later(small_ts):
+    plot = GNNHaplotypePlot(ts=small_ts, sample_sets=SETS, names=NAMES)
+    assert plot.areas == []
+    plot.colors = COLORS
+    assert plot.areas == []
+    plot.nodes = [0]
+    assert plot.areas[0].colors == COLORS
+
+
+@pytest.mark.parametrize("make", [GNNBarPlot, GNNHaplotypePlot])
+def test_new_colours_with_two_sets_of_one_name_are_refused(make, small_ts):
+    plot = make(ts=small_ts, sample_sets=SETS, names=NAMES)
+    if make is GNNHaplotypePlot:
+        plot.nodes = [0, 4]
+    with pytest.raises(ValueError, match="Same"):
+        plot.names = {"a": "Same", "b": "Same"}
+    # The drawing is still the old one, but the colours are not given to
+    # it as if the names were valid.
+    with pytest.raises(ValueError, match="Same"):
+        plot.colors = NEW_COLORS
