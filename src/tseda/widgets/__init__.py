@@ -11,6 +11,7 @@ from .binned_heatmap import BinnedHeatmap
 from .boxplot import WindowedBoxplots
 from .curves import WindowedCurves
 from .density_grid import DensityGrid
+from .edge_segments import EdgeSegments
 from .heatmap import Heatmap
 from .sample_map import SampleMap
 from .scatter import Scatter
@@ -23,6 +24,7 @@ __all__ = [
     "AnnotationTrack",
     "BinnedHeatmap",
     "DensityGrid",
+    "EdgeSegments",
     "HasHeight",
     "HasLegendPosition",
     "HasTitle",

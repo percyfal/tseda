@@ -14,6 +14,7 @@ the documentation.
 from ._base import BasePlot, SampleSetsPlot, TreeSequencePlot
 from .coalescence import CoalescenceRatePlot
 from .density import DensityPlot
+from .edges import EdgePlot
 from .gnn import GNNBarPlot, GNNHaplotypePlot
 from .map import MapPlot
 from .pca import PCAPlot
@@ -26,6 +27,7 @@ __all__ = [
     "BasePlot",
     "CoalescenceRatePlot",
     "DensityPlot",
+    "EdgePlot",
     "FstPlot",
     "GNNBarPlot",
     "GNNClusterPlot",
