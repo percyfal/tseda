@@ -21,6 +21,17 @@ reviews:
         Widget layer: plain inputs as param parameters, no DataStore import,
         no computation beyond what is needed to draw. Flag side effects in
         __panel__ and logic that belongs in the compute layer.
+    - path: "src/tseda/plots/**"
+      instructions: >-
+        Plots layer: the library of reusable plots. A plot inherits from
+        SampleSetsPlot, TreeSequencePlot or BasePlot, names every option
+        that redraws it in _watched (also height, title and
+        legend_position, which come from the mixins in tseda.widgets), and
+        provides controls through _assemble. Flag imports of DataStore,
+        selection, vpages or app, computation that belongs in
+        tseda.compute, options that are copied instead of using a mixin,
+        in-place changes of dict or list parameters, and a plot that is
+        not exported in tseda.plots. See "Making a new plot" in AGENTS.md.
     - path: "tests/**"
       instructions: >-
         Prefer tiny synthetic inputs (e.g. tskit.Tree.generate_balanced) over
