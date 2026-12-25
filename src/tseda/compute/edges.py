@@ -59,7 +59,11 @@ def edge_time_breaks(
     Returns:
         Increasing array of `num_bins + 1` breaks. If every time is the
         same, the bins run from that time to twice that time (a linear
-        axis: from it to it plus one).
+        axis: from it to it plus one). So do they if the times are so
+        close that there are not `num_bins` different numbers between
+        them (a linear axis: from it to it plus one, or plus the time if
+        that is larger), so the breaks always increase and include every
+        time.
 
     Raises:
         ValueError: If `num_bins` is less than one, or there is no time
@@ -81,6 +85,17 @@ def edge_time_breaks(
     low, high = float(times.min()), float(times.max())
     if low == high:
         high = 2 * low if log else low + 1
+    breaks = _spread(low, high, num_bins, log)
+    if np.any(np.diff(breaks) <= 0):
+        # Too close for that many different numbers (or, on a linear
+        # axis, adding one does not change a time as large as 2**53).
+        high = 2 * low if log else low + max(1.0, abs(low))
+        breaks = _spread(low, high, num_bins, log)
+    return breaks
+
+
+def _spread(low: float, high: float, num_bins: int, log: bool) -> np.ndarray:
+    """Return `num_bins + 1` breaks from `low` to `high`."""
     if log:
         return np.geomspace(low, high, num_bins + 1)
     return np.linspace(low, high, num_bins + 1)
@@ -157,7 +172,8 @@ def edge_coverage(
         by its start.
 
     Raises:
-        ValueError: If there are fewer than two breakpoints on an axis.
+        ValueError: If there are fewer than two breakpoints on an axis, or
+            the breakpoints of an axis are not strictly increasing.
 
     Examples:
         >>> table = pd.DataFrame(
@@ -174,6 +190,8 @@ def edge_coverage(
     time_breaks = np.asarray(time_breaks, dtype=float)
     if len(x_breaks) < 2 or len(time_breaks) < 2:
         raise ValueError("At least two breakpoints are required on each axis")
+    if np.any(np.diff(x_breaks) <= 0) or np.any(np.diff(time_breaks) <= 0):
+        raise ValueError("The breakpoints of each axis must be increasing")
     num_x, num_t = len(x_breaks) - 1, len(time_breaks) - 1
     left = table["left"].to_numpy(dtype=float)
     right = table["right"].to_numpy(dtype=float)

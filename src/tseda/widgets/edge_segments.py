@@ -58,8 +58,8 @@ class EdgeSegments(HasHeight, HasTitle, Viewer):
         doc=(
             "A histogram of the times to draw beside the segments: one "
             "row per time bin, with the columns `start`, `end` and "
-            "`span` (the height of the bar). Without it no histogram "
-            "is drawn."
+            "`span` (the height of the bar); each bin starts where the "
+            "one before ends. Without it no histogram is drawn."
         ),
     )
     logy = param.Boolean(
@@ -105,6 +105,10 @@ class EdgeSegments(HasHeight, HasTitle, Viewer):
         A log axis starts at 0.01 unless it is told where to start, which
         would leave most of a plot of edges from time 1 empty.
         """
+        if self.data is not None and not self.data.empty:
+            _check_columns(self.data, EDGE_COLUMNS, "data")
+        if self.histogram is not None and not self.histogram.empty:
+            _check_columns(self.histogram, HISTOGRAM_COLUMNS, "histogram")
         times = []
         if self.data is not None and not self.data.empty:
             times += [self.data["time"].min(), self.data["time"].max()]
@@ -161,8 +165,8 @@ class EdgeSegments(HasHeight, HasTitle, Viewer):
 
         Raises:
             ValueError: If `histogram` lacks one of the columns `start`,
-                `end` and `span`, or its bins are not positive on a log
-                axis.
+                `end` and `span`, its bins have gaps between them, or its
+                bins are not positive on a log axis.
         """
         if self.histogram is None:
             return None
@@ -170,10 +174,14 @@ class EdgeSegments(HasHeight, HasTitle, Viewer):
         heights = np.array([])
         if not self.histogram.empty:
             _check_columns(self.histogram, HISTOGRAM_COLUMNS, "histogram")
-            edges = np.append(
-                self.histogram["start"].to_numpy(dtype=float),
-                self.histogram["end"].iloc[-1],
-            )
+            starts = self.histogram["start"].to_numpy(dtype=float)
+            ends = self.histogram["end"].to_numpy(dtype=float)
+            if not np.allclose(starts[1:], ends[:-1], rtol=1e-9, atol=0):
+                raise ValueError(
+                    "Each bin of the histogram must start where the "
+                    "one before ends"
+                )
+            edges = np.append(starts, ends[-1])
             heights = self.histogram["span"].to_numpy(dtype=float)
             if self.logy and not edges[0] > 0:
                 raise ValueError(

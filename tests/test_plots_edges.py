@@ -200,6 +200,7 @@ def test_the_widgets_of_the_controls_drive_the_plot(plot):
         "Plot hist",
         "Histogram bins",
         "Line width",
+        "Max edges",
     }
     by_name["Use child time"].value = True
     assert plot.use_child_time
@@ -208,6 +209,11 @@ def test_the_widgets_of_the_controls_drive_the_plot(plot):
     assert plot.segments.histogram is not None
     by_name["Histogram bins"].value = 7
     assert len(plot.segments.histogram) == 7
+    by_name["Max edges"].value = 3
+    assert plot.segments is None
+    assert plot.heatmap is not None
+    by_name["Max edges"].value = 100
+    assert plot.heatmap is None
 
 
 def test_the_edges_drawn_are_the_edges_of_the_tree_sequence(two_tree_ts):

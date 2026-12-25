@@ -154,3 +154,29 @@ def test_a_linear_time_axis_has_a_margin():
     figure = hv.render(EdgeSegments(data=edges, logy=False).segments())
     assert figure.y_range.start < 0
     assert figure.y_range.end > 10
+
+
+def test_a_histogram_without_a_column_is_refused_with_a_value_error():
+    for column in ("start", "end", "span"):
+        bad = HISTOGRAM.drop(columns=column)
+        with pytest.raises(ValueError, match=column):
+            EdgeSegments(data=EDGES, histogram=bad)
+        widget = EdgeSegments(data=EDGES, histogram=HISTOGRAM)
+        with pytest.raises(ValueError, match=column):
+            widget.histogram = bad
+
+
+def test_edges_without_the_time_are_refused_with_a_value_error():
+    with pytest.raises(ValueError, match="time"):
+        EdgeSegments(data=EDGES.drop(columns="time"))
+
+
+def test_a_histogram_with_a_gap_between_its_bins_is_refused():
+    gap = HISTOGRAM.assign(start=[1.0, 20.0], end=[10.0, 100.0])
+    with pytest.raises(ValueError, match="start where the one before ends"):
+        EdgeSegments(data=EDGES, histogram=gap)
+
+
+def test_bins_that_meet_up_to_rounding_are_accepted():
+    touching = HISTOGRAM.assign(start=[1.0, 10.0 * (1 + 1e-12)])
+    EdgeSegments(data=EDGES, histogram=touching)

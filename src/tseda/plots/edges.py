@@ -146,6 +146,7 @@ class EdgePlot(HasHeight, HasTitle, TreeSequencePlot):
                 "plot_hist",
                 "num_bins",
                 "line_width",
+                "max_edges",
             ],
             show_name=False,
             margin=0,

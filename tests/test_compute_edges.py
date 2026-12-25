@@ -57,6 +57,25 @@ def test_one_time_gives_bins_that_still_have_a_width():
     assert breaks.tolist() == [3, 4]
 
 
+@pytest.mark.parametrize("log", [True, False])
+def test_times_that_are_almost_equal_still_give_increasing_breaks(log):
+    times = np.array([1.0, np.nextafter(1.0, 2.0)])
+    breaks = edge_time_breaks(times, 100, log=log)
+    assert len(breaks) == 101
+    assert np.all(np.diff(breaks) > 0)
+    assert breaks[0] <= times.min()
+    assert breaks[-1] >= times.max()
+
+
+def test_the_same_huge_time_still_gives_increasing_breaks():
+    # One added to a time of 2**53 is the same number.
+    times = np.array([2.0**53, 2.0**53])
+    breaks = edge_time_breaks(times, 10, log=False)
+    assert np.all(np.diff(breaks) > 0)
+    assert breaks[0] == 2.0**53
+    assert breaks[-1] >= 2.0**53
+
+
 @pytest.mark.parametrize(
     ("times", "num_bins", "log"),
     [
@@ -177,3 +196,18 @@ def test_coverage_needs_two_breaks_on_each_axis(two_tree_ts):
         edge_coverage(table, [0], [1, 2])
     with pytest.raises(ValueError, match="two breakpoints"):
         edge_coverage(table, [0, 100], [1])
+
+
+@pytest.mark.parametrize(
+    ("x_breaks", "time_breaks"),
+    [
+        ([0, 100, 50], [1, 2]),
+        ([0, 50, 50, 100], [1, 2]),
+        ([0, 100], [0, 2, 1]),
+        ([0, 100], [1, 1]),
+    ],
+)
+def test_coverage_needs_increasing_breaks(two_tree_ts, x_breaks, time_breaks):
+    table = edge_table(two_tree_ts)
+    with pytest.raises(ValueError, match="increasing"):
+        edge_coverage(table, x_breaks, time_breaks)
