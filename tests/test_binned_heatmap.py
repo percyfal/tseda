@@ -125,6 +125,28 @@ def test_bad_bins_are_refused(index, columns, message):
         BinnedHeatmap(data=df, logy=True, xend=5.0, yend=50.0)
 
 
+def test_a_log_end_is_inferred_for_tiny_bins():
+    df = pd.DataFrame(1.0, index=[1e-170, 1e-169], columns=[0.0, 1.0])
+    _, data = cells(BinnedHeatmap(data=df, logy=True, xend=2.0))
+    assert data["top"].max() == pytest.approx(1e-168)
+
+
+@pytest.mark.parametrize("axis", ["x", "y"])
+def test_nan_bins_and_ends_are_refused(axis):
+    df = pd.DataFrame(1.0, index=[1.0, 2.0], columns=[0.0, 1.0])
+    ends = {"xend": 2.0, "yend": 3.0}
+    ends[f"{axis}end"] = float("nan")
+    with pytest.raises(ValueError, match="beyond the last bin"):
+        BinnedHeatmap(data=df, **ends)
+    single = pd.DataFrame(
+        1.0,
+        index=[float("nan")] if axis == "y" else [1.0],
+        columns=[float("nan")] if axis == "x" else [0.0],
+    )
+    with pytest.raises(ValueError, match="must be finite"):
+        BinnedHeatmap(data=single, xend=2.0, yend=2.0)
+
+
 def test_an_end_inside_the_last_bin_is_refused(table):
     with pytest.raises(ValueError, match="beyond the last bin"):
         BinnedHeatmap(data=table, xend=50.0)

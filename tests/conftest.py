@@ -165,3 +165,31 @@ def no_legacy_tables(ds, monkeypatch):
 
     monkeypatch.setattr(param.DataFrame, "__get__", guarded_get)
     return ds
+
+
+@fixture
+def two_tree_ts():
+    """Four samples, two trees of span 50 with different cherries.
+
+    Window [0, 50): (0, 1) and (2, 3) join at time 1, the cherries at 2.
+    Window [50, 100): (0, 2) and (1, 3) join at time 1, the cherries at 2.
+    Time units are generations.
+    """
+    tables = tskit.TableCollection(sequence_length=100)
+    tables.time_units = "generations"
+    for _ in range(4):
+        tables.nodes.add_row(flags=tskit.NODE_IS_SAMPLE, time=0)
+    for time in (1, 1, 2, 1, 1, 2):
+        tables.nodes.add_row(time=time)
+    for left, right, parent, children in [
+        (0, 50, 4, (0, 1)),
+        (0, 50, 5, (2, 3)),
+        (0, 50, 6, (4, 5)),
+        (50, 100, 7, (0, 2)),
+        (50, 100, 8, (1, 3)),
+        (50, 100, 9, (7, 8)),
+    ]:
+        for child in children:
+            tables.edges.add_row(left, right, parent, child)
+    tables.sort()
+    return tables.tree_sequence()

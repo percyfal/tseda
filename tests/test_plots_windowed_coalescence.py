@@ -233,3 +233,22 @@ def test_a_set_named_like_a_pair_is_told_apart(calibrated_ts):
         "A & A & B",
         "B & A & B",
     ]
+
+
+def test_the_windows_are_in_the_right_order(two_tree_ts):
+    plot = WindowedCoalescencePlot(
+        ts=two_tree_ts,
+        sample_sets={"a": [0, 1], "b": [2, 3]},
+        window_size=50,
+        num_bins=2,
+    )
+    plot.pair_select.value = ("a", "b")
+    data = plot.data()
+    # breaks 0, 1, 2, inf: only the bin [1, 2) is kept. No pair coalesces
+    # in it in the first window, half of them do in the second.
+    assert data.index.tolist() == [1.0]
+    assert np.isnan(data.loc[1.0, 0.0])
+    assert data.loc[1.0, 50.0] == pytest.approx(math.log(2))
+    # within a the only pair joins at 1, an infinite rate that is blank
+    plot.pair_select.value = ("a", "a")
+    assert np.isnan(plot.data().loc[1.0, 0.0])
