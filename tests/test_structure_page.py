@@ -1,6 +1,7 @@
 """Tests for the population structure pages."""
 
 import panel as pn
+import pytest
 
 from tseda.plots import PCAPlot
 from tseda.plots.pca import NO_PLOT_TEXT
@@ -219,3 +220,77 @@ def test_the_pca_page_does_not_draw_after_it_is_hidden(ds):
     page.__panel__()  # shown again
     assert builds == [1, 1]
     assert page.plot.colors[ds.selection.names()[first]] == "#222222"
+
+
+def show_in_browser(page):
+    """Render a page as a browser that shows it does."""
+    layout = page.__panel__()
+    layout.get_root()
+    return layout
+
+
+def first_set(ds):
+    return next(iter(ds.selection.sample_sets_of()))
+
+
+def count_plot_builds(page):
+    builds = []
+    original = page.plot._build
+    page.plot._build = lambda: builds.append(1) or original()
+    return builds
+
+
+@pytest.mark.parametrize("page_class", [GNN, Fst])
+def test_a_shown_page_follows_a_new_name(ds, page_class):
+    page = page_class(datastore=ds)
+    show_in_browser(page)
+    ds.selection.rename_sample_set(first_set(ds), "Renamed")
+    assert "Renamed" in page.plot.names.values()
+    assert "Renamed" in labels(page)
+
+
+@pytest.mark.parametrize("page_class", [GNN, Fst])
+def test_a_shown_page_follows_a_moved_individual(ds, page_class):
+    page = page_class(datastore=ds)
+    show_in_browser(page)
+    sets = ds.selection.sample_sets_of()
+    first, second = list(sets)[:2]
+    node = sets[first][0]
+    ds.selection.assign(int(ds.tsm.ts.node(node).individual), second)
+    assert node not in page.plot.sample_sets[first]
+    assert node in page.plot.sample_sets[second]
+
+
+@pytest.mark.parametrize("page_class", [GNN, Fst])
+def test_a_new_colour_does_not_draw_a_shown_page_again(ds, page_class):
+    # The matrices have no colours: nothing changes for them.
+    page = page_class(datastore=ds)
+    show_in_browser(page)
+    builds = count_plot_builds(page)
+    ds.selection.recolor_sample_set(first_set(ds), "#123456")
+    assert builds == []
+
+
+@pytest.mark.parametrize("page_class", [GNN, Fst])
+def test_a_page_that_is_not_shown_is_not_drawn_on_a_change(ds, page_class):
+    page = page_class(datastore=ds)
+    page.__panel__()  # made, but no browser shows it
+    builds = count_plot_builds(page)
+    ds.selection.rename_sample_set(first_set(ds), "Renamed")
+    assert builds == []
+    page.__panel__()  # shown now: it follows the selection
+    assert builds == [1]
+    assert "Renamed" in labels(page)
+
+
+@pytest.mark.parametrize("page_class", [GNN, Fst])
+def test_a_page_is_left_alone_after_it_is_hidden(ds, page_class):
+    page = page_class(datastore=ds)
+    holder = pn.Column(page)
+    holder.get_root()
+    builds = count_plot_builds(page)
+    ds.selection.rename_sample_set(first_set(ds), "First")
+    assert builds == [1]  # shown: drawn
+    holder[:] = [pn.pane.Markdown("another page")]
+    ds.selection.rename_sample_set(first_set(ds), "Second")
+    assert builds == [1]  # hidden: left alone
