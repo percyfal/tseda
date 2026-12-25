@@ -9,7 +9,18 @@ import tseda.plots as plots
 from tseda.plots._base import BasePlot, SampleSetsPlot, TreeSequencePlot
 from tseda.widgets import HasHeight, HasLegendPosition, HasTitle
 
-PLOTS = [getattr(plots, name) for name in plots.__all__]
+BASES = [BasePlot, TreeSequencePlot, SampleSetsPlot]
+PLOTS = [
+    getattr(plots, name)
+    for name in plots.__all__
+    if getattr(plots, name) not in BASES
+]
+
+
+def test_the_base_classes_are_exported_for_plots_of_your_own():
+    for kind in BASES:
+        assert getattr(plots, kind.__name__) is kind
+        assert kind.__name__ in plots.__all__
 
 
 @pytest.mark.parametrize("kind", PLOTS, ids=lambda kind: kind.__name__)

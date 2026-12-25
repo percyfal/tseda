@@ -1,0 +1,261 @@
+---
+title: Make your own plot
+description: >-
+  How to write a plot of a tree sequence that works in a notebook and in
+  the application
+execute:
+  eval: true
+  cache: false
+jupyter:
+  kernelspec:
+    display_name: Python (tseda)
+    language: python
+    name: tseda
+---
+
+The plots in `tseda.plots` are built from a few parts that you can use
+for a plot of your own. A plot of your own gets the same behaviour as
+the others: its options are `param` parameters that redraw it when they
+change, a `controls` property shows them as widgets, and it can be shown
+in a notebook or put in a page of an application. This page builds one
+step by step. Its code is run when the documentation is built, and by the
+test suite, so it works as written.
+
+## Where the code goes
+
+`tseda` keeps three kinds of code apart, so that each can be used and
+tested alone:
+
+- A **compute function** (in `tseda.compute`) is a plain function that
+  takes `tskit` objects and returns a DataFrame. It does no plotting and
+  knows nothing about Panel.
+- A **widget** (in `tseda.widgets`) takes plain inputs, such as a
+  DataFrame, and draws them. It knows nothing about tree sequences.
+- A **plot** (in `tseda.plots`) takes a `tskit.TreeSequence` and plain
+  inputs such as a dictionary of sample sets. It calls compute functions,
+  composes widgets and has the options and the `controls`.
+
+A plot of yours only needs to be a plot: it uses the compute functions
+and the widgets that exist. Write a new compute function or widget only
+when no existing one fits.
+
+## Setup
+
+Load the extensions, a tree sequence and some sample sets, as on the
+[notebook page](notebook.qmd):
+
+```{python }
+import json
+
+import holoviews as hv
+import panel as pn
+import tszip
+
+pn.extension("tabulator")
+hv.extension("bokeh")
+
+ts = tszip.load("../tests/data/test.trees.tsz")
+names = {
+    population.id: json.loads(population.metadata)["population"]
+    for population in ts.populations()
+}
+sample_sets = {
+    key: ts.samples(population=key).tolist() for key in [0, 1, 2]
+}
+```
+
+## The smallest plot
+
+A plot is a class. Start from `SampleSetsPlot`: it holds the tree
+sequence `ts`, the `sample_sets` and their `names` as parameters, and
+redraws the plot when one of them changes. You write `_build`, which
+makes the contents of the plot from the current parameters and returns a
+list of Panel objects:
+
+```{python }
+from tseda.compute import windowed_stat
+from tseda.plots import SampleSetsPlot
+from tseda.widgets import WindowedCurves
+
+
+class Diversity(SampleSetsPlot):
+    """Nucleotide diversity of each sample set along the genome."""
+
+    def _build(self):
+        sample_sets = self._populated()
+        labels = self._labels(sample_sets)
+        named = dict(zip(labels, sample_sets.values(), strict=True))
+        data = windowed_stat(self.ts, named, "diversity", windows=10)
+        return [WindowedCurves(data=data)]
+
+
+Diversity(ts=ts, sample_sets=sample_sets, names=names)
+```
+
+`_populated` gives the sample sets that have samples, and `_labels` the
+name of each set (the key where there is no name), and refuses two sets
+with the same name. Sample sets are plain dictionaries from a key to a
+list of sample node ids.
+
+## Options
+
+An option is a `param` parameter. Name the ones that redraw the plot in
+`_watched`; the names that the base classes watch (`ts`, `sample_sets`,
+`names`) are added for you. `tseda.widgets` has small classes for the
+options that many plots share, `HasHeight`, `HasTitle` and
+`HasLegendPosition`; list the ones you want among the bases and the
+options come with the documentation and the limits of the other plots.
+Here the plot also gets an option of its own, the number of windows:
+
+```{python }
+import param
+
+from tseda.widgets import HasHeight, HasLegendPosition, HasTitle
+
+
+class DiversityPlot(HasHeight, HasLegendPosition, HasTitle, SampleSetsPlot):
+    """Nucleotide diversity of each sample set along the genome."""
+
+    _watched = ("num_windows", "height", "title", "legend_position")
+
+    num_windows = param.Integer(
+        default=10, bounds=(1, 1000), doc="Number of windows."
+    )
+
+    def _setup(self):
+        self.curves = None  # the widget of the current drawing
+
+    @property
+    def controls(self):
+        """The widgets of the options of the plot."""
+        return self._assemble(
+            pn.Param(
+                self,
+                parameters=["num_windows"],
+                show_name=False,
+                margin=0,
+                sizing_mode="stretch_width",
+            )
+        )
+
+    def _build(self):
+        sample_sets = self._populated()
+        if self.ts is None or not sample_sets:
+            self.curves = None
+            return [pn.pane.Markdown("**Give a tree and sample sets.**")]
+        labels = self._labels(sample_sets)
+        named = dict(zip(labels, sample_sets.values(), strict=True))
+        data = windowed_stat(
+            self.ts, named, "diversity", windows=self.num_windows
+        )
+        self.curves = WindowedCurves(
+            data=data,
+            height=self.height,
+            title=self.title,
+            legend_position=self.legend_position,
+        )
+        return [self.curves]
+```
+
+A mixin only declares the parameter. The plot decides what to do with
+it, here by passing it to the widget, and names it in `_watched` when a
+change should redraw the plot, as the plot above does for all three. A
+mixin that has a different default in your plot is redeclared with only
+the default, for example `height = param.Integer(default=300)`; `param`
+keeps the limits and the documentation.
+
+The `controls` property returns the widgets of the options. `_assemble`
+applies the layout options that every plot has (`controls_layout`,
+`controls_max_width`), so the controls of your plot can be put above the
+plot or next to it, like the others:
+
+```{python }
+plot = DiversityPlot(
+    ts=ts, sample_sets=sample_sets, names=names, title="Diversity"
+)
+pn.Row(plot.controls, plot)
+```
+
+## Changing the plot
+
+The plot is made once and updated. Assign to a parameter, in code or with
+the widgets of `controls`, and it redraws. To change several at once and
+redraw once, use `param.update`. Assign a new dictionary to `sample_sets`
+or `names` rather than changing one in place, as `param` only sees an
+assignment.
+
+```{python }
+plot.param.update(num_windows=25, height=250, legend_position="bottom")
+```
+
+## Your own computation
+
+When no function in `tseda.compute` gives you what you plot, write one.
+It takes the tree sequence and the sample sets and returns a DataFrame
+with one row per window and one column per sample set, which is what the
+curves widget takes. It needs no Panel:
+
+```{python }
+import pandas as pd
+
+from tseda.compute import window_breakpoints
+
+
+def segregating_sites(ts, sample_sets, windows):
+    """Count the segregating sites in each window for each sample set."""
+    breakpoints = window_breakpoints(ts, windows)
+    counts = ts.segregating_sites(
+        list(sample_sets.values()),
+        windows=breakpoints,
+        mode="site",
+        span_normalise=False,
+    )
+    return pd.DataFrame(
+        counts.reshape(len(breakpoints) - 1, -1),
+        index=breakpoints[:-1],
+        columns=list(sample_sets),
+    )
+
+
+segregating_sites(ts, sample_sets, windows=5)
+```
+
+A plot calls such a function in `_build`, exactly as `DiversityPlot` calls
+`windowed_stat`. In `tseda` itself a function like this goes in
+`tseda/compute/` and gets a test with a tiny tree sequence.
+
+## What the base classes ask of a plot
+
+- `SampleSetsPlot` is a `TreeSequencePlot` (which has `ts`), and that is
+  a `BasePlot`. Use `TreeSequencePlot` when the plot has no sample sets,
+  and `BasePlot` when it has no tree sequence either, like the map, which
+  takes locations. A `BasePlot` subclass provides `_redraw` and
+  `__panel__` itself.
+- A plot provides `_build` (or `_redraw`), and `controls` when it has
+  options to show. `controls` is empty by default.
+- Anything the plot needs before its first drawing is made in `_setup`;
+  `DiversityPlot` makes its `curves` attribute there, so that the widget
+  of the current drawing can be reached, for example in a test.
+- Plots import from `tseda.compute`, `tseda.widgets` and `tseda.plots`.
+  They never import the datastore, the selection or the application
+  pages, so that they work in a notebook as well as in the application.
+
+## Test the plot
+
+A test uses a tiny tree sequence and checks that the options reach the
+figure and that a change redraws it. For example, with the plot above:
+
+```python
+import tskit
+
+
+def test_the_number_of_windows_reaches_the_figure():
+    ts = tskit.Tree.generate_balanced(4, span=100).tree_sequence
+    plot = DiversityPlot(ts=ts, sample_sets={"a": [0, 1], "b": [2, 3]})
+    assert len(plot.curves.data) == plot.num_windows
+    plot.num_windows = 4
+    assert len(plot.curves.data) == 4
+```
+
+The test suite of `tseda` runs the executable cells of this page, so a
+change that breaks them is found at once.
