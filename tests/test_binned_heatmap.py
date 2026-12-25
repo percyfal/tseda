@@ -128,7 +128,20 @@ def test_bad_bins_are_refused(index, columns, message):
 def test_a_log_end_is_inferred_for_tiny_bins():
     df = pd.DataFrame(1.0, index=[1e-170, 1e-169], columns=[0.0, 1.0])
     _, data = cells(BinnedHeatmap(data=df, logy=True, xend=2.0))
-    assert data["top"].max() == pytest.approx(1e-168)
+    assert data["top"].max() == pytest.approx(1e-168, rel=1e-9, abs=0)
+
+
+def test_a_log_end_is_inferred_when_the_ratio_is_huge():
+    # 1e-10 / 1e-320 overflows, but the end, about 1e300, is representable.
+    df = pd.DataFrame(1.0, index=[1e-320, 1e-10], columns=[0.0, 1.0])
+    _, data = cells(BinnedHeatmap(data=df, logy=True, xend=2.0))
+    assert data["top"].max() == pytest.approx(1e-10**2 / 1e-320, rel=1e-6)
+
+
+def test_a_log_end_too_large_to_represent_is_refused():
+    df = pd.DataFrame(1.0, index=[1e-10, 1e300], columns=[0.0, 1.0])
+    with pytest.raises(ValueError, match="must be finite"):
+        BinnedHeatmap(data=df, logy=True, xend=2.0)
 
 
 @pytest.mark.parametrize("axis", ["x", "y"])
@@ -136,7 +149,7 @@ def test_nan_bins_and_ends_are_refused(axis):
     df = pd.DataFrame(1.0, index=[1.0, 2.0], columns=[0.0, 1.0])
     ends = {"xend": 2.0, "yend": 3.0}
     ends[f"{axis}end"] = float("nan")
-    with pytest.raises(ValueError, match="beyond the last bin"):
+    with pytest.raises(ValueError, match="must be finite"):
         BinnedHeatmap(data=df, **ends)
     single = pd.DataFrame(
         1.0,

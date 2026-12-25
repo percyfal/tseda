@@ -169,10 +169,13 @@ def _edges(
         if len(edges) == 1:
             raise ValueError(f"The end of the {axis} axis is needed")
         if log:
-            end = edges[-1] * (edges[-1] / edges[-2])
+            # in logs: neither the square nor the ratio can over- or underflow
+            end = np.exp(2 * np.log(edges[-1]) - np.log(edges[-2]))
         else:
             end = edges[-1] + edges[-1] - edges[-2]
-    if not end > edges[-1]:  # also true for NaN
+    if not np.isfinite(end):
+        raise ValueError(f"The end of the {axis} axis must be finite")
+    if not end > edges[-1]:
         raise ValueError(
             f"The end of the {axis} axis must be beyond the last bin"
         )
