@@ -20,12 +20,18 @@ from tseda.widgets import (
 )
 
 from ._base import SampleSetsPlot
+from ._checks import check_unique_pair_labels
 
 NO_PLOT_TEXT = "**Give a tree sequence and sample sets to see this plot.**"
 UNCALIBRATED_TEXT = (
     "**This plot needs calibrated node times.** The time units of the tree "
     "sequence are uncalibrated, so coalescence rates in generations cannot "
     "be estimated."
+)
+DIFFERENT_AGES_TEXT = (
+    "**This plot needs contemporaneous samples.** The samples of the sample "
+    "sets do not all have the same age, so the first time bin cannot be "
+    "chosen."
 )
 NO_BINS_TEXT = (
     "**The time bins cannot be chosen.** The oldest node must be older "
@@ -74,6 +80,11 @@ class CoalescenceRatePlot(
     the widgets of `controls`. Assign a new dict to `sample_sets`, `names`
     or `colors`; changing one in place does not redraw. A pair of a sample
     set that is taken away is dropped from `comparisons`.
+
+    Every curve needs its own label: the name of a set, and `<name> &
+    <name>` for a pair. The plot raises `ValueError` if two curves would
+    share a label, as when a set is named `A & B` and there are sets `A`
+    and `B`; rename a set.
 
     Attributes:
         curves: The `WindowedCurves` widget of the drawing, or None if
@@ -192,7 +203,14 @@ class CoalescenceRatePlot(
             return NO_PLOT_TEXT
         if self.ts.time_units == tskit.TIME_UNITS_UNCALIBRATED:
             return UNCALIBRATED_TEXT
+        ages = self.ts.nodes_time[self._selected_nodes()]
+        if ages.min() != ages.max():
+            return DIFFERENT_AGES_TEXT
         return None
+
+    def _selected_nodes(self) -> list[int]:
+        """Return the sample nodes of the sample sets that are drawn."""
+        return [node for nodes in self._populated().values() for node in nodes]
 
     def _rates(self) -> pd.DataFrame:
         """Compute the rates within each set and between the chosen pairs.
@@ -209,7 +227,9 @@ class CoalescenceRatePlot(
             for pair in self._chosen
             if pair[0] in sample_sets and pair[1] in sample_sets
         ]
-        breaks = time_breaks(self.ts, self.num_bins)
+        breaks = time_breaks(
+            self.ts, self.num_bins, samples=self._selected_nodes()
+        )
         return pair_coalescence_rate(self.ts, sample_sets, pairs, breaks)
 
     def _label_of(self, pair: tuple) -> str:
@@ -218,23 +238,38 @@ class CoalescenceRatePlot(
             return self._name_of(first)
         return f"{self._name_of(first)} & {self._name_of(second)}"
 
+    def _labels(self, sample_sets: dict) -> list[str]:
+        """Return the name of each sample set, which labels its curve.
+
+        Raises:
+            ValueError: If two sample sets have the same name, or a label
+                of a pair of sets is also the label of a set or of another
+                pair.
+        """
+        names = super()._labels(sample_sets)
+        check_unique_pair_labels(list(sample_sets), names)
+        return names
+
     def _shown(self, rates: pd.DataFrame) -> pd.DataFrame:
         """Turn the rates into the table that is drawn, one column a curve.
 
-        Rates of zero or that are not finite are left out (NaN). The first
-        bin, which starts at the age of the samples, has no place on a log
-        axis, and the bins before the first one with a value are dropped,
-        so that the axis starts where there is something to see.
+        Rates of zero or that are not finite are left out (NaN). A bin that
+        starts at 0 (the samples are of age 0) has no place on a log axis,
+        and the bins before the first one with a value are dropped, so that
+        the axis starts where there is something to see.
         """
+        pairs = list(rates.columns)
+        names = {pair: self._label_of(pair) for pair in pairs}
         if self.statistic == "relative cross":
             columns = {
-                self._label_of(pair): relative_cross_rate(rates, pair)
+                names[pair]: relative_cross_rate(rates, pair)
                 for pair in self._chosen
+                if pair in names
             }
             table = pd.DataFrame(columns, index=rates.index)
         else:
             table = rates.copy()
-            table.columns = [self._label_of(pair) for pair in rates.columns]
+            table.columns = [names[pair] for pair in pairs]
             table = table.where(np.isfinite(table) & (table > 0))
             if self.statistic == "population size":
                 table = 1 / table
@@ -251,14 +286,15 @@ class CoalescenceRatePlot(
             One row per time bin, indexed by the start of the bin, and one
             column per curve: the name of each sample set, then
             `<name> & <name>` for each chosen pair; only the pairs for
-            `statistic="relative cross"`. The first bin, which starts at
-            the age of the samples, and the bins before the first one
-            with a value are left out.
+            `statistic="relative cross"`. A bin that starts at 0, and the
+            bins before the first one with a value, are left out.
 
         Raises:
             ValueError: If there is no tree sequence or no sample set, the
-                times are not calibrated, two sample sets have the same
-                name, or the time bins cannot be chosen.
+                times are not calibrated, the samples have different ages,
+                two sample sets have the same name, a set and a pair of
+                sets (or two pairs) would get the same label, or the time
+                bins cannot be chosen.
         """
         problem = self._problem()
         if problem is not None:
@@ -276,6 +312,7 @@ class CoalescenceRatePlot(
             self._labels(self._populated())
             return self._message(problem)
         if self.statistic == "relative cross" and not self._chosen:
+            self._labels(self._populated())  # refuse equal names
             return self._message(NO_PAIRS_TEXT)
         try:
             table = self._shown(self._rates())

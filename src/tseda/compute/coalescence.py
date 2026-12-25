@@ -9,7 +9,11 @@ import tskit
 from ._checks import check_disjoint, check_sample_sets
 
 
-def time_breaks(ts: tskit.TreeSequence, num_bins: int = 20) -> np.ndarray:
+def time_breaks(
+    ts: tskit.TreeSequence,
+    num_bins: int = 20,
+    samples: Sequence[int] | None = None,
+) -> np.ndarray:
     """Choose time bins that are equally wide on a logarithmic axis.
 
     The first break is the age of the samples and the last is infinity,
@@ -20,33 +24,49 @@ def time_breaks(ts: tskit.TreeSequence, num_bins: int = 20) -> np.ndarray:
     holds what is older than the oldest node.
 
     Args:
-        ts: Tree sequence whose node times set the bins. The samples must
-            all have the same age.
+        ts: Tree sequence whose node times set the bins.
         num_bins: Number of bins between the age of the samples and the
-            oldest node.
+            oldest node. With one bin it runs from the age of the samples
+            to the oldest node.
+        samples: The sample nodes that the rates are estimated for; by
+            default all samples of `ts`. They must all have the same age.
 
     Returns:
         Increasing array of `num_bins + 2` breaks, the last one infinite.
 
     Raises:
-        ValueError: If `num_bins` is less than one, or the oldest node is
-            not older than one time unit.
+        ValueError: If `num_bins` is less than one, there are no samples,
+            the samples have different ages, or the oldest node is not
+            older than one time unit.
 
     Examples:
         >>> ts = tskit.Tree.generate_balanced(8).tree_sequence
         >>> time_breaks(ts, num_bins=2).tolist()
         [0.0, 1.0, 3.0, inf]
+        >>> time_breaks(ts, num_bins=1).tolist()
+        [0.0, 3.0, inf]
     """
     if num_bins < 1:
         raise ValueError("At least one time bin is required")
-    age = float(ts.nodes_time[ts.samples()].min())
+    nodes = ts.samples() if samples is None else np.asarray(samples, int)
+    if len(nodes) == 0:
+        raise ValueError("At least one sample is required")
+    ages = ts.nodes_time[nodes]
+    if ages.min() != ages.max():
+        raise ValueError(
+            "The samples must all have the same age, but their ages "
+            f"range from {ages.min()} to {ages.max()}"
+        )
+    age = float(ages[0])
     oldest = float(ts.max_time)
     start = max(age, 1.0)
     if oldest <= start:
         raise ValueError(
             f"The oldest node (time {oldest}) must be older than {start}"
         )
-    if age < start:
+    if num_bins == 1:
+        finite = np.array([age, oldest])
+    elif age < start:
         finite = np.concatenate([[age], np.geomspace(start, oldest, num_bins)])
     else:
         finite = np.geomspace(age, oldest, num_bins + 1)
@@ -76,7 +96,8 @@ def pair_coalescence_rate(
         pairs: Pairs of keys of `sample_sets`. By default every set with
             itself, in the order of `sample_sets`.
         breaks: Increasing breaks between the time bins, from the age of
-            the samples to infinity; by default `time_breaks(ts)`.
+            the samples to infinity; by default `time_breaks(ts)` for the
+            samples of the sample sets.
 
     Returns:
         Data frame with one row per bin, indexed by the start of the bin,
@@ -85,7 +106,8 @@ def pair_coalescence_rate(
     Raises:
         ValueError: If the node times are not calibrated, a sample set is
             empty, sample sets overlap, `pairs` is empty or refers to an
-            unknown sample set.
+            unknown sample set, or (without `breaks`) the samples of the
+            sets have different ages.
 
     Examples:
         >>> ts = tskit.Tree.generate_balanced(4).tree_sequence
@@ -119,7 +141,11 @@ def pair_coalescence_rate(
         indexes = [(position[a], position[b]) for a, b in pairs]
     except KeyError as error:
         raise ValueError(f"Unknown sample set {error.args[0]!r}") from error
-    edges = time_breaks(ts) if breaks is None else np.asarray(breaks, float)
+    if breaks is None:
+        nodes = [node for samples in sample_sets.values() for node in samples]
+        edges = time_breaks(ts, samples=nodes)
+    else:
+        edges = np.asarray(breaks, float)
     values = ts.pair_coalescence_rates(
         edges,
         sample_sets=[list(samples) for samples in sample_sets.values()],

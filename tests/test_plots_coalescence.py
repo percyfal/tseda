@@ -10,6 +10,7 @@ import tskit
 from tseda.compute import pair_coalescence_rate
 from tseda.plots import CoalescenceRatePlot
 from tseda.plots.coalescence import (
+    DIFFERENT_AGES_TEXT,
     NO_BINS_TEXT,
     NO_PAIRS_TEXT,
     NO_PLOT_TEXT,
@@ -82,6 +83,91 @@ def test_the_bins_before_the_first_value_are_dropped():
     # Bins [0, 1) and [1, 3.6) hold no coalescence; the nodes are at 11 to 13.
     assert data.index[0] == pytest.approx(3.6, abs=0.1)
     assert data.iloc[0].notna().all()
+
+
+def test_the_first_bin_stays_when_the_samples_are_older_than_zero(
+    calibrated_ts,
+):
+    tables = calibrated_ts.dump_tables()
+    tables.nodes.time = tables.nodes.time + 10
+    plot = CoalescenceRatePlot(
+        ts=tables.tree_sequence(), sample_sets=SETS, num_bins=1
+    )
+    data = plot.data()
+    assert data.index[0] == 10.0
+    assert (data.iloc[0] > 0).all()
+
+
+def test_samples_of_different_ages_show_a_message(calibrated_ts):
+    tables = calibrated_ts.dump_tables()
+    times = tables.nodes.time
+    times[:4] = 0.5
+    tables.nodes.time = times
+    tables.sort()
+    plot = CoalescenceRatePlot(ts=tables.tree_sequence(), sample_sets=SETS)
+    assert plot.curves is None
+    assert texts_of(plot) == [DIFFERENT_AGES_TEXT]
+    with pytest.raises(ValueError, match="contemporaneous"):
+        plot.data()
+
+
+def test_samples_of_one_age_are_drawn_when_others_differ(calibrated_ts):
+    tables = calibrated_ts.dump_tables()
+    times = tables.nodes.time
+    times[:4] = 10.0
+    times[8:] += 20.0
+    tables.nodes.time = times
+    tables.sort()
+    plot = CoalescenceRatePlot(
+        ts=tables.tree_sequence(), sample_sets={"a": [0, 1, 2, 3]}
+    )
+    assert plot.curves is not None
+    assert plot.data().index[0] >= 10.0
+
+
+def test_two_pairs_with_the_same_label_are_refused(calibrated_ts):
+    sets = {0: [0, 1], 1: [2, 3], 2: [4, 5], 3: [6, 7]}
+    names = {0: "a & b", 1: "c", 2: "a", 3: "b & c"}
+    with pytest.raises(ValueError, match="'a & b & c' stands for both"):
+        CoalescenceRatePlot(ts=calibrated_ts, sample_sets=sets, names=names)
+
+
+def test_a_set_named_like_a_pair_is_refused(calibrated_ts):
+    sets = {0: [0, 1], 1: [2, 3], 2: [4, 5]}
+    names = {0: "A", 1: "B", 2: "A & B"}
+    with pytest.raises(ValueError, match="'A & B' stands for both"):
+        CoalescenceRatePlot(ts=calibrated_ts, sample_sets=sets, names=names)
+
+
+def test_the_labels_are_checked_when_the_sets_change(calibrated_ts):
+    plot = CoalescenceRatePlot(
+        ts=calibrated_ts,
+        sample_sets={"a": [0, 1], "b": [2, 3]},
+        names={"a": "A", "b": "B"},
+    )
+    with pytest.raises(ValueError, match="'A & B' stands for both"):
+        plot.param.update(
+            sample_sets={"a": [0, 1], "b": [2, 3], "c": [4, 5]},
+            names={"a": "A", "b": "B", "c": "A & B"},
+        )
+
+
+def test_an_ampersand_in_a_name_is_fine_when_the_labels_differ(calibrated_ts):
+    plot = CoalescenceRatePlot(
+        ts=calibrated_ts, sample_sets=SETS, names={"a": "A & B", "b": "C"}
+    )
+    plot.comparisons.value = [("a", "b")]
+    assert plot.data().columns.tolist() == ["A & B", "C", "A & B & C"]
+
+
+def test_duplicate_names_are_refused_without_a_pair_too(calibrated_ts):
+    with pytest.raises(ValueError, match="different names"):
+        CoalescenceRatePlot(
+            ts=calibrated_ts,
+            sample_sets=SETS,
+            names={"a": "X", "b": "X"},
+            statistic="relative cross",
+        )
 
 
 def test_a_chosen_pair_adds_the_rate_between_the_sets(plot):

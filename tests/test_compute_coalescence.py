@@ -41,6 +41,44 @@ def test_the_breaks_are_equally_wide_on_a_log_axis():
     assert breaks[-2] == ts.max_time
 
 
+def test_one_bin_runs_to_the_oldest_node(calibrated_ts):
+    breaks = time_breaks(calibrated_ts, num_bins=1)
+    assert breaks.tolist() == [0.0, 3.0, math.inf]
+
+
+@pytest.fixture
+def mixed_ages_ts(calibrated_ts):
+    """Samples 0 to 3 have age 10, samples 4 to 7 age 0, nodes are older."""
+    tables = calibrated_ts.dump_tables()
+    times = tables.nodes.time
+    times[:4] = 10.0
+    times[8:] += 20.0
+    tables.nodes.time = times
+    tables.sort()
+    return tables.tree_sequence()
+
+
+def test_the_breaks_start_at_the_age_of_the_selected_samples(mixed_ages_ts):
+    breaks = time_breaks(mixed_ages_ts, num_bins=2, samples=[0, 1, 2, 3])
+    assert breaks[0] == 10.0
+    assert breaks[-2] == mixed_ages_ts.max_time
+    assert time_breaks(mixed_ages_ts, samples=[4, 5, 6, 7])[0] == 0.0
+
+
+def test_samples_of_different_ages_are_refused(mixed_ages_ts):
+    with pytest.raises(ValueError, match="same age"):
+        time_breaks(mixed_ages_ts)
+    with pytest.raises(ValueError, match="At least one sample"):
+        time_breaks(mixed_ages_ts, samples=[])
+
+
+def test_the_default_breaks_follow_the_samples_of_the_sets(mixed_ages_ts):
+    rates = pair_coalescence_rate(mixed_ages_ts, {"a": [0, 1, 2, 3]})
+    assert rates.index[0] == 10.0
+    with pytest.raises(ValueError, match="same age"):
+        pair_coalescence_rate(mixed_ages_ts, SETS)
+
+
 def test_breaks_start_at_the_age_of_samples_older_than_one():
     tables = tskit.Tree.generate_balanced(8).tree_sequence.dump_tables()
     tables.nodes.time = tables.nodes.time + 10
@@ -85,7 +123,10 @@ def test_one_sample_set_has_one_column(calibrated_ts):
     rates = pair_coalescence_rate(
         calibrated_ts, {"a": SETS["a"]}, breaks=[0, 1, 2, math.inf]
     )
-    assert rates.shape == (3, 1)
+    assert rates.columns.tolist() == [("a", "a")]
+    values = rates[("a", "a")].tolist()
+    assert values[:2] == pytest.approx([0.0, -math.log(2 / 3)])
+    assert values[2] == math.inf
 
 
 def test_an_uncalibrated_tree_sequence_is_refused():
