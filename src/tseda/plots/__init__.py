@@ -12,6 +12,7 @@ the documentation.
 """
 
 from ._base import BasePlot, SampleSetsPlot, TreeSequencePlot
+from .coalescence import CoalescenceRatePlot
 from .density import DensityPlot
 from .gnn import GNNBarPlot, GNNHaplotypePlot
 from .map import MapPlot
@@ -22,6 +23,7 @@ from .trees import TreePlot
 
 __all__ = [
     "BasePlot",
+    "CoalescenceRatePlot",
     "DensityPlot",
     "FstPlot",
     "GNNBarPlot",

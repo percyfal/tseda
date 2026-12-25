@@ -287,6 +287,46 @@ haplotypes = GNNHaplotypePlot(
 pn.Row(haplotypes.controls, haplotypes)
 ```
 
+`CoalescenceRatePlot` shows how fast pairs of samples coalesce over time,
+on a log time axis in bins that are equally wide on that axis. It needs
+calibrated node times, so it uses a dated version of the test file (the
+time units are generations); the file used above is not dated, and the plot
+then shows a message. There is one curve for each sample set (the rate
+within it, which is the inverse of its haploid population size if that is
+constant in the bin) and one for each pair chosen with `comparisons` (the
+rate between the two sets):
+
+```{python }
+from tseda.plots import CoalescenceRatePlot
+
+dated = tszip.load("../tests/data/test.trees.tsdate.tseda")
+dated_names = {
+    population.id: json.loads(population.metadata)["population"]
+    for population in dated.populations()
+}
+dated_sets = {
+    key: dated.samples(population=key).tolist() for key in [0, 1, 2]
+}
+rates = CoalescenceRatePlot(
+    ts=dated, sample_sets=dated_sets, names=dated_names, height=350
+)
+rates.comparisons.value = [(0, 1), (0, 2)]
+pn.Row(rates.controls, rates)
+```
+
+With `statistic="population size"` the curves show the inverse of the rates,
+and with `statistic="relative cross"` the plot shows, for the chosen pairs
+only, the rate between the sets divided by the mean of the rates within
+them. It is close to one while the two sets are one population and falls
+towards zero after they split:
+
+```{python }
+rates.param.update(
+    statistic="relative cross", title="Relative cross-coalescence"
+)
+rates.data().head()
+```
+
 ## Conclusion
 
 This notebook shows the basic functionality of the `tseda` plots.

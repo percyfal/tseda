@@ -5,6 +5,11 @@ plotting, hold no state and know nothing about Panel or the datastore.
 """
 
 from .annotations import assign_lanes, read_annotations
+from .coalescence import (
+    pair_coalescence_rate,
+    relative_cross_rate,
+    time_breaks,
+)
 from .defaults import add_default_individuals_and_population
 from .density import (
     density,
@@ -18,6 +23,7 @@ from .pca import sample_pca
 from .stats import (
     ONEWAY_STATS,
     PAIRWISE_STATS,
+    curve_labels,
     outlier_windows,
     sample_set_pairs,
     window_breakpoints,
@@ -34,6 +40,7 @@ __all__ = [
     "PAIRWISE_STATS",
     "add_default_individuals_and_population",
     "assign_lanes",
+    "curve_labels",
     "density",
     "fst_matrix",
     "gnn_haplotypes",
@@ -44,11 +51,14 @@ __all__ = [
     "mercator_extent",
     "node_css",
     "outlier_windows",
+    "pair_coalescence_rate",
     "read_annotations",
+    "relative_cross_rate",
     "sample_nodes",
     "sample_pca",
     "sample_set_pairs",
     "silverman_bandwidth",
+    "time_breaks",
     "tree_index_at",
     "tree_indices",
     "violin_outlines",

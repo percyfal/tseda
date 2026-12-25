@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from tseda.compute import (
+    curve_labels,
     outlier_windows,
     sample_set_pairs,
     window_breakpoints,
@@ -232,6 +233,29 @@ def test_sample_set_pairs_keeps_every_pair_when_a_suffixed_label_is_taken():
     assert len(pairs) == 10
     assert sorted(pairs.values()) == sorted(itertools.combinations(names, 2))
     assert pairs["a & b & c (0, 1)"] == (0, 4)
+
+
+def test_curve_labels_name_sets_and_pairs():
+    labels = curve_labels({0: "x", 1: "y"}, [(0, 0), (1, 1), (0, 1)])
+    assert labels == {(0, 0): "x", (1, 1): "y", (0, 1): "x & y"}
+
+
+def test_curve_labels_add_the_keys_to_shared_labels_only():
+    names = {0: "A", 1: "B", 2: "A & B", 3: "C"}
+    labels = curve_labels(names, [(0, 0), (2, 2), (3, 3), (0, 1)])
+    assert labels == {
+        (0, 0): "A",
+        (2, 2): "A & B (2)",
+        (3, 3): "C",
+        (0, 1): "A & B (0, 1)",
+    }
+
+
+def test_curve_labels_stay_distinct_when_a_suffixed_label_is_taken():
+    names = {0: "A", 1: "B", 2: "A & B", 3: "A & B (2)"}
+    labels = curve_labels(names, [(2, 2), (0, 1), (3, 3)])
+    assert len(set(labels.values())) == 3
+    assert labels[(3, 3)] == "A & B (2)"
 
 
 def test_outlier_windows_mark_the_tails_of_each_column():

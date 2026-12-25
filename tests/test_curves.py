@@ -168,3 +168,51 @@ def test_the_borders_of_the_curves_can_be_set(df):
     figure = hv.render(widget.curves())
     assert figure.min_border_left == 90
     assert figure.min_border_right == 30
+
+
+def first_line(widget):
+    """Return the x and y values that the first curve is drawn through."""
+    data = hv.render(widget.curves()).renderers[0].data_source.data
+    return [list(values) for values in data.values()]
+
+
+def test_the_curves_join_the_points_by_default(df):
+    x, y = first_line(WindowedCurves(data=df))
+    assert x == [0.0, 100.0, 200.0]
+    assert y == [1.0, 2.0, 3.0]
+
+
+def test_steps_draw_a_value_until_the_next_row(df):
+    x, y = first_line(WindowedCurves(data=df, steps=True))
+    assert x == [0.0, 100.0, 100.0, 200.0, 200.0]
+    assert y == [1.0, 1.0, 2.0, 2.0, 3.0]
+
+
+def test_the_axes_are_linear_by_default(df):
+    figure = hv.render(WindowedCurves(data=df).curves())
+    assert type(figure.x_scale).__name__ == "LinearScale"
+    assert type(figure.y_scale).__name__ == "LinearScale"
+
+
+def test_the_axes_can_be_logarithmic(df):
+    figure = hv.render(
+        WindowedCurves(data=df.iloc[1:], logx=True, logy=True).curves()
+    )
+    assert type(figure.x_scale).__name__ == "LogScale"
+    assert type(figure.y_scale).__name__ == "LogScale"
+
+
+def test_each_axis_is_logarithmic_on_its_own(df):
+    figure = hv.render(WindowedCurves(data=df.iloc[1:], logx=True).curves())
+    assert type(figure.x_scale).__name__ == "LogScale"
+    assert type(figure.y_scale).__name__ == "LinearScale"
+
+
+def test_changing_steps_and_log_axes_redraws_the_pane(df):
+    widget = WindowedCurves(data=df.iloc[1:])
+    before = widget._pane.object
+    widget.param.update(steps=True, logx=True, logy=True)
+    assert widget._pane.object is not before
+    figure = hv.render(widget._pane.object)
+    assert type(figure.x_scale).__name__ == "LogScale"
+    assert len(figure.renderers[0].data_source.data["position"]) == 3
