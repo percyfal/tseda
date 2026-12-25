@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://percyfal.github.io/tseda/notebook.html</loc>
-    <lastmod>2026-12-25T08:38:11.912Z</lastmod>
+    <loc>https://percyfal.github.io/tseda/own-plot.html</loc>
+    <lastmod>2026-12-25T10:27:06.409Z</lastmod>
   </url>
   <url>
     <loc>https://percyfal.github.io/tseda/index.html</loc>
-    <lastmod>2026-12-25T08:38:11.912Z</lastmod>
+    <lastmod>2026-12-25T10:27:06.409Z</lastmod>
+  </url>
+  <url>
+    <loc>https://percyfal.github.io/tseda/notebook.html</loc>
+    <lastmod>2026-12-25T10:27:06.409Z</lastmod>
   </url>
 </urlset>
