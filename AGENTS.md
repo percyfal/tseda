@@ -13,6 +13,15 @@ genetic structure of the populations. There is a click CLI to
 preprocess tree sequence files (`tskit` format) and an app based on
 Python `Panel` for visualisations.
 
+The most important goal is a **library of reusable tree sequence
+plots** (`tseda.plots`). Each plot works on its own in a notebook, has
+its own options and controls, and is built from the layers below, so
+that the package is modular. The app is the other important part and
+continues to be developed, including new pages. It is a composition: it
+glues together plots of choice and keeps no plotting logic of its own,
+so a page is made from plots, and a new kind of plot is built in the
+library first.
+
 ## Code organisation
 
 The code base was rewritten in layers (finished in December 2026; the
@@ -46,11 +55,12 @@ widgets     plotting widgets: plain inputs in, draw, emit events
   datastore and the selection, passes plain inputs to a plot, puts the
   plot's `controls` in its sidebar and passes selection changes on.
   Notebooks import `tseda.plots`, never `vpages`.
-- The package is being introduced: the statistics, iGNN, structure,
-  trees and map plots have moved, and the pages left in `vpages/` show
-  tables. Plotting and options still in `vpages/` are legacy (see
-  above); do not add new features there, but build them as a plot in
-  `tseda/plots/`.
+- The plots are the main product and the app composes them (the app
+  and its pages are developed further too): the
+  statistics, iGNN, structure, trees and map plots have moved, and the
+  pages left in `vpages/` show tables. Plotting and options still in
+  `vpages/` are legacy (see above); do not add new features there, but
+  build them as a plot in `tseda/plots/` (see "Making a new plot").
 - Compute code does no plotting, holds no Panel widgets and keeps no
   application state, so it can be tested and used from notebooks.
 - `tests/test_layering.py` enforces the import rules: `compute`, `widgets`
@@ -91,6 +101,96 @@ Only prepare or open a pull request when asked. Target branch is
   problems, and reply with a reason when declining one. Do not
   silence a finding by deleting the test or code that triggers it.
 
+## Making a new plot
+
+A new plot is a class in `tseda/plots/` that works on its own in a
+notebook; an app page then glues plots together (it reads the datastore
+and the selection, passes plain inputs to a plot and puts the plot's
+`controls` in its sidebar). Add a page for the plot only when asked. The
+page `docs/own-plot.qmd` ("Make your own plot") builds
+one step by step and is run by `tests/test_docs_own_plot.py`; read it
+first and copy its structure.
+
+1. **Put each piece in its layer.**
+   - Computation is a pure function in `tseda/compute/` that takes
+     `tskit` objects and returns a DataFrame (one row per window or
+     bin, one column per sample set or pair). It goes in the module of
+     its topic (`compute/stats.py` for windowed statistics; a new module
+     for a new topic). Reuse the helpers there: `windows_from_size` and
+     `window_breakpoints` for windows, `check_sample_sets` for the
+     sample sets, `key_index` for the column labels. It has a
+     Google-style docstring with a doctest, is exported in
+     `compute/__init__.py` and gets a test on a tiny tree sequence with
+     values worked out by hand.
+   - Use an existing widget in `tseda/widgets/` if one fits. A new
+     widget takes plain inputs (a DataFrame, colours), draws them and
+     does no computation.
+   - The plot is in `tseda/plots/` and composes the two. Never import
+     `DataStore`, `selection`, `vpages` or `app` in these layers;
+     `tests/test_layering.py` fails if you do.
+2. **Choose the base class** (`tseda.plots`): `SampleSetsPlot` for a plot
+   of a tree sequence and sample sets, `TreeSequencePlot` for a tree
+   sequence alone, `BasePlot` for neither. `_build` below is the hook of
+   `TreeSequencePlot` and its subclasses; a direct `BasePlot` subclass
+   writes `_redraw` and `__panel__` itself, as `MapPlot` does.
+3. **Reuse the option mixins** `HasHeight`, `HasTitle` and
+   `HasLegendPosition` (`tseda.widgets`) for these options, in the plot
+   and in a widget; the values of `legend_position` are
+   `LEGEND_POSITIONS`. Redeclare only the default or the doc, for example
+   `height = param.Integer(default=300)`. Do not copy the declaration.
+4. **Write the plot.**
+   - Options are `param` parameters. Name every parameter that redraws
+     the plot in `_watched`, mixin options included; the names of the
+     base classes are added for you. A contract test fails for a plot
+     that has `height`, `title` or `legend_position` and does not watch
+     it.
+   - `_build` returns a list of Panel objects made from the current
+     parameters. Get the sample set labels with `_populated` and
+     `_labels`, which refuse duplicate names. Anything that must exist
+     before the first drawing is made in `_setup`. Keep the widget of
+     the current drawing as an attribute (a Panel layout wraps it), so
+     that it can be reached in a test: set it to `None` in `_setup` and
+     in the branch that draws a message.
+   - `controls` is a property that returns `self._assemble(...)` with the
+     widgets of the plot's own options (a `pn.Param` of those
+     parameters). `height`, `title` and `legend_position` are set in code
+     and are not among the controls, as in the other plots. Without
+     options of its own it stays empty.
+   - Missing or unusable input (no tree sequence, no samples, times that
+     the computation cannot use) shows a `pn.pane.Markdown` message in
+     bold that says what to give, like `**Give sample sets ...**`;
+     invalid input (two sample sets with the same name) raises
+     `ValueError`.
+   - A plot is updated by assigning to a parameter. Assign a new dict or
+     list; changing one in place does not redraw.
+   - Give the class a docstring with `Attributes` (the widget
+     attributes) and a doctest on a tiny tree sequence. Import it in
+     `tseda/plots/__init__.py` and add it to `__all__` (the contract
+     tests in `tests/test_plots_contract.py` then cover it). Keep the
+     module free of `noqa` and new per-file ignores.
+5. **Test the plot** in `tests/` on a tiny synthetic tree sequence (the
+   `small_ts` fixture in `tests/conftest.py`, or
+   `tskit.Tree.generate_balanced`):
+   - the options reach the figure (read them back from the widget);
+   - a change of each option redraws, and `param.update` redraws once
+     (count the calls of `_build`, as `count_builds` does in
+     `tests/test_plots_pca.py`);
+   - the empty and the invalid input behave as in step 4;
+   - the widgets of `controls` drive the plot (find the widget and set
+     its value; an empty container is not a test).
+
+   Do not write a test that cannot fail, such as one that only checks a
+   shape or the type of an object.
+6. **Document it** with a section in `docs/notebook.qmd`, before
+   "Conclusion", whose cells use the plot on the test data. The cells run
+   when the site is built. Quarto may not be installed locally; the cells
+   can be run with nbclient instead.
+7. **Check and send.** Stage the changed and the new files by name, run
+   `uv run prek run --all-files` (it skips untracked files), `uv run pytest` and
+   `uv run pytest --doctest-modules src/tseda`. One logical change per
+   pull request, with a description that stands alone (see "Pull
+   requests").
+
 ## Layout
 
 <!-- markdownlint-disable MD013 -->
@@ -100,7 +200,7 @@ Only prepare or open a pull request when asked. Target branch is
 | `src/tseda/`         | Python package                                              |
 | `src/tseda/compute/` | pure computation on `tskit` objects                         |
 | `src/tseda/widgets/` | plotting widgets (`param.Parameterized` + `__panel__`)      |
-| `src/tseda/plots/`   | tree sequence plots with controls (notebook and app; new)   |
+| `src/tseda/plots/`   | the library of plots, with controls (notebook and app)      |
 | `src/tseda/vpages/`  | application pages (partly legacy, keep them thin)           |
 | `docs/`              | project documentation                                       |
 | `tests/`             | pytest tests (doctests also run via `--doctest-modules`)    |
