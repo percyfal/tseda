@@ -327,6 +327,24 @@ rates.param.update(
 rates.data().head()
 ```
 
+`WindowedCoalescencePlot` shows the same rates along the genome as well: a
+heatmap with genomic windows horizontally and the log time bins vertically,
+for one pair at a time, which is chosen with the `Pair` list (a sample set
+for the rate within it, or two sets for the rate between them):
+
+```{python }
+from tseda.plots import WindowedCoalescencePlot
+
+windowed = WindowedCoalescencePlot(
+    ts=dated,
+    sample_sets=dated_sets,
+    names=dated_names,
+    window_size=50_000,
+    height=350,
+)
+pn.Row(windowed.controls, windowed)
+```
+
 ## Conclusion
 
 This notebook shows the basic functionality of the `tseda` plots.

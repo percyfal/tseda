@@ -20,6 +20,7 @@ from .pca import PCAPlot
 from .stats import MultiwayStatsPlot, OnewayStatsPlot
 from .structure import FstPlot, GNNClusterPlot
 from .trees import TreePlot
+from .windowed_coalescence import WindowedCoalescencePlot
 
 __all__ = [
     "BasePlot",
@@ -36,4 +37,5 @@ __all__ = [
     "SampleSetsPlot",
     "TreePlot",
     "TreeSequencePlot",
+    "WindowedCoalescencePlot",
 ]

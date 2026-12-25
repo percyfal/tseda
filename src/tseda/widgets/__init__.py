@@ -7,6 +7,7 @@ parameters and draw them. They do not import the datastore.
 from ._helpers import LEGEND_POSITIONS
 from ._options import HasHeight, HasLegendPosition, HasTitle
 from .annotation_track import AnnotationTrack
+from .binned_heatmap import BinnedHeatmap
 from .boxplot import WindowedBoxplots
 from .curves import WindowedCurves
 from .density_grid import DensityGrid
@@ -20,6 +21,7 @@ from .tree_view import TreeView
 __all__ = [
     "LEGEND_POSITIONS",
     "AnnotationTrack",
+    "BinnedHeatmap",
     "DensityGrid",
     "HasHeight",
     "HasLegendPosition",
