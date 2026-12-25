@@ -12,9 +12,9 @@ from tseda.compute import (
     curve_labels,
     pair_coalescence_rate,
     relative_cross_rate,
-    sample_set_pairs,
     time_breaks,
 )
+from tseda.compute._checks import check_disjoint
 from tseda.widgets import (
     HasHeight,
     HasLegendPosition,
@@ -170,8 +170,11 @@ class CoalescenceRatePlot(
         The options show the names of the sets; the value of a choice is
         the pair of keys. A chosen pair of a set that is gone is dropped.
         """
-        names = {key: self._name_of(key) for key in self._populated()}
-        options = sample_set_pairs(names)
+        labels = self._curve_labels()
+        options = {
+            labels[pair]: pair
+            for pair in itertools.combinations(self._populated(), 2)
+        }
         by_pair = {frozenset(pair): pair for pair in options.values()}
         self._chosen = [
             by_pair[frozenset(pair)]
@@ -205,6 +208,7 @@ class CoalescenceRatePlot(
             return NO_PLOT_TEXT
         if self.ts.time_units == tskit.TIME_UNITS_UNCALIBRATED:
             return UNCALIBRATED_TEXT
+        check_disjoint(self._populated())  # invalid, not just unusable
         ages = self.ts.nodes_time[self._selected_nodes()]
         if ages.min() != ages.max():
             return DIFFERENT_AGES_TEXT

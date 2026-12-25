@@ -172,6 +172,29 @@ def test_a_set_keeps_its_colour_when_its_label_gets_the_keys(calibrated_ts):
     assert plot.curves.colors["A"] == "#ff0000"
 
 
+def test_the_chooser_labels_are_the_curve_labels(calibrated_ts):
+    sets = {0: [0, 1], 1: [2, 3], 2: [4, 5]}
+    names = {0: "A", 1: "B", 2: "A & B"}
+    plot = CoalescenceRatePlot(
+        ts=calibrated_ts, sample_sets=sets, names=names, num_bins=3
+    )
+    assert "A & B (0, 1)" in plot.comparisons.options
+    plot.comparisons.value = [(0, 1)]
+    assert plot.data().columns[-1] in plot.comparisons.options
+
+
+def test_overlapping_sets_raise_even_when_the_ages_differ(calibrated_ts):
+    tables = calibrated_ts.dump_tables()
+    times = tables.nodes.time
+    times[0] = 0.5
+    tables.nodes.time = times
+    tables.sort()
+    ts = tables.tree_sequence()
+    for sets in ({"a": [0, 1], "b": [1, 2]}, {"a": [0, 0, 1]}):
+        with pytest.raises(ValueError, match="Sample"):
+            CoalescenceRatePlot(ts=ts, sample_sets=sets)
+
+
 def test_an_ampersand_in_a_name_is_fine_when_the_labels_differ(calibrated_ts):
     plot = CoalescenceRatePlot(
         ts=calibrated_ts, sample_sets=SETS, names={"a": "A & B", "b": "C"}
