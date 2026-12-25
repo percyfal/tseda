@@ -205,7 +205,10 @@ def segregating_sites(ts, sample_sets, windows):
     """Count the segregating sites in each window for each sample set."""
     breakpoints = window_breakpoints(ts, windows)
     counts = ts.segregating_sites(
-        list(sample_sets.values()), windows=breakpoints, mode="site"
+        list(sample_sets.values()),
+        windows=breakpoints,
+        mode="site",
+        span_normalise=False,
     )
     return pd.DataFrame(
         counts.reshape(len(breakpoints) - 1, -1),
@@ -254,5 +257,5 @@ def test_the_number_of_windows_reaches_the_figure():
     assert len(plot.curves.data) == 4
 ```
 
-The test suite of `tseda` runs the code of this page, so a change that
-breaks it is found at once.
+The test suite of `tseda` runs the executable cells of this page, so a
+change that breaks them is found at once.
