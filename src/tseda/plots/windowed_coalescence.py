@@ -37,17 +37,18 @@ class WindowedCoalescencePlot(HasHeight, HasTitle, CoalescencePlot):
     and time into `num_bins` bins that are equally wide on a log axis
     (vertical). The colour of a cell is the rate at which pairs of samples
     coalesce in that window and bin. One pair is shown at a time, chosen
-    with `pair`: a sample set (the rate within it) or two sample sets (the
-    rate between them). With `statistic="population size"` the colour is
-    the inverse of the rate.
+    with the `pair_select` widget: a sample set (the rate within it) or
+    two sample sets (the rate between them). In code, set its value to
+    `(key, key)` for one sample set and to `(key, other)` for two, as in
+    `plot.pair_select.value = ("a", "b")`. With
+    `statistic="population size"` the colour is the inverse of the rate.
 
     The node times must be calibrated, otherwise the plot shows a message.
     The plot is made once and updated: assign to a parameter (or use
     `param.update` for several at once) and it redraws, in code or with
     the widgets of `controls`. Assign a new dict to `sample_sets` or
-    `names`; changing one in place does not redraw. The pair is the key of
-    one sample set, or a pair of keys; a pair of a set that is taken away
-    goes back to the first sample set.
+    `names`; changing one in place does not redraw. A pair of a set that is
+    taken away goes back to the first sample set.
 
     Attributes:
         heatmap: The `BinnedHeatmap` widget of the drawing, or None if

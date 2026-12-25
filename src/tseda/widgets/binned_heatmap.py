@@ -155,6 +155,8 @@ def _edges(
         raise ValueError(
             f"The bins of the {axis} axis must be numbers"
         ) from error
+    if not np.all(np.isfinite(edges)):
+        raise ValueError(f"The bins of the {axis} axis must be finite")
     if len(edges) > 1 and not np.all(np.diff(edges) > 0):
         raise ValueError(
             f"The bins of the {axis} axis must be in increasing order"
@@ -167,10 +169,10 @@ def _edges(
         if len(edges) == 1:
             raise ValueError(f"The end of the {axis} axis is needed")
         if log:
-            end = edges[-1] * edges[-1] / edges[-2]
+            end = edges[-1] * (edges[-1] / edges[-2])
         else:
             end = edges[-1] + edges[-1] - edges[-2]
-    if end <= edges[-1]:
+    if not end > edges[-1]:  # also true for NaN
         raise ValueError(
             f"The end of the {axis} axis must be beyond the last bin"
         )
