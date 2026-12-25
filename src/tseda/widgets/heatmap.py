@@ -10,9 +10,10 @@ import param
 from panel.viewable import Viewer
 
 from ._helpers import check_unique_text
+from ._options import HasHeight, HasTitle
 
 
-class Heatmap(Viewer):
+class Heatmap(HasHeight, HasTitle, Viewer):
     """Plot a table of values as a heatmap.
 
     The widget only draws what it is given: it computes nothing and does
@@ -50,8 +51,7 @@ class Heatmap(Viewer):
     xlabel = param.String(default="", doc="x axis label")
     ylabel = param.String(default="", doc="y axis label")
     clabel = param.String(default="", doc="Colour bar title")
-    title = param.String(default="", doc="Plot title")
-    height = param.Integer(default=300, bounds=(50, None), doc="Plot height")
+    height = param.Integer(default=300)
 
     def __init__(self, **params):
         """Create the widget and draw the initial plot."""

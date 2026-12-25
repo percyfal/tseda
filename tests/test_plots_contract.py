@@ -7,6 +7,7 @@ import pytest
 
 import tseda.plots as plots
 from tseda.plots._base import BasePlot, SampleSetsPlot, TreeSequencePlot
+from tseda.widgets import HasHeight, HasLegendPosition, HasTitle
 
 PLOTS = [getattr(plots, name) for name in plots.__all__]
 
@@ -27,6 +28,25 @@ def test_a_plot_without_options_has_empty_controls(small_ts):
 def test_what_a_plot_watches_are_its_parameters(kind):
     assert len(set(kind._watched)) == len(kind._watched)
     assert set(kind._watched) <= set(kind.param)
+
+
+# The matrix plots change the heatmap in place instead of redrawing.
+_WATCHED_BY_OTHER_MEANS = {
+    "GNNClusterPlot": {"height", "title"},
+    "FstPlot": {"height", "title"},
+}
+
+
+@pytest.mark.parametrize("kind", PLOTS, ids=lambda kind: kind.__name__)
+def test_a_plot_watches_the_options_it_has(kind):
+    options = {
+        HasHeight: "height",
+        HasTitle: "title",
+        HasLegendPosition: "legend_position",
+    }
+    mine = {name for mixin, name in options.items() if issubclass(kind, mixin)}
+    mine -= _WATCHED_BY_OTHER_MEANS.get(kind.__name__, set())
+    assert mine <= set(kind._watched)
 
 
 def test_a_plot_watches_what_its_base_classes_watch():

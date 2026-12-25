@@ -7,13 +7,13 @@ import param
 from panel.viewable import Viewer
 
 from ._helpers import (
-    LEGEND_POSITIONS,
     holoviews_legend_options,
     series_colors,
 )
+from ._options import HasHeight, HasLegendPosition, HasTitle
 
 
-class Scatter(Viewer):
+class Scatter(HasHeight, HasLegendPosition, HasTitle, Viewer):
     """Plot two columns of a table as points, coloured by group.
 
     The widget only draws what it is given: it computes nothing and does
@@ -62,15 +62,8 @@ class Scatter(Viewer):
     grouplabel = param.String(
         default="", doc="Legend title; default the name of the group column"
     )
-    title = param.String(default="", doc="Plot title")
-    legend_position = param.Selector(
-        default="right",
-        objects=LEGEND_POSITIONS,
-        doc="Where to place the legend.",
-    )
     xlabel = param.String(default="", doc="x axis label; default the column")
     ylabel = param.String(default="", doc="y axis label; default the column")
-    height = param.Integer(default=400, bounds=(50, None), doc="Plot height")
     size = param.Integer(default=8, bounds=(1, None), doc="Size of a point")
 
     def __init__(self, **params):

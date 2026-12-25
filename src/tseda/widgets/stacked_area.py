@@ -9,14 +9,14 @@ from bokeh.plotting import figure as bokeh_figure
 from panel.viewable import Viewer
 
 from ._helpers import (
-    LEGEND_POSITIONS,
     check_unique_text,
     place_legend,
     series_colors,
 )
+from ._options import HasHeight, HasLegendPosition, HasTitle
 
 
-class StackedArea(Viewer):
+class StackedArea(HasHeight, HasLegendPosition, HasTitle, Viewer):
     """Plot proportions along the genome as stacked areas.
 
     Each row of `data` is a window and each column one stacked area. The
@@ -61,13 +61,7 @@ class StackedArea(Viewer):
     )
     xlabel = param.String(default="Position", doc="x axis label")
     ylabel = param.String(default="Proportion", doc="y axis label")
-    title = param.String(default="", doc="Plot title")
-    legend_position = param.Selector(
-        default="right",
-        objects=LEGEND_POSITIONS,
-        doc="Where to place the legend.",
-    )
-    height = param.Integer(default=300, bounds=(50, None), doc="Plot height")
+    height = param.Integer(default=300)
     x_range = param.ClassSelector(
         class_=Range,
         default=None,

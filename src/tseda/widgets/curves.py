@@ -8,7 +8,8 @@ import param
 from bokeh.models import Range
 from panel.viewable import Viewer
 
-from ._helpers import LEGEND_POSITIONS, holoviews_legend_options
+from ._helpers import holoviews_legend_options
+from ._options import HasHeight, HasLegendPosition, HasTitle
 
 
 def share_y_range(y_range: Range):
@@ -42,7 +43,7 @@ def share_x_range(x_range: Range):
     return hook
 
 
-class WindowedCurves(Viewer):
+class WindowedCurves(HasHeight, HasLegendPosition, HasTitle, Viewer):
     """Plot one curve per series of a windowed statistic.
 
     The widget only draws what it is given: it computes nothing and does
@@ -88,13 +89,6 @@ class WindowedCurves(Viewer):
     )
     xlabel = param.String(default="Genome position (bp)", doc="x axis label")
     ylabel = param.String(default="Statistic", doc="y axis label")
-    legend_position = param.Selector(
-        default="right",
-        objects=LEGEND_POSITIONS,
-        doc="Where to place the legend.",
-    )
-    title = param.String(default="", doc="Plot title")
-    height = param.Integer(default=400, bounds=(50, None), doc="Plot height")
     y_range = param.ClassSelector(
         class_=Range,
         default=None,

@@ -10,6 +10,8 @@ from bokeh.models import ColumnDataSource, HoverTool
 from bokeh.plotting import figure as bokeh_figure
 from panel.viewable import Viewer
 
+from ._options import HasHeight
+
 WORLD_X = (-20037508.34, 20037508.34)
 """x range, in Web Mercator metres, of the whole world."""
 
@@ -17,7 +19,7 @@ WORLD_Y = (-8399737.89, 11068715.66)
 """y range of the default view: latitudes -60 to 70 degrees."""
 
 
-class SampleMap(Viewer):
+class SampleMap(HasHeight, Viewer):
     """Plot points on a map, with a two-way selection.
 
     Each row of `data` is a point, for example an individual. The points
@@ -81,7 +83,7 @@ class SampleMap(Viewer):
     size = param.Integer(default=12, bounds=(1, None), doc="Point size")
     x_range = param.Tuple(default=WORLD_X, length=2, doc="x range (metres)")
     y_range = param.Tuple(default=WORLD_Y, length=2, doc="y range (metres)")
-    height = param.Integer(default=600, bounds=(50, None), doc="Plot height")
+    height = param.Integer(default=600)
 
     def __init__(self, **params):
         """Create the widget and draw the initial plot."""

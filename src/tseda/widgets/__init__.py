@@ -5,6 +5,7 @@ parameters and draw them. They do not import the datastore.
 """
 
 from ._helpers import LEGEND_POSITIONS
+from ._options import HasHeight, HasLegendPosition, HasTitle
 from .annotation_track import AnnotationTrack
 from .boxplot import WindowedBoxplots
 from .curves import WindowedCurves
@@ -20,6 +21,9 @@ __all__ = [
     "LEGEND_POSITIONS",
     "AnnotationTrack",
     "DensityGrid",
+    "HasHeight",
+    "HasLegendPosition",
+    "HasTitle",
     "Heatmap",
     "SampleMap",
     "Scatter",
