@@ -1,5 +1,7 @@
 """Tests for the edge computations."""
 
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -74,6 +76,33 @@ def test_the_same_huge_time_still_gives_increasing_breaks():
     assert np.all(np.diff(breaks) > 0)
     assert breaks[0] == 2.0**53
     assert breaks[-1] >= 2.0**53
+
+
+SMALLEST = float(np.nextafter(0.0, 1.0))
+LARGEST = float(np.finfo(float).max)
+
+
+@pytest.mark.parametrize("log", [True, False])
+@pytest.mark.parametrize(
+    "times",
+    [
+        [SMALLEST, SMALLEST],
+        [SMALLEST, 2 * SMALLEST],
+        [1e308, 1e308],
+        [LARGEST, LARGEST],
+        [LARGEST, float(np.nextafter(LARGEST, 0.0))],
+    ],
+    ids=["smallest", "smallest-pair", "1e308", "largest", "largest-pair"],
+)
+def test_breaks_at_the_limits_of_floating_point_are_usable(times, log):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # no overflow on the way
+        breaks = edge_time_breaks(np.array(times), 100, log=log)
+    assert len(breaks) == 101
+    assert np.all(np.isfinite(breaks))
+    assert np.all(np.diff(breaks) > 0)
+    assert breaks[0] <= min(times)
+    assert breaks[-1] >= max(times)
 
 
 @pytest.mark.parametrize(
@@ -205,6 +234,9 @@ def test_coverage_needs_two_breaks_on_each_axis(two_tree_ts):
         ([0, 50, 50, 100], [1, 2]),
         ([0, 100], [0, 2, 1]),
         ([0, 100], [1, 1]),
+        ([0, np.nan, 100], [1, 2]),
+        ([0, 100], [1, np.nan]),
+        ([0, 100], [np.nan, 2]),
     ],
 )
 def test_coverage_needs_increasing_breaks(two_tree_ts, x_breaks, time_breaks):

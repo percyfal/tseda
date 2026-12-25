@@ -59,11 +59,10 @@ def edge_time_breaks(
     Returns:
         Increasing array of `num_bins + 1` breaks. If every time is the
         same, the bins run from that time to twice that time (a linear
-        axis: from it to it plus one). So do they if the times are so
-        close that there are not `num_bins` different numbers between
-        them (a linear axis: from it to it plus one, or plus the time if
-        that is larger), so the breaks always increase and include every
-        time.
+        axis: from it to it plus one). The breaks are always finite and
+        increasing and include every time: if the times are so close that
+        there are not `num_bins` different numbers between them, the
+        range is widened.
 
     Raises:
         ValueError: If `num_bins` is less than one, or there is no time
@@ -83,22 +82,63 @@ def edge_time_breaks(
     if len(times) == 0:
         raise ValueError("There are no times to choose the bins by")
     low, high = float(times.min()), float(times.max())
+    end = high
     if low == high:
-        high = 2 * low if log else low + 1
-    breaks = _spread(low, high, num_bins, log)
-    if np.any(np.diff(breaks) <= 0):
-        # Too close for that many different numbers (or, on a linear
-        # axis, adding one does not change a time as large as 2**53).
-        high = 2 * low if log else low + max(1.0, abs(low))
-        breaks = _spread(low, high, num_bins, log)
+        end = 2 * low if log else low + 1
+    if np.isfinite(end):
+        breaks = _spread(low, end, num_bins, log)
+        if _increasing(breaks):
+            return breaks
+    return _widened(low, high, num_bins, log)
+
+
+def _increasing(breaks: np.ndarray) -> bool:
+    """Tell whether the breaks are finite and strictly increasing."""
+    return bool(np.all(np.isfinite(breaks)) and np.all(np.diff(breaks) > 0))
+
+
+def _widened(low: float, high: float, num_bins: int, log: bool) -> np.ndarray:
+    """Choose breaks for times that are too close for `num_bins` bins.
+
+    The range grows upwards, or downwards if that overflows, until it has
+    room for the bins. At the limits of floating point (denormal
+    numbers) there is no room, and each break is then the next number
+    after the one before it. The breaks include `low` and `high`.
+    """
+    if log:
+        width = 2 * low  # a factor of two
+        candidates = [(low, high + width - low), (high / 2, high)]
+    else:
+        width = max(1.0, abs(low))
+        candidates = [(low, high + width), (low - width, high)]
+    candidates = [
+        (start, end)
+        for start, end in candidates
+        if np.isfinite([start, end]).all()
+        and start <= low
+        and end >= high
+        and (start > 0 or not log)
+    ]
+    for start, end in candidates:
+        breaks = _spread(start, end, num_bins, log)
+        if _increasing(breaks):
+            return breaks
+    # No room: make each break the next number after the one before.
+    breaks = _spread(*candidates[0], num_bins, log)
+    for index in range(1, len(breaks)):
+        if not breaks[index] > breaks[index - 1]:
+            breaks[index] = np.nextafter(breaks[index - 1], np.inf)
     return breaks
 
 
 def _spread(low: float, high: float, num_bins: int, log: bool) -> np.ndarray:
     """Return `num_bins + 1` breaks from `low` to `high`."""
-    if log:
-        return np.geomspace(low, high, num_bins + 1)
-    return np.linspace(low, high, num_bins + 1)
+    # Near the largest number a power of ten may overflow on the way; the
+    # breaks are checked afterwards.
+    with np.errstate(over="ignore", invalid="ignore"):
+        if log:
+            return np.geomspace(low, high, num_bins + 1)
+        return np.linspace(low, high, num_bins + 1)
 
 
 def edge_time_histogram(
@@ -173,7 +213,8 @@ def edge_coverage(
 
     Raises:
         ValueError: If there are fewer than two breakpoints on an axis, or
-            the breakpoints of an axis are not strictly increasing.
+            the breakpoints of an axis are not strictly increasing
+            (a NaN is not).
 
     Examples:
         >>> table = pd.DataFrame(
@@ -190,7 +231,9 @@ def edge_coverage(
     time_breaks = np.asarray(time_breaks, dtype=float)
     if len(x_breaks) < 2 or len(time_breaks) < 2:
         raise ValueError("At least two breakpoints are required on each axis")
-    if np.any(np.diff(x_breaks) <= 0) or np.any(np.diff(time_breaks) <= 0):
+    if not (
+        np.all(np.diff(x_breaks) > 0) and np.all(np.diff(time_breaks) > 0)
+    ):
         raise ValueError("The breakpoints of each axis must be increasing")
     num_x, num_t = len(x_breaks) - 1, len(time_breaks) - 1
     left = table["left"].to_numpy(dtype=float)
