@@ -125,31 +125,51 @@ def test_samples_of_one_age_are_drawn_when_others_differ(calibrated_ts):
     assert plot.data().index[0] >= 10.0
 
 
-def test_two_pairs_with_the_same_label_are_refused(calibrated_ts):
+def test_curves_with_the_same_label_get_the_keys_added(calibrated_ts):
     sets = {0: [0, 1], 1: [2, 3], 2: [4, 5], 3: [6, 7]}
     names = {0: "a & b", 1: "c", 2: "a", 3: "b & c"}
-    with pytest.raises(ValueError, match="'a & b & c' stands for both"):
-        CoalescenceRatePlot(ts=calibrated_ts, sample_sets=sets, names=names)
-
-
-def test_a_set_named_like_a_pair_is_refused(calibrated_ts):
-    sets = {0: [0, 1], 1: [2, 3], 2: [4, 5]}
-    names = {0: "A", 1: "B", 2: "A & B"}
-    with pytest.raises(ValueError, match="'A & B' stands for both"):
-        CoalescenceRatePlot(ts=calibrated_ts, sample_sets=sets, names=names)
-
-
-def test_the_labels_are_checked_when_the_sets_change(calibrated_ts):
     plot = CoalescenceRatePlot(
         ts=calibrated_ts,
-        sample_sets={"a": [0, 1], "b": [2, 3]},
-        names={"a": "A", "b": "B"},
+        sample_sets=sets,
+        names=names,
+        num_bins=3,
+        statistic="relative cross",
     )
-    with pytest.raises(ValueError, match="'A & B' stands for both"):
-        plot.param.update(
-            sample_sets={"a": [0, 1], "b": [2, 3], "c": [4, 5]},
-            names={"a": "A", "b": "B", "c": "A & B"},
-        )
+    plot.comparisons.value = [(0, 1), (2, 3)]
+    labels = plot.data().columns.tolist()
+    assert labels == ["a & b & c (0, 1)", "a & b & c (2, 3)"]
+    plot.statistic = "rate"
+    labels = plot.data().columns.tolist()
+    assert len(set(labels)) == len(labels) == 6
+
+
+def test_a_set_named_like_a_pair_is_told_apart(calibrated_ts):
+    sets = {0: [0, 1], 1: [2, 3], 2: [4, 5]}
+    names = {0: "A", 1: "B", 2: "A & B"}
+    plot = CoalescenceRatePlot(
+        ts=calibrated_ts, sample_sets=sets, names=names, num_bins=3
+    )
+    plot.comparisons.value = [(0, 1)]
+    assert plot.data().columns.tolist() == [
+        "A",
+        "B",
+        "A & B (2)",
+        "A & B (0, 1)",
+    ]
+
+
+def test_a_set_keeps_its_colour_when_its_label_gets_the_keys(calibrated_ts):
+    sets = {0: [0, 1], 1: [2, 3], 2: [4, 5]}
+    names = {0: "A", 1: "B", 2: "A & B"}
+    plot = CoalescenceRatePlot(
+        ts=calibrated_ts,
+        sample_sets=sets,
+        names=names,
+        colors={"A": "#ff0000", "B": "#00ff00", "A & B": "#0000ff"},
+        num_bins=3,
+    )
+    assert plot.curves.colors["A & B (2)"] == "#0000ff"
+    assert plot.curves.colors["A"] == "#ff0000"
 
 
 def test_an_ampersand_in_a_name_is_fine_when_the_labels_differ(calibrated_ts):

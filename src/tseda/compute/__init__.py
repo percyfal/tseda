@@ -23,6 +23,7 @@ from .pca import sample_pca
 from .stats import (
     ONEWAY_STATS,
     PAIRWISE_STATS,
+    curve_labels,
     outlier_windows,
     sample_set_pairs,
     window_breakpoints,
@@ -39,6 +40,7 @@ __all__ = [
     "PAIRWISE_STATS",
     "add_default_individuals_and_population",
     "assign_lanes",
+    "curve_labels",
     "density",
     "fst_matrix",
     "gnn_haplotypes",

@@ -146,6 +146,56 @@ def sample_set_pairs(
     return choices
 
 
+def curve_labels(
+    names: Mapping[Hashable, str],
+    pairs: Sequence[tuple[Hashable, Hashable]],
+) -> dict[tuple[Hashable, Hashable], str]:
+    """Label the curves of sample sets and of pairs of sample sets.
+
+    A set `(a, a)` is labelled by its name and a pair `(a, b)` by
+    "<name> & <name>". A name may contain " & ", so two curves can get the
+    same label (a set named "A & B" next to sets "A" and "B"). Those
+    labels get the keys added, as "<label> (<key>)" for a set and
+    "<label> (<key>, <key>)" for a pair, and again if that label is taken
+    too, so that every curve keeps a label of its own and a label that is
+    not shared is never changed. Choosing names that read well is up to
+    the user.
+
+    Args:
+        names: Mapping from sample set key to name.
+        pairs: The curves, as pairs of keys; `(a, a)` for the sample set
+            `a` itself.
+
+    Returns:
+        Mapping from each pair to its label, in the order of `pairs`.
+
+    Examples:
+        >>> names = {0: "A", 1: "B", 2: "A & B"}
+        >>> curve_labels(names, [(0, 0), (2, 2), (0, 1)])
+        {(0, 0): 'A', (2, 2): 'A & B (2)', (0, 1): 'A & B (0, 1)'}
+    """
+    plain = {
+        (first, second): (
+            names[first]
+            if first == second
+            else f"{names[first]} & {names[second]}"
+        )
+        for first, second in pairs
+    }
+    counts = collections.Counter(plain.values())
+    taken = {label for label, count in counts.items() if count == 1}
+    labels = {}
+    for (first, second), label in plain.items():
+        if counts[label] > 1:
+            keys = str(first) if first == second else f"{first}, {second}"
+            label += f" ({keys})"
+            while label in taken:
+                label += f" ({keys})"
+            taken.add(label)
+        labels[(first, second)] = label
+    return labels
+
+
 def _as_table(values, breakpoints: np.ndarray) -> np.ndarray:
     """Make tskit output two-dimensional: one row per window."""
     return np.asarray(values).reshape(len(breakpoints) - 1, -1)

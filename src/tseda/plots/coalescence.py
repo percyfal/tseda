@@ -1,5 +1,7 @@
 """Rates at which samples coalesce over time, within and between sets."""
 
+import itertools
+
 import numpy as np
 import pandas as pd
 import panel as pn
@@ -7,6 +9,7 @@ import param
 import tskit
 
 from tseda.compute import (
+    curve_labels,
     pair_coalescence_rate,
     relative_cross_rate,
     sample_set_pairs,
@@ -20,7 +23,6 @@ from tseda.widgets import (
 )
 
 from ._base import SampleSetsPlot
-from ._checks import check_unique_pair_labels
 
 NO_PLOT_TEXT = "**Give a tree sequence and sample sets to see this plot.**"
 UNCALIBRATED_TEXT = (
@@ -81,10 +83,10 @@ class CoalescenceRatePlot(
     or `colors`; changing one in place does not redraw. A pair of a sample
     set that is taken away is dropped from `comparisons`.
 
-    Every curve needs its own label: the name of a set, and `<name> &
-    <name>` for a pair. The plot raises `ValueError` if two curves would
-    share a label, as when a set is named `A & B` and there are sets `A`
-    and `B`; rename a set.
+    A curve is labelled by the name of its set, or `<name> & <name>` for a
+    pair. If two curves would get the same label, as when a set is named
+    `A & B` and there are sets `A` and `B`, the sample set keys are added
+    to those labels; choosing names that read well is up to the user.
 
     Attributes:
         curves: The `WindowedCurves` widget of the drawing, or None if
@@ -232,23 +234,17 @@ class CoalescenceRatePlot(
         )
         return pair_coalescence_rate(self.ts, sample_sets, pairs, breaks)
 
-    def _label_of(self, pair: tuple) -> str:
-        first, second = pair
-        if first == second:
-            return self._name_of(first)
-        return f"{self._name_of(first)} & {self._name_of(second)}"
+    def _curve_labels(self) -> dict[tuple, str]:
+        """Label every possible curve: each set and each pair of sets.
 
-    def _labels(self, sample_sets: dict) -> list[str]:
-        """Return the name of each sample set, which labels its curve.
-
-        Raises:
-            ValueError: If two sample sets have the same name, or a label
-                of a pair of sets is also the label of a set or of another
-                pair.
+        All the curves are labelled together, so that a label does not
+        change when a pair is chosen or not.
         """
-        names = super()._labels(sample_sets)
-        check_unique_pair_labels(list(sample_sets), names)
-        return names
+        keys = list(self._populated())
+        names = {key: self._name_of(key) for key in keys}
+        pairs = [(key, key) for key in keys]
+        pairs += list(itertools.combinations(keys, 2))
+        return curve_labels(names, pairs)
 
     def _shown(self, rates: pd.DataFrame) -> pd.DataFrame:
         """Turn the rates into the table that is drawn, one column a curve.
@@ -259,7 +255,7 @@ class CoalescenceRatePlot(
         the axis starts where there is something to see.
         """
         pairs = list(rates.columns)
-        names = {pair: self._label_of(pair) for pair in pairs}
+        names = self._curve_labels()
         if self.statistic == "relative cross":
             columns = {
                 names[pair]: relative_cross_rate(rates, pair)
@@ -286,15 +282,15 @@ class CoalescenceRatePlot(
             One row per time bin, indexed by the start of the bin, and one
             column per curve: the name of each sample set, then
             `<name> & <name>` for each chosen pair; only the pairs for
-            `statistic="relative cross"`. A bin that starts at 0, and the
-            bins before the first one with a value, are left out.
+            `statistic="relative cross"`. Labels that two curves would
+            share get the sample set keys added. A bin that starts at 0,
+            and the bins before the first one with a value, are left out.
 
         Raises:
             ValueError: If there is no tree sequence or no sample set, the
                 times are not calibrated, the samples have different ages,
-                two sample sets have the same name, a set and a pair of
-                sets (or two pairs) would get the same label, or the time
-                bins cannot be chosen.
+                two sample sets have the same name, or the time bins
+                cannot be chosen.
         """
         problem = self._problem()
         if problem is not None:
@@ -326,10 +322,15 @@ class CoalescenceRatePlot(
             "population size": "Population size (1 / rate)",
             "relative cross": "Relative cross-coalescence rate",
         }[self.statistic]
-        sets = {self._name_of(key) for key in self._populated()}
+        labels = self._curve_labels()
+        colors = {
+            labels[(key, key)]: self.colors[self._name_of(key)]
+            for key in self._populated()
+            if self._name_of(key) in self.colors
+        }
         self.curves = WindowedCurves(
             data=table,
-            colors={n: c for n, c in self.colors.items() if n in sets},
+            colors=colors,
             steps=True,
             logx=True,
             logy=not relative,
