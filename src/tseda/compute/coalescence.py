@@ -7,6 +7,7 @@ import pandas as pd
 import tskit
 
 from ._checks import check_disjoint, check_sample_sets
+from .stats import window_breakpoints
 
 
 def time_breaks(
@@ -78,11 +79,13 @@ def pair_coalescence_rate(
     sample_sets: Mapping[Hashable, Sequence[int]],
     pairs: Sequence[tuple[Hashable, Hashable]] | None = None,
     breaks: Sequence[float] | None = None,
+    windows: Sequence[float] | None = None,
 ) -> pd.DataFrame:
     """Estimate how fast pairs of samples coalesce, in time bins.
 
-    Thin wrapper around `tskit.TreeSequence.pair_coalescence_rates` for the
-    whole sequence (one value per bin and pair). A pair `(a, a)` is the
+    Thin wrapper around `tskit.TreeSequence.pair_coalescence_rates`, for
+    the whole sequence or in genomic windows (one value per bin and pair,
+    and window). A pair `(a, a)` is the
     rate within a sample set, which is the inverse of its haploid
     population size when that is constant in the bin; a pair `(a, b)` is
     the rate between two sets, counted over the pairs of samples with one
@@ -98,16 +101,23 @@ def pair_coalescence_rate(
         breaks: Increasing breaks between the time bins, from the age of
             the samples to infinity; by default `time_breaks(ts)` for the
             samples of the sample sets.
+        windows: Increasing breakpoints of the genomic windows, from 0 to
+            the sequence length; by default one window for the whole
+            sequence.
 
     Returns:
         Data frame with one row per bin, indexed by the start of the bin,
         and one column per pair, labelled by the `(a, b)` tuple of `pairs`.
+        With `windows`, one row per window and bin, with the start of the
+        window and the start of the bin as a two-level index (window
+        first).
 
     Raises:
         ValueError: If the node times are not calibrated, a sample set is
             empty, sample sets overlap, `pairs` is empty or refers to an
-            unknown sample set, or (without `breaks`) the samples of the
-            sets have different ages.
+            unknown sample set, the windows are not valid for `ts`, or
+            (without `breaks`) the samples of the sets have different
+            ages.
 
     Examples:
         >>> ts = tskit.Tree.generate_balanced(4).tree_sequence
@@ -124,6 +134,15 @@ def pair_coalescence_rate(
         [('a', 'b')]
         >>> rates.index.tolist()
         [0.0, 1.0, 2.0]
+        >>> by_window = pair_coalescence_rate(
+        ...     ts,
+        ...     {"a": [0, 1], "b": [2, 3]},
+        ...     pairs=[("a", "b")],
+        ...     breaks=[0, 1, 2, float("inf")],
+        ...     windows=[0, 0.5, 1],
+        ... )
+        >>> by_window.index.tolist()[:4]
+        [(0.0, 0.0), (0.0, 1.0), (0.0, 2.0), (0.5, 0.0)]
     """
     check_sample_sets(sample_sets)
     check_disjoint(sample_sets)
@@ -146,16 +165,23 @@ def pair_coalescence_rate(
         edges = time_breaks(ts, samples=nodes)
     else:
         edges = np.asarray(breaks, float)
+    columns = pd.Index(list(pairs), tupleize_cols=False)
+    sets = [list(samples) for samples in sample_sets.values()]
+    if windows is None:
+        values = ts.pair_coalescence_rates(
+            edges, sample_sets=sets, indexes=indexes
+        )
+        return pd.DataFrame(
+            np.asarray(values).T, index=edges[:-1], columns=columns
+        )
+    breakpoints = window_breakpoints(ts, np.asarray(windows, float))
     values = ts.pair_coalescence_rates(
-        edges,
-        sample_sets=[list(samples) for samples in sample_sets.values()],
-        indexes=indexes,
+        edges, sample_sets=sets, indexes=indexes, windows=breakpoints
     )
-    return pd.DataFrame(
-        np.asarray(values).T,
-        index=edges[:-1],
-        columns=pd.Index(list(pairs), tupleize_cols=False),
-    )
+    # tskit gives (window, pair, bin); we want a row for each window and bin
+    table = np.asarray(values).transpose(0, 2, 1).reshape(-1, len(pairs))
+    index = pd.MultiIndex.from_product([breakpoints[:-1], edges[:-1]])
+    return pd.DataFrame(table, index=index, columns=columns)
 
 
 def relative_cross_rate(

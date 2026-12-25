@@ -195,3 +195,35 @@ def test_the_relative_cross_rate_needs_its_columns():
         relative_cross_rate(rates, ("a", "b"))
     with pytest.raises(ValueError, match="two different"):
         relative_cross_rate(rates, ("a", "a"))
+
+
+def test_windowed_rates_are_worked_out_for_each_window_bin_and_pair(
+    two_tree_ts,
+):
+    sets = {"a": [0, 1], "b": [2, 3]}
+    rates = pair_coalescence_rate(
+        two_tree_ts,
+        sets,
+        pairs=[("a", "a"), ("a", "b")],
+        breaks=[0, 1, 2, math.inf],
+        windows=[0, 50, 100],
+    )
+    assert rates.index.tolist() == [
+        (0.0, 0.0),
+        (0.0, 1.0),
+        (0.0, 2.0),
+        (50.0, 0.0),
+        (50.0, 1.0),
+        (50.0, 2.0),
+    ]
+    nan, inf, ln2 = math.nan, math.inf, math.log(2)
+    # Within a: the only pair joins at 1 in the first window and at 2 in the
+    # second. Between a and b: all four pairs join at 2 in the first window;
+    # two join at 1 and two at 2 in the second, so the hazard in [1, 2) is
+    # -log(1 - 2 / 4).
+    np.testing.assert_allclose(
+        rates[("a", "a")].to_numpy(), [0, inf, nan, 0, 0, inf]
+    )
+    np.testing.assert_allclose(
+        rates[("a", "b")].to_numpy(), [0, 0, inf, 0, ln2, inf]
+    )

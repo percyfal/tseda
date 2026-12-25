@@ -9,13 +9,13 @@ import tskit
 
 from tseda.compute import pair_coalescence_rate
 from tseda.plots import CoalescenceRatePlot
-from tseda.plots.coalescence import (
+from tseda.plots._coalescence import (
     DIFFERENT_AGES_TEXT,
     NO_BINS_TEXT,
-    NO_PAIRS_TEXT,
     NO_PLOT_TEXT,
     UNCALIBRATED_TEXT,
 )
+from tseda.plots.coalescence import NO_PAIRS_TEXT
 from tseda.widgets import WindowedCurves
 
 SETS = {"a": [0, 1, 2, 3], "b": [4, 5, 6, 7]}

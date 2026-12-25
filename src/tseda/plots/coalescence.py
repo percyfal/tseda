@@ -6,15 +6,12 @@ import numpy as np
 import pandas as pd
 import panel as pn
 import param
-import tskit
 
 from tseda.compute import (
-    curve_labels,
     pair_coalescence_rate,
     relative_cross_rate,
     time_breaks,
 )
-from tseda.compute._checks import check_disjoint
 from tseda.widgets import (
     HasHeight,
     HasLegendPosition,
@@ -22,23 +19,8 @@ from tseda.widgets import (
     WindowedCurves,
 )
 
-from ._base import SampleSetsPlot
+from ._coalescence import NO_BINS_TEXT, CoalescencePlot
 
-NO_PLOT_TEXT = "**Give a tree sequence and sample sets to see this plot.**"
-UNCALIBRATED_TEXT = (
-    "**This plot needs calibrated node times.** The time units of the tree "
-    "sequence are uncalibrated, so coalescence rates in generations cannot "
-    "be estimated."
-)
-DIFFERENT_AGES_TEXT = (
-    "**This plot needs contemporaneous samples.** The samples of the sample "
-    "sets do not all have the same age, so the first time bin cannot be "
-    "chosen."
-)
-NO_BINS_TEXT = (
-    "**The time bins cannot be chosen.** The oldest node must be older "
-    "than one time unit."
-)
 NO_PAIRS_TEXT = (
     "**Choose pairs of sample sets to compare** with the comparisons "
     "widget to see the relative cross-coalescence rate."
@@ -63,7 +45,7 @@ STATISTICS = ["rate", "population size", "relative cross"]
 
 
 class CoalescenceRatePlot(
-    HasHeight, HasLegendPosition, HasTitle, SampleSetsPlot
+    HasHeight, HasLegendPosition, HasTitle, CoalescencePlot
 ):
     """Plot the rate at which pairs of samples coalesce over time.
 
@@ -202,22 +184,6 @@ class CoalescenceRatePlot(
             options, self.comparisons, choosers=[self.comparisons]
         )
 
-    def _problem(self) -> str | None:
-        """Return the text to show instead of the plot, or None."""
-        if self.ts is None or not self._populated():
-            return NO_PLOT_TEXT
-        if self.ts.time_units == tskit.TIME_UNITS_UNCALIBRATED:
-            return UNCALIBRATED_TEXT
-        check_disjoint(self._populated())  # invalid, not just unusable
-        ages = self.ts.nodes_time[self._selected_nodes()]
-        if ages.min() != ages.max():
-            return DIFFERENT_AGES_TEXT
-        return None
-
-    def _selected_nodes(self) -> list[int]:
-        """Return the sample nodes of the sample sets that are drawn."""
-        return [node for nodes in self._populated().values() for node in nodes]
-
     def _rates(self) -> pd.DataFrame:
         """Compute the rates within each set and between the chosen pairs.
 
@@ -237,18 +203,6 @@ class CoalescenceRatePlot(
             self.ts, self.num_bins, samples=self._selected_nodes()
         )
         return pair_coalescence_rate(self.ts, sample_sets, pairs, breaks)
-
-    def _curve_labels(self) -> dict[tuple, str]:
-        """Label every possible curve: each set and each pair of sets.
-
-        All the curves are labelled together, so that a label does not
-        change when a pair is chosen or not.
-        """
-        keys = list(self._populated())
-        names = {key: self._name_of(key) for key in keys}
-        pairs = [(key, key) for key in keys]
-        pairs += list(itertools.combinations(keys, 2))
-        return curve_labels(names, pairs)
 
     def _shown(self, rates: pd.DataFrame) -> pd.DataFrame:
         """Turn the rates into the table that is drawn, one column a curve.
@@ -303,7 +257,7 @@ class CoalescenceRatePlot(
 
     def _message(self, text: str) -> list:
         self.curves = None
-        return [pn.pane.Markdown(text, sizing_mode="stretch_width")]
+        return super()._message(text)
 
     def _build(self) -> list:
         """Make the contents of the plot from the current parameters."""
