@@ -147,7 +147,8 @@ def _edges(
 
     Raises:
         ValueError: If the starts are not numbers in increasing order, a
-            single bin has no end, or the end is not beyond the last start.
+            single bin has no end, the end is not a finite number or the
+            end is not beyond the last start.
     """
     try:
         edges = np.asarray(starts, dtype=float)
@@ -173,6 +174,12 @@ def _edges(
             end = np.exp(2 * np.log(edges[-1]) - np.log(edges[-2]))
         else:
             end = edges[-1] + edges[-1] - edges[-2]
+    try:
+        end = float(end)
+    except (TypeError, ValueError, OverflowError) as error:
+        raise ValueError(
+            f"The end of the {axis} axis must be a number"
+        ) from error
     if not np.isfinite(end):
         raise ValueError(f"The end of the {axis} axis must be finite")
     if not end > edges[-1]:

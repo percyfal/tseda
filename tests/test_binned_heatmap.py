@@ -144,6 +144,18 @@ def test_a_log_end_too_large_to_represent_is_refused():
         BinnedHeatmap(data=df, logy=True, xend=2.0)
 
 
+def test_an_integer_end_too_large_for_a_float_is_refused():
+    df = pd.DataFrame(1.0, index=[1.0, 2.0], columns=[0.0, 1.0])
+    with pytest.raises(ValueError, match="must be a number"):
+        BinnedHeatmap(data=df, xend=10**400, yend=3.0)
+
+
+def test_a_large_integer_end_is_accepted_as_a_float():
+    df = pd.DataFrame(1.0, index=[1.0, 2.0], columns=[0.0, 1.0])
+    heatmap = BinnedHeatmap(data=df, xend=10**30, yend=3)
+    assert heatmap.xend == 10**30
+
+
 @pytest.mark.parametrize("axis", ["x", "y"])
 def test_nan_bins_and_ends_are_refused(axis):
     df = pd.DataFrame(1.0, index=[1.0, 2.0], columns=[0.0, 1.0])
