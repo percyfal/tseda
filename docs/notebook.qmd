@@ -297,11 +297,9 @@ constant in the bin) and one for each pair chosen with `comparisons` (the
 rate between the two sets):
 
 ```{python }
-import tskit
-
 from tseda.plots import CoalescenceRatePlot
 
-dated = tskit.load("../tests/data/test.tsdate.new.trees")
+dated = tszip.load("../tests/data/test.trees.tsdate.tseda")
 dated_names = {
     population.id: json.loads(population.metadata)["population"]
     for population in dated.populations()
