@@ -39,7 +39,7 @@
     "href": "own-plot.html#changing-the-plot",
     "title": "Make your own plot",
     "section": "Changing the plot",
-    "text": "Changing the plot\nThe plot is made once and updated. Assign to a parameter, in code or with the widgets of controls, and it redraws. To change several at once and redraw once, use param.update. Assign a new dictionary to sample_sets or names rather than changing one in place, as param only sees an assignment.\n\nplot.param.update(num_windows=25, height=250, legend_position=\"bottom\")\n\n\n\n\n&lt;param.parameterized._ParametersRestorer at 0x7f15b0bb86b0&gt;"
+    "text": "Changing the plot\nThe plot is made once and updated. Assign to a parameter, in code or with the widgets of controls, and it redraws. To change several at once and redraw once, use param.update. Assign a new dictionary to sample_sets or names rather than changing one in place, as param only sees an assignment.\n\nplot.param.update(num_windows=25, height=250, legend_position=\"bottom\")\n\n\n\n\n&lt;param.parameterized._ParametersRestorer at 0x7f8178318140&gt;"
   },
   {
     "objectID": "own-plot.html#your-own-computation",
