@@ -8,6 +8,7 @@ project:
   render:
     - index.qmd
     - notebook.qmd
+    - own-plot.qmd
   #   - reference/index.qmd
 
 format:

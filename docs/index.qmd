@@ -28,7 +28,8 @@ Individuals & sets and iGNN pages is left out with `--no-map`, for
 example for data without locations; no map tiles are loaded then.
 
 Although `tseda` is primarily an interactive application that runs in
-the browser, you can also use [tseda in the notebook](notebook.qmd).
+the browser, you can also use [tseda in the notebook](notebook.qmd). To write a
+plot of your own, see [Make your own plot](own-plot.qmd).
 
 ## Installation
 

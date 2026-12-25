@@ -290,3 +290,6 @@ pn.Row(haplotypes.controls, haplotypes)
 ## Conclusion
 
 This notebook shows the basic functionality of the `tseda` plots.
+
+To write a plot of your own, with its options and controls, see
+[Make your own plot](own-plot.qmd).
