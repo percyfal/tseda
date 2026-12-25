@@ -4,11 +4,12 @@ import json
 
 import numpy as np
 import panel as pn
+import pytest
 
 from tseda import datastore
 from tseda.compute import gnn_haplotypes, windows_from_size
 from tseda.plots.gnn import BAR_TEXT
-from tseda.selection import NO_COLOR, Highlight
+from tseda.selection import NO_COLOR, Highlight, individual_nodes
 from tseda.vpages.ignn import (
     GNNHaplotype,
     IGNNPage,
@@ -332,3 +333,131 @@ def test_vbar_page_names_an_individual_without_a_name(tsm):
     names = VBar(datastore=store).individual_names()
     assert names[first] == f"individual {first}"
     assert all(names.values())
+
+
+def show_in_browser(page):
+    """Render a page as a browser that shows it does."""
+    layout = page.__panel__()
+    layout.get_root()
+    return layout
+
+
+def first_set(ds):
+    return next(iter(ds.selection.sample_sets_of()))
+
+
+def move_an_individual(ds):
+    """Move the individual of the first sample of the first set to the next.
+
+    Returns:
+        The ids of the two sets and the node that moved.
+    """
+    sets = ds.selection.sample_sets_of()
+    first, second = list(sets)[:2]
+    node = sets[first][0]
+    individual = int(ds.tsm.ts.node(node).individual)
+    ds.selection.assign(individual, second)
+    return first, second, node
+
+
+def count_builds(plot):
+    builds = []
+    original = plot._build
+    plot._build = lambda: builds.append(1) or original()
+    return builds
+
+
+def make_shown_page(page_class, ds):
+    if page_class is GNNHaplotype:
+        page = GNNHaplotype(datastore=ds, individual_id=0)
+    else:
+        page = page_class(datastore=ds)
+    show_in_browser(page)
+    return page
+
+
+@pytest.mark.parametrize("page_class", [VBar, GNNHaplotype])
+def test_a_shown_page_follows_a_new_colour(ds, page_class):
+    page = make_shown_page(page_class, ds)
+    key = first_set(ds)
+    name = ds.selection.names()[key]
+    ds.selection.recolor_sample_set(key, "#123456")
+    assert page.plot.colors[name] == "#123456"
+    widgets = [page.plot.bars] if page_class is VBar else page.plot.areas
+    for widget in widgets:
+        assert widget.colors[name] == "#123456"
+
+
+@pytest.mark.parametrize("page_class", [VBar, GNNHaplotype])
+def test_a_shown_page_follows_a_new_name(ds, page_class):
+    page = make_shown_page(page_class, ds)
+    ds.selection.rename_sample_set(first_set(ds), "Renamed")
+    assert "Renamed" in page.plot.names.values()
+    widgets = [page.plot.bars] if page_class is VBar else page.plot.areas
+    for widget in widgets:
+        assert "Renamed" in widget.data.columns
+
+
+@pytest.mark.parametrize("page_class", [VBar, GNNHaplotype])
+def test_a_shown_page_follows_a_moved_individual(ds, page_class):
+    page = make_shown_page(page_class, ds)
+    first, second, node = move_an_individual(ds)
+    assert node not in page.plot.sample_sets[first]
+    assert node in page.plot.sample_sets[second]
+
+
+@pytest.mark.parametrize("page_class", [VBar, GNNHaplotype])
+def test_a_page_that_is_not_shown_is_not_drawn_on_a_change(ds, page_class):
+    if page_class is GNNHaplotype:
+        page = GNNHaplotype(datastore=ds, individual_id=0)
+    else:
+        page = page_class(datastore=ds)
+    page.__panel__()  # made, but no browser shows it
+    builds = count_builds(page.plot)
+    ds.selection.recolor_sample_set(first_set(ds), "#123456")
+    assert builds == []
+    page.__panel__()  # shown now: it follows the selection
+    assert builds == [1]
+    assert page.plot.colors[ds.selection.names()[first_set(ds)]] == "#123456"
+
+
+@pytest.mark.parametrize("page_class", [VBar, GNNHaplotype])
+def test_a_page_is_left_alone_after_it_is_hidden(ds, page_class):
+    page = (
+        GNNHaplotype(datastore=ds, individual_id=0)
+        if page_class is GNNHaplotype
+        else page_class(datastore=ds)
+    )
+    holder = pn.Column(page)
+    holder.get_root()
+    builds = count_builds(page.plot)
+    ds.selection.recolor_sample_set(first_set(ds), "#111111")
+    assert builds == [1]  # shown: drawn
+    holder[:] = [pn.pane.Markdown("another page")]
+    ds.selection.recolor_sample_set(first_set(ds), "#222222")
+    assert builds == [1]  # hidden: left alone
+
+
+def test_the_bar_page_keeps_its_link_when_it_follows_a_change(ds):
+    highlight = Highlight(
+        individual_nodes=individual_nodes(ds.selection.individuals)
+    )
+    page = VBar(datastore=ds, highlight=highlight)
+    show_in_browser(page)
+    old_bars = page.plot.bars
+    ds.selection.recolor_sample_set(first_set(ds), "#123456")
+    assert page.plot.bars is not old_bars  # redrawn
+    individual = int(ds.selection.individuals.index[0])
+    highlight.set([individual])
+    assert highlight.nodes() != []
+    assert page.plot.bars.highlighted == highlight.nodes()
+
+
+def test_the_haplotype_warning_follows_the_selection(ds):
+    page = make_shown_page(GNNHaplotype, ds)
+    assert not page.warning_pane.visible
+    chosen = list(ds.selection.sample_sets_of())
+    ds.selection.choose_sets([])
+    assert page.warning_pane.visible
+    ds.selection.choose_sets(chosen)
+    assert not page.warning_pane.visible

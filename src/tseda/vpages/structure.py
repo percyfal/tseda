@@ -23,12 +23,16 @@ hv.extension("bokeh")
 pn.extension(sizing_mode="stretch_width")
 
 
-class _StructureView(View):
+class _StructureView(FollowsSelection, View):
     """View of a structure plot: gives it the selection and shows it.
 
     The plot itself is in `tseda.plots` and knows nothing about the
     datastore. This page reads the current selection each time it is shown
-    and gives it to the plot.
+    and gives it to the plot. While the page is shown it follows the
+    selection: when a sample set is renamed, or individuals move between
+    sets, in the table beside the plot, the plot is drawn again. The plots
+    have no colours, so a new colour does not draw them. A page that is not
+    shown waits until it is shown again.
 
     Attributes:
         plot: The plot of this page, made by `make_plot`.
@@ -51,6 +55,16 @@ class _StructureView(View):
     def __init__(self, **params):
         super().__init__(**params)
         self.plot = self.make_plot(self.datastore.tsm.ts)
+        self._follow_selection()
+
+    def _update_plot(self) -> None:
+        """Give the plot the current selection."""
+        selection = self.datastore.selection
+        # A sample set whose individuals have no nodes has nothing to plot.
+        sample_sets = drop_empty(selection.sample_sets_of())
+        self.plot.param.update(
+            sample_sets=sample_sets, names=selection.names_of(sample_sets)
+        )
 
     def __panel__(self) -> Union[pn.Column, pn.pane.Alert]:
         """Returns the plot, drawn from the current selection.
@@ -60,13 +74,8 @@ class _StructureView(View):
             warning message if less than 2 sample sets with samples are
             selected.
         """
-        selection = self.datastore.selection
-        # A sample set whose individuals have no nodes has nothing to plot.
-        sample_sets = drop_empty(selection.sample_sets_of())
-        self.plot.param.update(
-            sample_sets=sample_sets, names=selection.names_of(sample_sets)
-        )
-        if len(sample_sets) <= 1:
+        self._update_plot()
+        if len(self.plot.sample_sets) <= 1:
             return self.warning_pane
         return self.plot.__panel__()
 

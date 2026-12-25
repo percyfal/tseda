@@ -25,7 +25,7 @@ from tseda import config, selection
 from tseda.plots import GNNBarPlot, GNNHaplotypePlot
 from tseda.selection import Highlight, individual_nodes, link_highlight
 
-from .core import View
+from .core import FollowsSelection, View
 from .map import GeoMap
 
 pn.extension(sizing_mode="stretch_both")
@@ -45,7 +45,7 @@ def populated_sample_sets(datastore) -> dict:
     return selection.drop_empty(datastore.selection.sample_sets_of())
 
 
-class GNNHaplotype(View):
+class GNNHaplotype(FollowsSelection, View):
     """View of the GNN haplotype plot of one individual.
 
     The plot itself, with its options, is `GNNHaplotypePlot`
@@ -89,6 +89,25 @@ class GNNHaplotype(View):
     def __init__(self, **params):
         super().__init__(**params)
         self.plot = GNNHaplotypePlot(ts=self.datastore.tsm.ts)
+        self._follow_selection()
+
+    def _selection_params(self) -> dict:
+        """Return the current selection as the options of the plot.
+
+        Shows the warning if no sample set has samples.
+        """
+        selection = self.datastore.selection
+        sample_sets = populated_sample_sets(self.datastore)
+        self.warning_pane.visible = len(sample_sets) == 0
+        return {
+            "sample_sets": sample_sets,
+            "names": selection.names_of(sample_sets),
+            "colors": selection.colors_of(sample_sets),
+        }
+
+    def _update_plot(self) -> None:
+        """Give the plot the current selection."""
+        self.plot.param.update(**self._selection_params())
 
     def check_inputs(self, inds: pd.core.frame.DataFrame) -> tuple:
         """Checks the inputs to the GNN Haplotype plot.
@@ -147,25 +166,22 @@ class GNNHaplotype(View):
             size or axis link changes the plot itself.
         """
 
-        selection = self.datastore.selection
-        nodes, info_column = self.check_inputs(selection.individuals)
+        nodes, info_column = self.check_inputs(
+            self.datastore.selection.individuals
+        )
         if nodes is None:
             return info_column
-        sample_sets = populated_sample_sets(self.datastore)
-        self.warning_pane.visible = len(sample_sets) == 0
+        selection_params = self._selection_params()
         header = pn.pane.HTML(
             "<h2 style='margin: 0;'>"
             f"- Individual id {self.individual_id}</h2>",
             sizing_mode="stretch_width",
         )
         column = pn.Column(header, self.warning_pane)
-        if not sample_sets:
+        if not selection_params["sample_sets"]:
             return column
         self.plot.param.update(
-            nodes=[int(node) for node in nodes],
-            sample_sets=sample_sets,
-            names=selection.names_of(sample_sets),
-            colors=selection.colors_of(sample_sets),
+            nodes=[int(node) for node in nodes], **selection_params
         )
         column.append(self.plot)
         return column
@@ -190,16 +206,18 @@ class GNNHaplotype(View):
         )
 
 
-class VBar(View):
+class VBar(FollowsSelection, View):
     """View of the GNN bar plot of the selected samples.
 
     The plot itself, with its sort options, is `GNNBarPlot`
     (`tseda.plots`), which knows nothing about the datastore or the
     selection. This page reads the current selection each time it is shown
     and gives it to the plot, shows the options of the plot in the sidebar,
-    and links the bars of the plot to `highlight`. The plot shows the
-    selection as it was when the page was last drawn (pages do not watch the
-    selection); draw the page again after changing the selection.
+    and links the bars of the plot to `highlight`. While the page is shown
+    it follows the selection: when a sample set is renamed or recoloured,
+    or individuals move between sets, in the table beside the plot, the
+    plot is drawn again. A page that is not shown waits until it is shown
+    again.
 
     Attributes:
         plot: The `GNNBarPlot` of this page.
@@ -226,6 +244,7 @@ class VBar(View):
         self.plot.param.watch(self._link, "bars")
         self.param.watch(self._link, "highlight")
         self._link()
+        self._follow_selection()
 
     def _unlink_plot(self) -> None:
         """Stop the plot that was shown last from reacting to `highlight`."""
@@ -244,14 +263,8 @@ class VBar(View):
                 Highlight.set_nodes,
             )
 
-    def __panel__(self) -> Union[pn.Column, pn.pane.Alert]:
-        """Returns the plot, drawn from the current selection.
-
-        Returns:
-            pn.pane.Alert: a warning pane telling the user that it needs to
-            select a sample.
-            pn.Column: the GNN bar plot.
-        """
+    def _update_plot(self) -> None:
+        """Give the plot the current selection."""
         selection = self.datastore.selection
         sample_sets = populated_sample_sets(self.datastore)
         self.plot.param.update(
@@ -260,7 +273,17 @@ class VBar(View):
             colors=selection.colors_of(sample_sets),
             individual_names=self.individual_names(),
         )
-        if len(sample_sets) < 1:
+
+    def __panel__(self) -> Union[pn.Column, pn.pane.Alert]:
+        """Returns the plot, drawn from the current selection.
+
+        Returns:
+            pn.pane.Alert: a warning pane telling the user that it needs to
+            select a sample.
+            pn.Column: the GNN bar plot.
+        """
+        self._update_plot()
+        if len(self.plot.sample_sets) < 1:
             return self.warning_pane
         return self.plot.__panel__()
 
