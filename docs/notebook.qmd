@@ -345,6 +345,31 @@ windowed = WindowedCoalescencePlot(
 pn.Row(windowed.controls, windowed)
 ```
 
+## Edges
+
+`EdgePlot` draws the edges of a tree sequence as horizontal lines: each edge
+runs from where it starts to where it ends along the genome, at the time of
+its parent (or of its child, with `use_child_time`). The node times need not
+be calibrated. With `plot_hist` a histogram of the edge times, weighted by the
+span of the edges, stands beside it:
+
+```{python }
+from tseda.plots import EdgePlot
+
+edges = EdgePlot(ts=dated, plot_hist=True, height=350)
+pn.Row(edges.controls, edges)
+```
+
+Every line is sent to the browser, which is slow for a tree sequence with
+many edges. Above `max_edges` (100 000 unless you change it) the plot shows
+the number of edges that overlap each genomic window at each time instead. The
+test file is small, so a small limit shows how it looks:
+
+```{python }
+counts = EdgePlot(ts=dated, max_edges=500, height=350)
+pn.Row(counts.controls, counts)
+```
+
 ## Conclusion
 
 This notebook shows the basic functionality of the `tseda` plots.

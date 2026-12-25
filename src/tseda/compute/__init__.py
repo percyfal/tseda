@@ -17,6 +17,12 @@ from .density import (
     violin_outlines,
     window_densities,
 )
+from .edges import (
+    edge_coverage,
+    edge_table,
+    edge_time_breaks,
+    edge_time_histogram,
+)
 from .geo import lonlat_to_mercator, mercator_extent
 from .individuals import individual_populations
 from .pca import sample_pca
@@ -42,6 +48,10 @@ __all__ = [
     "assign_lanes",
     "curve_labels",
     "density",
+    "edge_coverage",
+    "edge_table",
+    "edge_time_breaks",
+    "edge_time_histogram",
     "fst_matrix",
     "gnn_haplotypes",
     "gnn_mean",
