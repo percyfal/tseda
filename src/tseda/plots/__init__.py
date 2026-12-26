@@ -7,11 +7,17 @@ plot works in a notebook and in the application. Plots do not import the
 datastore, the selection or the pages.
 
 `BasePlot`, `TreeSequencePlot` and `SampleSetsPlot` are the classes to
-inherit from for a plot of your own; see the page "Make your own plot" of
-the documentation.
+inherit from for a plot of your own, and `RecolorsInPlace` is a mixin for
+a plot that can give new colours to its widgets without drawing again;
+see the page "Make your own plot" of the documentation.
 """
 
-from ._base import BasePlot, SampleSetsPlot, TreeSequencePlot
+from ._base import (
+    BasePlot,
+    RecolorsInPlace,
+    SampleSetsPlot,
+    TreeSequencePlot,
+)
 from .coalescence import CoalescenceRatePlot
 from .density import DensityPlot
 from .edges import EdgePlot
@@ -36,6 +42,7 @@ __all__ = [
     "MultiwayStatsPlot",
     "OnewayStatsPlot",
     "PCAPlot",
+    "RecolorsInPlace",
     "SampleSetsPlot",
     "TreePlot",
     "TreeSequencePlot",

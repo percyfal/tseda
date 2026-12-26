@@ -8,7 +8,7 @@ import param
 from tseda.compute import sample_pca
 from tseda.widgets import HasHeight, HasLegendPosition, HasTitle, Scatter
 
-from ._base import SampleSetsPlot
+from ._base import RecolorsInPlace, SampleSetsPlot
 
 NO_PLOT_TEXT = (
     "**Give sample sets with at least three samples to see this plot.**"
@@ -38,7 +38,13 @@ def _label(component: int, explained: np.ndarray) -> str:
     return f"PC{component} ({100 * share:.1f}%)"
 
 
-class PCAPlot(HasHeight, HasLegendPosition, HasTitle, SampleSetsPlot):
+class PCAPlot(
+    RecolorsInPlace,
+    HasHeight,
+    HasLegendPosition,
+    HasTitle,
+    SampleSetsPlot,
+):
     """Plot two principal components of the samples as a scatter plot.
 
     The points are the sample nodes of the sample sets, coloured by set.
@@ -47,7 +53,8 @@ class PCAPlot(HasHeight, HasLegendPosition, HasTitle, SampleSetsPlot):
     `param.update` for several at once) and it redraws, whether the
     parameter is changed in code or with the widgets of `controls`. Assign
     a new dict to `sample_sets`, `names` or `colors`; changing one in place
-    does not redraw.
+    does not redraw. New colours alone are given to the existing scatter
+    plot and the components are not computed again.
 
     Attributes:
         scatter: The `Scatter` widget of the drawing, or None if nothing is
@@ -125,6 +132,12 @@ class PCAPlot(HasHeight, HasLegendPosition, HasTitle, SampleSetsPlot):
                 sizing_mode="stretch_width",
             )
         )
+
+    def _recolor(self) -> bool:
+        if self.scatter is None:
+            return False
+        self.scatter.colors = self.colors
+        return True
 
     def _pca(self) -> tuple[pd.DataFrame, np.ndarray]:
         """Compute the scores and the variance explained by the components."""

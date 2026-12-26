@@ -163,6 +163,10 @@ first and copy its structure.
      `ValueError`.
    - A plot is updated by assigning to a parameter. Assign a new dict or
      list; changing one in place does not redraw.
+   - A plot whose widgets take the colours as they are (a `colors`
+     parameter) can list `RecolorsInPlace` before its other base classes
+     and write `_recolor`: new colours alone are then given to the
+     widgets and the plot is not computed again, as in `PCAPlot`.
    - Give the class a docstring with `Attributes` (the widget
      attributes) and a doctest on a tiny tree sequence. Import it in
      `tseda/plots/__init__.py` and add it to `__all__` (the contract

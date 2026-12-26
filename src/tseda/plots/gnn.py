@@ -14,7 +14,7 @@ from tseda.widgets import (
     StackedBar,
 )
 
-from ._base import SampleSetsPlot
+from ._base import RecolorsInPlace, SampleSetsPlot
 
 NO_PLOT_TEXT = "**Give a sample set to see this plot.**"
 BAR_TEXT = (
@@ -28,15 +28,12 @@ BAR_TEXT = (
 NO_HAPLOTYPE_TEXT = "**Give a sample set and a node to see this plot.**"
 
 
-class _GNNPlot(SampleSetsPlot):
+class _GNNPlot(RecolorsInPlace, SampleSetsPlot):
     """What the two GNN plots have in common: the colours of the sets.
 
-    The sample sets of a GNN plot must not overlap. A change of `colors`
-    alone does not compute the GNN again: the widgets of the drawing get
-    the new colours (a subclass writes `_recolor`). Any other change
-    redraws the plot, and so does a change of colours together with
-    another, or after a drawing that failed (for example, because two
-    sample sets overlap): it is tried again.
+    The sample sets of a GNN plot must not overlap. New colours alone are
+    given to the widgets (see `RecolorsInPlace`); the GNN is not computed
+    again.
     """
 
     _watched = ("colors",)
@@ -56,34 +53,6 @@ class _GNNPlot(SampleSetsPlot):
             for label in self._labels(sample_sets)
             if label in self.colors
         }
-
-    # Set while a drawing is made; it stays set if the drawing fails, so
-    # that what is left of an earlier one is not given new colours.
-    _stale = False
-
-    def _redraw(self) -> None:
-        self._stale = True
-        super()._redraw()
-        self._stale = False
-
-    def _update(self, *events) -> None:
-        """Redraw after a change; new colours alone only restyle."""
-        only_colors = {event.name for event in events} == {"colors"}
-        if only_colors and not self._stale and self._recolor():
-            return
-        super()._update(*events)
-
-    def _recolor(self) -> bool:
-        """Give the widgets of the drawing the current colours.
-
-        Returns:
-            Whether there is a drawing to give them to; if not, the
-            colours are used when the plot is drawn.
-
-        Raises:
-            ValueError: If two sample sets have the same name.
-        """
-        raise NotImplementedError
 
 
 class GNNHaplotypePlot(HasHeight, HasLegendPosition, _GNNPlot):

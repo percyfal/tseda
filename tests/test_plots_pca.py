@@ -169,7 +169,6 @@ def test_sets_with_the_same_name_are_refused(small_ts):
         ("num_components", 3),
         ("x_component", 2),
         ("y_component", 3),
-        ("colors", {"Alpha": "#00ff00"}),
         ("names", NAMES),
         ("sample_sets", {"a": [0, 1, 2, 3]}),
     ],
@@ -227,3 +226,57 @@ def test_the_figure_axis_titles_show_the_labels(small_ts):
     figure = hv.renderer("bokeh").get_plot(plot.scatter.scatter()).state
     assert figure.xaxis[0].axis_label == plot.scatter.xlabel
     assert figure.yaxis[0].axis_label == plot.scatter.ylabel
+
+
+NEW_COLORS = {"Alpha": "#00ff00", "Beta": "#ffff00"}
+
+
+def test_new_colours_restyle_the_scatter_without_computing(
+    small_ts, monkeypatch
+):
+    plot = PCAPlot(ts=small_ts, sample_sets=SETS, names=NAMES)
+    old_scatter, old_data = plot.scatter, plot.scatter.data
+    builds = count_builds(plot)
+    computed = []
+    original = plot._pca
+    monkeypatch.setattr(plot, "_pca", lambda: computed.append(1) or original())
+    plot.colors = NEW_COLORS
+    assert builds == []
+    assert computed == []
+    assert plot.scatter is old_scatter
+    assert plot.scatter.data is old_data
+    assert plot.scatter.colors == NEW_COLORS
+
+
+def test_the_new_colours_reach_the_figure(small_ts):
+    plot = PCAPlot(ts=small_ts, sample_sets=SETS, names=NAMES)
+    plot.colors = NEW_COLORS
+    overlay = plot.scatter.scatter()
+    for name, color in NEW_COLORS.items():
+        assert overlay[name].opts.get().kwargs["color"] == color
+
+
+def test_colours_and_another_change_redraw_once(small_ts):
+    plot = PCAPlot(ts=small_ts, sample_sets=SETS, names=NAMES)
+    builds = count_builds(plot)
+    plot.param.update(colors=NEW_COLORS, centre=False)
+    assert len(builds) == 1
+    assert plot.scatter.colors == NEW_COLORS
+
+
+def test_colours_given_while_a_message_is_shown_are_used_later(small_ts):
+    plot = PCAPlot(ts=small_ts, names=NAMES)
+    assert plot.scatter is None
+    plot.colors = NEW_COLORS  # nothing is drawn: nothing to restyle
+    assert plot.scatter is None
+    plot.sample_sets = SETS
+    assert plot.scatter.colors == NEW_COLORS
+
+
+def test_new_colours_with_two_sets_of_one_name_are_refused(small_ts):
+    plot = PCAPlot(ts=small_ts, sample_sets=SETS, names=NAMES)
+    with pytest.raises(ValueError, match="Same"):
+        plot.names = {"a": "Same", "b": "Same"}
+    # The old drawing is still there, but it is not given the colours.
+    with pytest.raises(ValueError, match="Same"):
+        plot.colors = NEW_COLORS

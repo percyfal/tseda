@@ -6,7 +6,12 @@ import param
 import pytest
 
 import tseda.plots as plots
-from tseda.plots._base import BasePlot, SampleSetsPlot, TreeSequencePlot
+from tseda.plots._base import (
+    BasePlot,
+    RecolorsInPlace,
+    SampleSetsPlot,
+    TreeSequencePlot,
+)
 from tseda.widgets import HasHeight, HasLegendPosition, HasTitle
 
 BASES = [BasePlot, TreeSequencePlot, SampleSetsPlot]
@@ -111,3 +116,76 @@ def test_the_base_class_asks_a_subclass_for_what_it_must_provide():
 
     with pytest.raises(NotImplementedError):
         Bare()
+
+
+class Dots(RecolorsInPlace, SampleSetsPlot):
+    """A plot that keeps the colours it was given, and counts drawings."""
+
+    _watched = ("colors", "size")
+    colors = param.Dict(default={})
+    size = param.Integer(default=1)
+    drawn = 0
+    given = None
+    refuse = False
+
+    def _build(self):
+        if self.refuse:
+            raise ValueError("refused")
+        self.drawn += 1
+        self.given = self.colors
+        return []
+
+    def _recolor(self):
+        if self.given is None:
+            return False
+        self.given = self.colors
+        return True
+
+
+def test_new_colours_alone_are_given_to_the_drawing_not_drawn():
+    plot = Dots()
+    plot.colors = {"a": "red"}
+    assert plot.drawn == 1  # the first drawing only
+    assert plot.given == {"a": "red"}
+
+
+def test_colours_with_another_change_redraw_once():
+    plot = Dots()
+    plot.param.update(colors={"a": "red"}, size=2)
+    assert plot.drawn == 2
+    plot.size = 3
+    assert plot.drawn == 3
+
+
+def test_a_plot_with_nothing_to_restyle_redraws_for_new_colours():
+    plot = Dots()
+    plot.given = None  # a message is shown, say
+    plot.colors = {"a": "red"}
+    assert plot.drawn == 2
+
+
+def test_new_colours_are_not_given_to_a_drawing_that_failed():
+    plot = Dots()
+    plot.refuse = True
+    with pytest.raises(ValueError, match="refused"):
+        plot.size = 2
+    with pytest.raises(ValueError, match="refused"):
+        plot.colors = {"a": "red"}  # retried, not restyled
+    plot.refuse = False
+    plot.size = 3
+    plot.colors = {"a": "blue"}  # a drawing is current: restyled
+    assert plot.drawn == 2
+    assert plot.given == {"a": "blue"}
+
+
+def test_a_plot_must_say_how_it_is_given_new_colours():
+    class Bare(RecolorsInPlace, SampleSetsPlot):
+        _watched = ("colors",)
+        colors = param.Dict(default={})
+
+        def _build(self):
+            return []
+
+    plot = Bare()
+    with pytest.raises(NotImplementedError):
+        plot.colors = {"a": "red"}

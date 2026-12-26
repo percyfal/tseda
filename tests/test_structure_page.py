@@ -199,11 +199,11 @@ def test_the_pca_page_does_not_draw_before_it_is_shown(ds):
     page.__panel__()
     builds = count_builds(page)
     first = next(iter(ds.selection.sample_sets_of()))
-    ds.selection.recolor_sample_set(first, "#123456")
+    ds.selection.rename_sample_set(first, "Renamed")
     assert builds == []
     page.__panel__()  # shown now: it follows the selection
     assert builds == [1]
-    assert page.plot.colors[ds.selection.names()[first]] == "#123456"
+    assert page.plot.names[first] == "Renamed"
 
 
 def test_the_pca_page_does_not_draw_after_it_is_hidden(ds):
@@ -212,14 +212,14 @@ def test_the_pca_page_does_not_draw_after_it_is_hidden(ds):
     holder.get_root()
     builds = count_builds(page)
     first = next(iter(ds.selection.sample_sets_of()))
-    ds.selection.recolor_sample_set(first, "#111111")
+    ds.selection.rename_sample_set(first, "Renamed 1")
     assert builds == [1]  # shown: drawn
     holder[:] = [pn.pane.Markdown("another page")]
-    ds.selection.recolor_sample_set(first, "#222222")
+    ds.selection.rename_sample_set(first, "Renamed 2")
     assert builds == [1]  # hidden: left alone
     page.__panel__()  # shown again
     assert builds == [1, 1]
-    assert page.plot.colors[ds.selection.names()[first]] == "#222222"
+    assert page.plot.names[first] == "Renamed 2"
 
 
 def show_in_browser(page):
