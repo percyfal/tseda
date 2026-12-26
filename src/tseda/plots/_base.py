@@ -168,6 +168,47 @@ class BasePlot(HasControls, Viewer):
         self._redraw()
 
 
+class RecolorsInPlace(BasePlot):
+    """A plot whose widgets take new colours without a redraw.
+
+    A change of `colors` alone does not draw the plot again, which for
+    some plots means computing the statistic again: the widgets of the
+    drawing get the new colours (a subclass writes `_recolor`). Any other
+    change redraws the plot, and so does a change of colours together with
+    another, or after a drawing that failed (for example, because two
+    sample sets overlap): it is tried again.
+
+    A subclass declares `colors` and names it in `_watched`, and lists
+    this class before the other base classes, so that `_redraw` is
+    wrapped.
+    """
+
+    # Set while a drawing is made; it stays set if the drawing fails, so
+    # that what is left of an earlier one is not given new colours.
+    _stale = False
+
+    def _redraw(self) -> None:
+        self._stale = True
+        super()._redraw()
+        self._stale = False
+
+    def _update(self, *events) -> None:
+        """Redraw after a change; new colours alone only restyle."""
+        only_colors = {event.name for event in events} == {"colors"}
+        if only_colors and not self._stale and self._recolor():
+            return
+        super()._update(*events)
+
+    def _recolor(self) -> bool:
+        """Give the widgets of the drawing the current colours.
+
+        Returns:
+            Whether there is a drawing to give them to; if not, the
+            colours are used when the plot is drawn.
+        """
+        raise NotImplementedError
+
+
 class TreeSequencePlot(BasePlot):
     """A plot of a tree sequence that is rebuilt when something changes.
 
