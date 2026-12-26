@@ -31,7 +31,12 @@ NO_HAPLOTYPE_TEXT = "**Give a sample set and a node to see this plot.**"
 class _GNNPlot(SampleSetsPlot):
     """What the two GNN plots have in common: the colours of the sets.
 
-    The sample sets of a GNN plot must not overlap.
+    The sample sets of a GNN plot must not overlap. A change of `colors`
+    alone does not compute the GNN again: the widgets of the drawing get
+    the new colours (a subclass writes `_recolor`). Any other change
+    redraws the plot, and so does a change of colours together with
+    another, or after a drawing that failed (for example, because two
+    sample sets overlap): it is tried again.
     """
 
     _watched = ("colors",)
@@ -52,6 +57,34 @@ class _GNNPlot(SampleSetsPlot):
             if label in self.colors
         }
 
+    # Set while a drawing is made; it stays set if the drawing fails, so
+    # that what is left of an earlier one is not given new colours.
+    _stale = False
+
+    def _redraw(self) -> None:
+        self._stale = True
+        super()._redraw()
+        self._stale = False
+
+    def _update(self, *events) -> None:
+        """Redraw after a change; new colours alone only restyle."""
+        only_colors = {event.name for event in events} == {"colors"}
+        if only_colors and not self._stale and self._recolor():
+            return
+        super()._update(*events)
+
+    def _recolor(self) -> bool:
+        """Give the widgets of the drawing the current colours.
+
+        Returns:
+            Whether there is a drawing to give them to; if not, the
+            colours are used when the plot is drawn.
+
+        Raises:
+            ValueError: If two sample sets have the same name.
+        """
+        raise NotImplementedError
+
 
 class GNNHaplotypePlot(HasHeight, HasLegendPosition, _GNNPlot):
     """Plot the GNN of haplotypes along the genome.
@@ -63,7 +96,9 @@ class GNNHaplotypePlot(HasHeight, HasLegendPosition, _GNNPlot):
     parameter (or use `param.update` for several at once) and it redraws,
     whether the parameter is changed in code or with the widgets of
     `controls`. Assign a new dict to `sample_sets`, `names` or `colors`,
-    and a new list to `nodes`; changing one in place does not redraw.
+    and a new list to `nodes`; changing one in place does not redraw. New
+    colours alone are given to the existing plots and the GNN is not
+    computed again.
 
     Attributes:
         areas: The `StackedArea` widget of each node of the drawing, in the
@@ -115,6 +150,14 @@ class GNNHaplotypePlot(HasHeight, HasLegendPosition, _GNNPlot):
 
     def _setup(self) -> None:
         self.areas: list[StackedArea] = []
+
+    def _recolor(self) -> bool:
+        if not self.areas:
+            return False
+        colors = self._label_colors(self._populated())
+        for area in self.areas:
+            area.colors = colors
+        return True
 
     @property
     def controls(self) -> pn.Column:
@@ -206,9 +249,9 @@ class GNNBarPlot(HasHeight, HasLegendPosition, HasTitle, _GNNPlot):
 
     Attributes:
         bars: The `StackedBar` widget of the drawing, or None if nothing is
-            drawn. It is a new widget at each redraw; watch this parameter
-            to follow it, for example to link its `highlighted` bars to
-            another plot.
+            drawn. It is a new widget at each redraw, but not when only
+            `colors` changes; watch this parameter to follow it, for
+            example to link its `highlighted` bars to another plot.
 
     Examples:
         >>> import tskit
@@ -307,7 +350,13 @@ class GNNBarPlot(HasHeight, HasLegendPosition, HasTitle, _GNNPlot):
         """Redraw after a change; one call serves a batched update."""
         if self._fix_sorting():
             return  # setting `sorting` has redrawn the plot
-        self._redraw()
+        super()._update(*events)
+
+    def _recolor(self) -> bool:
+        if self.bars is None:
+            return False
+        self.bars.colors = self._label_colors(self._populated())
+        return True
 
     def data(self) -> pd.DataFrame:
         """Compute the GNN proportions of the samples.
