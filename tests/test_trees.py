@@ -1,5 +1,6 @@
 """Tests for the trees page: how it feeds the tree plot."""
 
+import panel as pn
 import pytest
 
 from tseda.plots import TreePlot
@@ -268,3 +269,91 @@ def test_highlighted_nodes_that_are_not_samples_are_styled_not_tracked(
     page = trees.Tree(datastore=ds, highlight=highlight)
     page.__panel__()  # must not raise
     assert page.plot.view.highlighted == [*samples, internal]
+
+
+def show_in_browser(page):
+    """Render the plot of a page, as a browser that shows the page does."""
+    layout = page.__panel__()
+    layout.get_root()
+    return layout
+
+
+def first_set(ds):
+    return int(ds.selection.individuals.sample_set_id.iloc[0])
+
+
+def count_redraws(page, monkeypatch):
+    redraws = []
+    original = page.plot.view._redraw
+    monkeypatch.setattr(
+        page.plot.view, "_redraw", lambda: redraws.append(1) or original()
+    )
+    return redraws
+
+
+def test_a_shown_page_follows_a_new_colour(ds):
+    page = trees.Tree(datastore=ds)
+    show_in_browser(page)
+    key = first_set(ds)
+    nodes = list(ds.selection.individuals.nodes.iloc[0])
+    ds.selection.recolor_sample_set(key, "#123456")
+    assert {page.plot.colors[n] for n in nodes} == {"#123456"}
+    assert {page.plot.view.colors[n] for n in nodes} == {"#123456"}
+
+
+def test_a_shown_page_follows_a_moved_individual(ds):
+    page = trees.Tree(datastore=ds)
+    show_in_browser(page)
+    selection = ds.selection
+    new = selection.add_sample_set("Added")
+    nodes = list(selection.individuals.nodes[1])
+    selection.assign(1, new)
+    color = selection.sample_sets.color[new]
+    assert {page.plot.view.colors[n] for n in nodes} == {color}
+    assert page.plot.view.colors == selection.node_colors()
+    assert page.plot.tracked == selection.selected_nodes()
+
+
+def test_a_page_that_is_not_shown_is_not_drawn_on_a_change(ds, monkeypatch):
+    page = trees.Tree(datastore=ds)
+    page.__panel__()  # made, but no browser shows it
+    redraws = count_redraws(page, monkeypatch)
+    ds.selection.recolor_sample_set(first_set(ds), "#123456")
+    assert redraws == []
+    page.__panel__()  # shown now: it follows the selection
+    assert redraws == [1]
+    assert "#123456" in page.plot.view.colors.values()
+
+
+def test_a_page_is_left_alone_after_it_is_hidden(ds, monkeypatch):
+    page = trees.Tree(datastore=ds)
+    holder = pn.Column(page)
+    holder.get_root()
+    redraws = count_redraws(page, monkeypatch)
+    ds.selection.recolor_sample_set(first_set(ds), "#111111")
+    assert redraws == [1]  # shown: drawn
+    holder[:] = [pn.pane.Markdown("another page")]
+    ds.selection.recolor_sample_set(first_set(ds), "#222222")
+    assert redraws == [1]  # hidden: left alone
+    assert "#222222" not in page.plot.view.colors.values()
+
+
+def test_a_shown_page_keeps_its_position_and_options(ds):
+    page = trees.Tree(datastore=ds)
+    page.plot.tree_index = 3
+    page.plot.num_trees = 2
+    show_in_browser(page)
+    ds.selection.recolor_sample_set(first_set(ds), "#123456")
+    assert page.plot.view.first == 3
+    assert page.plot.view.count == 2
+    assert "#123456" in page.plot.view.colors.values()
+
+
+def test_a_shown_page_keeps_the_highlight(ds, highlight):
+    page = trees.Tree(datastore=ds, highlight=highlight)
+    show_in_browser(page)
+    highlight.set([2, 3])
+    page.plot.highlighted = [int(n) for n in highlight.nodes()]
+    ds.selection.recolor_sample_set(first_set(ds), "#123456")
+    assert highlight.nodes() != []
+    assert page.plot.highlighted == [int(n) for n in highlight.nodes()]

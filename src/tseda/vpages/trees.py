@@ -12,7 +12,7 @@ import param
 from tseda import config
 from tseda.plots import TreePlot
 
-from .core import View
+from .core import FollowsSelection, View
 
 hv.extension("bokeh")
 
@@ -22,17 +22,18 @@ HIGHLIGHT_HINT = (
 )
 
 
-class Tree(View):
+class Tree(FollowsSelection, View):
     """The local trees of the tree sequence, coloured by sample set.
 
     The plot, with its options, is `TreePlot` (`tseda.plots`), which knows
     nothing about the datastore. This page reads the tree sequence, the
     colours of the nodes, the selected samples and the shared highlight
     each time it is shown, so the trees follow what changed meanwhile, and
-    passes them to the plot. A change of the selection or the highlight
-    while the page is hidden does not draw it (pages do not watch the
-    selection, see `tseda.selection_model`); the plot shows the state of
-    the last page draw.
+    passes them to the plot. While the page is shown it also follows the
+    selection: when a sample set is recoloured or renamed, or individuals
+    move between sets, in the table beside the plot, the trees are drawn
+    again. A page that is not shown waits until it is shown again, and a
+    change of the highlight does not draw a page that is hidden.
 
     Attributes:
         plot (TreePlot): The trees, their options and the controls.
@@ -51,6 +52,7 @@ class Tree(View):
                 )
         self.clear = pn.widgets.Button(name="Clear highlight")
         self.clear.on_click(lambda event: self.clear_highlighted())
+        self._follow_selection()
 
     def _highlighted_nodes(self) -> list[int]:
         """Return the nodes of the shared highlight."""
@@ -64,6 +66,16 @@ class Tree(View):
             self.highlight.set([])
         self.plot.highlighted = []
 
+    def _update_plot(self) -> None:
+        """Give the plot the tree sequence and the current selection."""
+        selection = self.datastore.selection
+        self.plot.param.update(
+            ts=self.datastore.tsm.ts,
+            colors=selection.node_colors(),
+            tracked=selection.selected_nodes(),
+            highlighted=self._highlighted_nodes(),
+        )
+
     def __panel__(self) -> pn.Column:
         """Return the main content of the Trees page.
 
@@ -72,13 +84,7 @@ class Tree(View):
             exist, with the slider and the navigation buttons. The trees
             are drawn, or drawn again, each time the page is shown.
         """
-        selection = self.datastore.selection
-        self.plot.param.update(
-            ts=self.datastore.tsm.ts,
-            colors=selection.node_colors(),
-            tracked=selection.selected_nodes(),
-            highlighted=self._highlighted_nodes(),
-        )
+        self._update_plot()
         return self.plot.__panel__()
 
     def sidebar(self) -> pn.Column:
