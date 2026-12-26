@@ -8,7 +8,7 @@ from tseda.compute import ONEWAY_STATS, window_densities
 from tseda.widgets import DensityGrid
 from tseda.widgets.boxplot import DEFAULT_COLORS
 
-from ._base import SampleSetsPlot
+from ._base import RecolorsInPlace, SampleSetsPlot
 from ._exclude import ExcludesSampleSets
 
 NO_PLOT_TEXT = "**Give a sample set to see this plot.**"
@@ -52,7 +52,7 @@ def window_size_label(size: float) -> str:
     return f"{size:,} bp"
 
 
-class DensityPlot(ExcludesSampleSets, SampleSetsPlot):
+class DensityPlot(RecolorsInPlace, ExcludesSampleSets, SampleSetsPlot):
     """Plot the density of a statistic's window values in a grid.
 
     One panel for each combination of mode (rows) and window size
@@ -61,7 +61,8 @@ class DensityPlot(ExcludesSampleSets, SampleSetsPlot):
     several at once) and it redraws, whether the parameter is changed in
     code or with the widgets of `controls`. Assign a new dict to
     `sample_sets`, `names` or `colors`; changing one in place does not
-    redraw.
+    redraw. New colours alone are given to the existing grid and the
+    densities are not computed again.
 
     Attributes:
         grid: The `DensityGrid` widget of the drawing, or None if nothing
@@ -213,6 +214,12 @@ class DensityPlot(ExcludesSampleSets, SampleSetsPlot):
             window_sizes=sorted(self.window_sizes),
             z_transform=self.z_transform,
         )
+
+    def _recolor(self) -> bool:
+        if self.grid is None:
+            return False
+        self.grid.colors = self._label_colors()
+        return True
 
     def _label_colors(self) -> dict[str, str]:
         """Return the colour of each shown set, by its name.
