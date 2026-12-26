@@ -35,7 +35,8 @@ class _GNNPlot(SampleSetsPlot):
     alone does not compute the GNN again: the widgets of the drawing get
     the new colours (a subclass writes `_recolor`). Any other change
     redraws the plot, and so does a change of colours together with
-    another.
+    another, or after a drawing that failed (for example, because two
+    sample sets overlap): it is tried again.
     """
 
     _watched = ("colors",)
@@ -56,9 +57,19 @@ class _GNNPlot(SampleSetsPlot):
             if label in self.colors
         }
 
+    # Set while a drawing is made; it stays set if the drawing fails, so
+    # that what is left of an earlier one is not given new colours.
+    _stale = False
+
+    def _redraw(self) -> None:
+        self._stale = True
+        super()._redraw()
+        self._stale = False
+
     def _update(self, *events) -> None:
         """Redraw after a change; new colours alone only restyle."""
-        if {event.name for event in events} == {"colors"} and self._recolor():
+        only_colors = {event.name for event in events} == {"colors"}
+        if only_colors and not self._stale and self._recolor():
             return
         super()._update(*events)
 

@@ -579,22 +579,25 @@ def test_new_haplotype_colours_restyle_without_computing(
 
 
 def fills_of(widget):
-    """Return the fill colours of the figure that the widget shows."""
+    """Return the fill colour of each series of the figure shown.
+
+    Returns:
+        The label of each series in the legend mapped to its colour.
+    """
     figure = widget.__panel__().object
-    return [
-        renderer.glyph.fill_color
-        for renderer in figure.renderers
-        if hasattr(renderer.glyph, "fill_color")
-    ]
+    return {
+        item.label.value: item.renderers[0].glyph.fill_color
+        for legend in figure.legend
+        for item in legend.items
+    }
 
 
 def test_the_new_colours_reach_the_figures(bars, haplotypes):
     bars.colors = NEW_COLORS
     haplotypes.colors = NEW_COLORS
-    assert set(NEW_COLORS.values()) <= set(fills_of(bars.bars))
+    assert fills_of(bars.bars) == NEW_COLORS
     for area in haplotypes.areas:
-        assert set(NEW_COLORS.values()) <= set(fills_of(area))
-    assert not {"#ff0000", "#0000ff"} & set(fills_of(bars.bars))
+        assert fills_of(area) == NEW_COLORS
 
 
 def test_restyled_bars_keep_their_sort_and_their_selection(bars):
@@ -664,3 +667,24 @@ def test_new_colours_with_two_sets_of_one_name_are_refused(make, small_ts):
     # it as if the names were valid.
     with pytest.raises(ValueError, match="Same"):
         plot.colors = NEW_COLORS
+
+
+@pytest.mark.parametrize("make", [GNNBarPlot, GNNHaplotypePlot])
+def test_colours_are_not_given_to_a_drawing_that_failed_to_update(
+    make, small_ts
+):
+    plot = make(ts=small_ts, sample_sets=SETS, names=NAMES, colors=COLORS)
+    if make is GNNHaplotypePlot:
+        plot.nodes = [0, 4]
+    with pytest.raises(ValueError, match="sets must not overlap"):
+        plot.sample_sets = {"a": [0, 1], "b": [1, 2]}
+    # The old drawing is still there, but the colours are for the new sets.
+    with pytest.raises(ValueError, match="sets must not overlap"):
+        plot.colors = NEW_COLORS
+    plot.sample_sets = SETS  # a valid drawing again
+    widgets = [plot.bars] if make is GNNBarPlot else plot.areas
+    for widget in widgets:
+        assert widget.colors == NEW_COLORS
+    builds = count_builds(plot)
+    plot.colors = COLORS
+    assert builds == []  # restyled again
