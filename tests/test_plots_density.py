@@ -6,6 +6,7 @@ import pytest
 
 from tseda.compute import window_densities
 from tseda.plots import DensityPlot
+from tseda.plots import density as density_module
 from tseda.plots.density import window_size_label
 from tseda.widgets.boxplot import DEFAULT_COLORS
 
@@ -193,3 +194,59 @@ def test_a_window_size_without_a_density_keeps_an_empty_panel(varied_ts):
         "site, 1 kb",
     ]
     assert [len(next(iter(panel))) for panel in layout][1] == 0
+
+
+NEW_COLORS = {"Alpha": "#00ff00", "Beta": "#ffff00"}
+
+
+def test_new_colours_restyle_the_grid_without_computing(small_ts, monkeypatch):
+    plot = make(small_ts)
+    old_grid, old_data = plot.grid, plot.grid.data
+    builds = count_builds(plot)
+    computed = []
+    original = density_module.window_densities
+    monkeypatch.setattr(
+        density_module,
+        "window_densities",
+        lambda *args, **kwargs: (
+            computed.append(1) or original(*args, **kwargs)
+        ),
+    )
+    plot.colors = NEW_COLORS
+    assert builds == []
+    assert computed == []
+    assert plot.grid is old_grid
+    assert plot.grid.data is old_data
+    assert plot.grid.colors == NEW_COLORS
+
+
+def test_the_colour_of_an_excluded_set_is_not_given_to_the_grid(small_ts):
+    plot = make(small_ts, excluded=["b"])
+    plot.colors = {**NEW_COLORS, "Beta": "#abcdef"}
+    assert plot.grid.colors == {"Alpha": "#00ff00"}
+
+
+def test_colours_and_another_change_redraw_once(small_ts):
+    plot = make(small_ts)
+    builds = count_builds(plot)
+    plot.param.update(colors=NEW_COLORS, z_transform=True)
+    assert len(builds) == 1
+    assert plot.grid.colors == NEW_COLORS
+
+
+def test_colours_given_while_a_message_is_shown_are_used_later(small_ts):
+    plot = DensityPlot(names=NAMES, window_sizes=[10, 20])
+    assert plot.grid is None
+    plot.colors = NEW_COLORS  # nothing is drawn: nothing to restyle
+    assert plot.grid is None
+    plot.param.update(ts=small_ts, sample_sets=SETS)
+    assert plot.grid.colors == NEW_COLORS
+
+
+def test_new_colours_with_two_sets_of_one_name_are_refused(small_ts):
+    plot = make(small_ts)
+    with pytest.raises(ValueError, match="Same"):
+        plot.names = {"a": "Same", "b": "Same"}
+    # The old drawing is still there, but it is not given the colours.
+    with pytest.raises(ValueError, match="Same"):
+        plot.colors = NEW_COLORS

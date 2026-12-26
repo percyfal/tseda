@@ -19,6 +19,7 @@ from tseda.widgets import (
     WindowedCurves,
 )
 
+from ._base import RecolorsInPlace
 from ._coalescence import NO_BINS_TEXT, CoalescencePlot
 
 NO_PAIRS_TEXT = (
@@ -45,7 +46,11 @@ STATISTICS = ["rate", "population size", "relative cross"]
 
 
 class CoalescenceRatePlot(
-    HasHeight, HasLegendPosition, HasTitle, CoalescencePlot
+    RecolorsInPlace,
+    HasHeight,
+    HasLegendPosition,
+    HasTitle,
+    CoalescencePlot,
 ):
     """Plot the rate at which pairs of samples coalesce over time.
 
@@ -63,7 +68,8 @@ class CoalescenceRatePlot(
     `param.update` for several at once) and it redraws, in code or with
     the widgets of `controls`. Assign a new dict to `sample_sets`, `names`
     or `colors`; changing one in place does not redraw. A pair of a sample
-    set that is taken away is dropped from `comparisons`.
+    set that is taken away is dropped from `comparisons`. New colours alone
+    are given to the existing curves and the rates are not computed again.
 
     A curve is labelled by the name of its set, or `<name> & <name>` for a
     pair. If two curves would get the same label, as when a set is named
@@ -255,6 +261,21 @@ class CoalescenceRatePlot(
             raise ValueError(problem.replace("*", ""))
         return self._shown(self._rates())
 
+    def _curve_colors(self) -> dict[str, str]:
+        """Return the colour of the curve of each set that has one."""
+        labels = self._curve_labels()
+        return {
+            labels[(key, key)]: self.colors[self._name_of(key)]
+            for key in self._populated()
+            if self._name_of(key) in self.colors
+        }
+
+    def _recolor(self) -> bool:
+        if self.curves is None:
+            return False
+        self.curves.colors = self._curve_colors()
+        return True
+
     def _message(self, text: str) -> list:
         self.curves = None
         return super()._message(text)
@@ -280,15 +301,9 @@ class CoalescenceRatePlot(
             "population size": "Population size (1 / rate)",
             "relative cross": "Relative cross-coalescence rate",
         }[self.statistic]
-        labels = self._curve_labels()
-        colors = {
-            labels[(key, key)]: self.colors[self._name_of(key)]
-            for key in self._populated()
-            if self._name_of(key) in self.colors
-        }
         self.curves = WindowedCurves(
             data=table,
-            colors=colors,
+            colors=self._curve_colors(),
             steps=True,
             logx=True,
             logy=not relative,

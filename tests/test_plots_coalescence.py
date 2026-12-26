@@ -346,7 +346,6 @@ def test_the_number_of_bins_changes_the_rows(plot):
     [
         ("statistic", "population size"),
         ("num_bins", 3),
-        ("colors", {"Alpha": "red"}),
         ("height", 250),
         ("title", "Rates"),
         ("legend_position", "left"),
@@ -396,3 +395,64 @@ def test_the_widgets_of_the_controls_drive_the_plot(plot):
     assert plot.statistic == "population size"
     widgets["Comparisons"].value = [("a", "b")]
     assert plot.curves.data.columns.tolist()[-1] == "Alpha & Beta"
+
+
+NEW_COLORS = {"Alpha": "#00ff00", "Beta": "#ffff00"}
+
+
+def test_new_colours_restyle_the_curves_without_computing(plot, monkeypatch):
+    old_curves, old_data = plot.curves, plot.curves.data
+    builds = count_builds(plot)
+    computed = []
+    original = plot._rates
+    monkeypatch.setattr(
+        plot, "_rates", lambda: computed.append(1) or original()
+    )
+    plot.colors = NEW_COLORS
+    assert builds == []
+    assert computed == []
+    assert plot.curves is old_curves
+    assert plot.curves.data is old_data
+    assert plot.curves.colors == NEW_COLORS
+
+
+def test_the_colours_of_a_pair_are_not_given_to_the_curves(plot):
+    plot.colors = {**NEW_COLORS, "Alpha & Beta": "#123456"}
+    assert plot.curves.colors == NEW_COLORS
+
+
+def test_a_clashing_label_gets_the_colour_of_its_set(calibrated_ts):
+    plot = CoalescenceRatePlot(
+        ts=calibrated_ts,
+        sample_sets={0: [0, 1], 1: [2, 3], 2: [4, 5]},
+        names={0: "A", 1: "B", 2: "A & B"},
+        num_bins=3,
+    )
+    plot.comparisons.value = [(0, 1)]
+    plot.colors = {"A": "#111111", "B": "#222222", "A & B": "#333333"}
+    assert plot.curves.colors["A & B (2)"] == "#333333"
+    assert plot.curves.colors["A"] == "#111111"
+
+
+def test_colours_and_another_change_redraw_once(plot):
+    builds = count_builds(plot)
+    plot.param.update(colors=NEW_COLORS, num_bins=3)
+    assert len(builds) == 1
+    assert plot.curves.colors == NEW_COLORS
+
+
+def test_colours_given_while_a_message_is_shown_are_used_later(calibrated_ts):
+    plot = CoalescenceRatePlot(sample_sets=SETS, names=NAMES, num_bins=2)
+    assert plot.curves is None
+    plot.colors = NEW_COLORS  # nothing is drawn: nothing to restyle
+    assert plot.curves is None
+    plot.ts = calibrated_ts
+    assert plot.curves.colors == NEW_COLORS
+
+
+def test_new_colours_with_two_sets_of_one_name_are_refused(plot):
+    with pytest.raises(ValueError, match="Same"):
+        plot.names = {"a": "Same", "b": "Same"}
+    # The old drawing is still there, but it is not given the colours.
+    with pytest.raises(ValueError, match="Same"):
+        plot.colors = NEW_COLORS
