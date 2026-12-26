@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import panel as pn
 import param
+from holoviews.plotting.util import process_cmap
 
 from tseda.compute import (
     pair_coalescence_rate,
@@ -18,9 +19,11 @@ from tseda.widgets import (
     HasTitle,
     WindowedCurves,
 )
+from tseda.widgets.boxplot import DEFAULT_COLORS
 
 from ._base import RecolorsInPlace
 from ._coalescence import NO_BINS_TEXT, CoalescencePlot
+from .stats import COLORMAPS
 
 NO_PAIRS_TEXT = (
     "**Choose pairs of sample sets to compare** with the comparisons "
@@ -43,6 +46,10 @@ RELATIVE_TEXT = (
     "split."
 )
 STATISTICS = ["rate", "population size", "relative cross"]
+
+# The colours of the pairs: a large palette of distinct colours (256).
+_PAIR_CMAP = COLORMAPS["glasbey_hv"]
+PAIR_COLORS = process_cmap(_PAIR_CMAP.name, provider=_PAIR_CMAP.provider)
 
 
 class CoalescenceRatePlot(
@@ -262,13 +269,30 @@ class CoalescenceRatePlot(
         return self._shown(self._rates())
 
     def _curve_colors(self) -> dict[str, str]:
-        """Return the colour of the curve of each set that has one."""
+        """Return the colour of every curve that can be drawn.
+
+        A set has the colour given for its name, or one of the default
+        palette by its place. A pair of sets has a colour of the large
+        palette `PAIR_COLORS`, after as many colours as there are sets, and
+        it depends only on the pair, so it does not change when other
+        pairs are chosen. All colours are given explicitly: curves left
+        without one are all drawn in one colour in the browser.
+        """
         labels = self._curve_labels()
-        return {
-            labels[(key, key)]: self.colors[self._name_of(key)]
-            for key in self._populated()
-            if self._name_of(key) in self.colors
-        }
+        keys = list(self._populated())
+        palette = DEFAULT_COLORS
+        pair_palette = PAIR_COLORS
+        colors = {}
+        for place, key in enumerate(keys):
+            name = self._name_of(key)
+            colors[labels[(key, key)]] = self.colors.get(
+                name, palette[place % len(palette)]
+            )
+        for place, pair in enumerate(itertools.combinations(keys, 2)):
+            colors[labels[pair]] = pair_palette[
+                (len(keys) + place) % len(pair_palette)
+            ]
+        return colors
 
     def _recolor(self) -> bool:
         if self.curves is None:

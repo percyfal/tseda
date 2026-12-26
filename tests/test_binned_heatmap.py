@@ -4,6 +4,7 @@ import holoviews as hv
 import numpy as np
 import pandas as pd
 import pytest
+from bokeh.models import ColorBar, Range1d
 
 from tseda.widgets import BinnedHeatmap
 
@@ -175,3 +176,50 @@ def test_nan_bins_and_ends_are_refused(axis):
 def test_an_end_inside_the_last_bin_is_refused(table):
     with pytest.raises(ValueError, match="beyond the last bin"):
         BinnedHeatmap(data=table, xend=50.0)
+
+
+def test_a_given_x_range_is_shared(table):
+    shared = Range1d(start=0, end=100)
+    widget = BinnedHeatmap(data=table, xend=100.0, yend=100.0, x_range=shared)
+    assert hv.render(widget.heatmap()).x_range is shared
+
+
+def test_the_x_range_is_its_own_by_default(table):
+    first = BinnedHeatmap(data=table, xend=100.0, yend=100.0)
+    second = BinnedHeatmap(data=table, xend=100.0, yend=100.0)
+    assert first.x_range is None
+    assert (
+        hv.render(first.heatmap()).x_range
+        is not hv.render(second.heatmap()).x_range
+    )
+
+
+def test_a_new_x_range_redraws(table):
+    widget = BinnedHeatmap(data=table, xend=100.0, yend=100.0)
+    shared = Range1d(start=0, end=100)
+    widget.x_range = shared
+    assert hv.render(widget.__panel__().object).x_range is shared
+
+
+def test_the_borders_reach_the_figure(table):
+    widget = BinnedHeatmap(
+        data=table, xend=100.0, yend=100.0, border_left=100, border_right=20
+    )
+    figure = hv.render(widget.heatmap())
+    assert (figure.min_border_left, figure.min_border_right) == (100, 20)
+
+
+def test_the_colour_bar_is_at_the_right_by_default(table):
+    widget = BinnedHeatmap(data=table, xend=100.0, yend=100.0)
+    figure = hv.render(widget.heatmap())
+    assert any(isinstance(m, ColorBar) for m in figure.right)
+    assert not any(isinstance(m, ColorBar) for m in figure.above)
+
+
+def test_the_colour_bar_can_be_placed_at_the_top(table):
+    widget = BinnedHeatmap(
+        data=table, xend=100.0, yend=100.0, colorbar_position="top"
+    )
+    figure = hv.render(widget.heatmap())
+    assert any(isinstance(m, ColorBar) for m in figure.above)
+    assert not any(isinstance(m, ColorBar) for m in figure.right)

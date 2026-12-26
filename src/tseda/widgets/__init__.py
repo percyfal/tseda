@@ -5,7 +5,14 @@ parameters and draw them. They do not import the datastore.
 """
 
 from ._helpers import LEGEND_POSITIONS
-from ._options import HasHeight, HasLegendPosition, HasTitle
+from ._options import (
+    HasBorders,
+    HasColorbarPosition,
+    HasHeight,
+    HasLegendPosition,
+    HasTitle,
+    HasXRange,
+)
 from .annotation_track import AnnotationTrack
 from .binned_heatmap import BinnedHeatmap
 from .boxplot import WindowedBoxplots
@@ -25,9 +32,12 @@ __all__ = [
     "BinnedHeatmap",
     "DensityGrid",
     "EdgeSegments",
+    "HasBorders",
+    "HasColorbarPosition",
     "HasHeight",
     "HasLegendPosition",
     "HasTitle",
+    "HasXRange",
     "Heatmap",
     "SampleMap",
     "Scatter",

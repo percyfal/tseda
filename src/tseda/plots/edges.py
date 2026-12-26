@@ -11,7 +11,15 @@ from tseda.compute import (
     edge_time_breaks,
     edge_time_histogram,
 )
-from tseda.widgets import BinnedHeatmap, EdgeSegments, HasHeight, HasTitle
+from tseda.widgets import (
+    BinnedHeatmap,
+    EdgeSegments,
+    HasBorders,
+    HasColorbarPosition,
+    HasHeight,
+    HasTitle,
+    HasXRange,
+)
 
 from ._base import TreeSequencePlot
 
@@ -44,7 +52,14 @@ GRID_WINDOWS = 200
 GRID_TIME_BINS = 100
 
 
-class EdgePlot(HasHeight, HasTitle, TreeSequencePlot):
+class EdgePlot(
+    HasHeight,
+    HasTitle,
+    HasXRange,
+    HasBorders,
+    HasColorbarPosition,
+    TreeSequencePlot,
+):
     """Plot the edges of a tree sequence over the genome and over time.
 
     Each edge is a horizontal line from the position where it starts to
@@ -89,6 +104,10 @@ class EdgePlot(HasHeight, HasTitle, TreeSequencePlot):
         "max_edges",
         "height",
         "title",
+        "x_range",
+        "border_left",
+        "border_right",
+        "colorbar_position",
     )
 
     use_child_time = param.Boolean(
@@ -194,6 +213,9 @@ class EdgePlot(HasHeight, HasTitle, TreeSequencePlot):
                 ylabel=self._ylabel(),
                 height=self.height,
                 title=self.title,
+                x_range=self.x_range,
+                border_left=self.border_left,
+                border_right=self.border_right,
             )
             drawing = self.segments
         else:
@@ -225,4 +247,8 @@ class EdgePlot(HasHeight, HasTitle, TreeSequencePlot):
             clabel="Edges",
             height=self.height,
             title=self.title,
+            x_range=self.x_range,
+            border_left=self.border_left,
+            border_right=self.border_right,
+            colorbar_position=self.colorbar_position,
         )

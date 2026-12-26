@@ -10,7 +10,14 @@ from tseda.compute import (
     time_breaks,
     windows_from_size,
 )
-from tseda.widgets import BinnedHeatmap, HasHeight, HasTitle
+from tseda.widgets import (
+    BinnedHeatmap,
+    HasBorders,
+    HasColorbarPosition,
+    HasHeight,
+    HasTitle,
+    HasXRange,
+)
 
 from ._coalescence import NO_BINS_TEXT, CoalescencePlot
 
@@ -30,7 +37,14 @@ POPULATION_SIZE_TEXT = " The **population size** is the inverse of the rate."
 STATISTICS = ["rate", "population size"]
 
 
-class WindowedCoalescencePlot(HasHeight, HasTitle, CoalescencePlot):
+class WindowedCoalescencePlot(
+    HasHeight,
+    HasTitle,
+    HasXRange,
+    HasBorders,
+    HasColorbarPosition,
+    CoalescencePlot,
+):
     """Plot coalescence rates along the genome and over time as a heatmap.
 
     The genome is cut into windows of about `window_size` (horizontal)
@@ -79,6 +93,10 @@ class WindowedCoalescencePlot(HasHeight, HasTitle, CoalescencePlot):
         "log_colour",
         "height",
         "title",
+        "x_range",
+        "border_left",
+        "border_right",
+        "colorbar_position",
     )
 
     statistic = param.Selector(
@@ -243,6 +261,10 @@ class WindowedCoalescencePlot(HasHeight, HasTitle, CoalescencePlot):
             ),
             height=self.height,
             title=self.title,
+            x_range=self.x_range,
+            border_left=self.border_left,
+            border_right=self.border_right,
+            colorbar_position=self.colorbar_position,
         )
         text = WINDOWED_TEXT + (POPULATION_SIZE_TEXT if population else "")
         return [

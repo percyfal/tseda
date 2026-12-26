@@ -9,15 +9,15 @@ import param
 from bokeh.models import Range1d
 from panel.viewable import Viewer
 
-from ._options import HasHeight, HasTitle
-from .curves import share_y_range
+from ._options import HasBorders, HasHeight, HasTitle, HasXRange
+from .curves import set_borders, share_x_range, share_y_range
 
 HISTOGRAM_WIDTH = 150
 EDGE_COLUMNS = ["left", "right", "time"]
 HISTOGRAM_COLUMNS = ["start", "end", "span"]
 
 
-class EdgeSegments(HasHeight, HasTitle, Viewer):
+class EdgeSegments(HasHeight, HasTitle, HasXRange, HasBorders, Viewer):
     """Draw edges as horizontal segments over position and time.
 
     Each edge is a segment from its left to its right coordinate at one
@@ -94,6 +94,9 @@ class EdgeSegments(HasHeight, HasTitle, Viewer):
         "xlabel",
         "ylabel",
         "height",
+        "x_range",
+        "border_left",
+        "border_right",
         watch=True,
     )
     def _update(self) -> None:
@@ -154,7 +157,17 @@ class EdgeSegments(HasHeight, HasTitle, Viewer):
             ylabel=self.ylabel,
             height=self.height,
             responsive=True,
+            hooks=self._x_hooks(),
         )
+
+    def _x_hooks(self) -> list:
+        """Return the hooks for the shared x range and the borders."""
+        hooks = []
+        if self.x_range is not None:
+            hooks.append(share_x_range(self.x_range))
+        if self.border_left is not None or self.border_right is not None:
+            hooks.append(set_borders(self.border_left, self.border_right))
+        return hooks
 
     def bars(self) -> hv.Histogram | None:
         """Build the histogram of the times, lying on its side.
@@ -212,7 +225,9 @@ class EdgeSegments(HasHeight, HasTitle, Viewer):
         if bars is None:
             return [pn.pane.HoloViews(segments, sizing_mode="stretch_width")]
         shared = Range1d(*self._limits())
-        segments = segments.opts(hooks=[share_y_range(shared)])
+        segments = segments.opts(
+            hooks=[*self._x_hooks(), share_y_range(shared)]
+        )
         bars = bars.opts(hooks=[share_y_range(shared)])
         return [
             pn.pane.HoloViews(segments, sizing_mode="stretch_width"),
