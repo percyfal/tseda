@@ -12,7 +12,14 @@ from tseda.plots._base import (
     SampleSetsPlot,
     TreeSequencePlot,
 )
-from tseda.widgets import HasHeight, HasLegendPosition, HasTitle
+from tseda.widgets import (
+    HasBorders,
+    HasColorbarPosition,
+    HasHeight,
+    HasLegendPosition,
+    HasTitle,
+    HasXRange,
+)
 
 BASES = [BasePlot, TreeSequencePlot, SampleSetsPlot]
 PLOTS = [
@@ -59,6 +66,9 @@ def test_a_plot_watches_the_options_it_has(kind):
         HasHeight: "height",
         HasTitle: "title",
         HasLegendPosition: "legend_position",
+        HasXRange: "x_range",
+        HasBorders: "border_left",
+        HasColorbarPosition: "colorbar_position",
     }
     mine = {name for mixin, name in options.items() if issubclass(kind, mixin)}
     mine -= _WATCHED_BY_OTHER_MEANS.get(kind.__name__, set())

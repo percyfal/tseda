@@ -1,4 +1,5 @@
 from . import (
+    coalescence,
     ignn,
     individuals,
     overview,
@@ -13,6 +14,7 @@ PAGES = [
     structure.StructurePage,
     ignn.IGNNPage,
     stats.StatsPage,
+    coalescence.CoalescencePage,
     trees.TreesPage,
 ]
 

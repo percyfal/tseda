@@ -331,7 +331,7 @@ def test_the_options_reach_the_curves(plot):
     assert plot.curves.height == 250
     assert plot.curves.title == "Rates"
     assert plot.curves.legend_position == "top"
-    assert plot.curves.colors == {"Beta": "red"}
+    assert plot.curves.colors["Beta"] == "red"
 
 
 def test_the_number_of_bins_changes_the_rows(plot):
@@ -400,6 +400,11 @@ def test_the_widgets_of_the_controls_drive_the_plot(plot):
 NEW_COLORS = {"Alpha": "#00ff00", "Beta": "#ffff00"}
 
 
+def colors_of_sets(plot):
+    """Return the colours of the curves of the sample sets."""
+    return {name: plot.curves.colors[name] for name in NEW_COLORS}
+
+
 def test_new_colours_restyle_the_curves_without_computing(plot, monkeypatch):
     old_curves, old_data = plot.curves, plot.curves.data
     builds = count_builds(plot)
@@ -413,12 +418,58 @@ def test_new_colours_restyle_the_curves_without_computing(plot, monkeypatch):
     assert computed == []
     assert plot.curves is old_curves
     assert plot.curves.data is old_data
-    assert plot.curves.colors == NEW_COLORS
+    assert colors_of_sets(plot) == NEW_COLORS
 
 
-def test_the_colours_of_a_pair_are_not_given_to_the_curves(plot):
+def test_the_colour_of_a_pair_is_not_taken_from_colors(plot):
     plot.colors = {**NEW_COLORS, "Alpha & Beta": "#123456"}
-    assert plot.curves.colors == NEW_COLORS
+    assert colors_of_sets(plot) == NEW_COLORS
+    assert plot.curves.colors["Alpha & Beta"] != "#123456"
+
+
+def test_every_curve_has_its_own_colour(calibrated_ts):
+    sets = {i: [2 * i, 2 * i + 1] for i in range(4)}
+    plot = CoalescenceRatePlot(
+        ts=calibrated_ts,
+        sample_sets=sets,
+        names={i: f"s{i}" for i in sets},
+        num_bins=3,
+    )
+    plot.comparisons.value = list(plot.comparisons.options.values())
+    colors = [plot.curves.colors[name] for name in plot.curves.data.columns]
+    assert len(colors) == 4 + 6
+    assert len(set(colors)) == len(colors)
+
+
+def test_many_pairs_have_different_colours(calibrated_ts):
+    sets = {i: [i] for i in range(8)}  # 28 pairs, more than ten colours
+    plot = CoalescenceRatePlot(
+        ts=calibrated_ts,
+        sample_sets=sets,
+        names={i: f"s{i}" for i in sets},
+        num_bins=3,
+    )
+    pairs = (
+        [c for c in plot.curves.colors if " & " in c] if plot.curves else []
+    )
+    plot.comparisons.value = list(plot.comparisons.options.values())
+    pairs = [c for c in plot.curves.colors if " & " in c]
+    assert len(pairs) == 28
+    assert len({plot.curves.colors[c] for c in pairs}) == 28
+
+
+def test_a_pair_keeps_its_colour_when_other_pairs_are_chosen(calibrated_ts):
+    sets = {i: [2 * i, 2 * i + 1] for i in range(3)}
+    plot = CoalescenceRatePlot(
+        ts=calibrated_ts,
+        sample_sets=sets,
+        names={i: f"s{i}" for i in sets},
+        num_bins=3,
+    )
+    plot.comparisons.value = [(1, 2)]
+    before = plot.curves.colors["s1 & s2"]
+    plot.comparisons.value = [(0, 1), (1, 2)]
+    assert plot.curves.colors["s1 & s2"] == before
 
 
 def test_a_clashing_label_gets_the_colour_of_its_set(calibrated_ts):
@@ -438,7 +489,7 @@ def test_colours_and_another_change_redraw_once(plot):
     builds = count_builds(plot)
     plot.param.update(colors=NEW_COLORS, num_bins=3)
     assert len(builds) == 1
-    assert plot.curves.colors == NEW_COLORS
+    assert colors_of_sets(plot) == NEW_COLORS
 
 
 def test_colours_given_while_a_message_is_shown_are_used_later(calibrated_ts):
@@ -447,7 +498,7 @@ def test_colours_given_while_a_message_is_shown_are_used_later(calibrated_ts):
     plot.colors = NEW_COLORS  # nothing is drawn: nothing to restyle
     assert plot.curves is None
     plot.ts = calibrated_ts
-    assert plot.curves.colors == NEW_COLORS
+    assert colors_of_sets(plot) == NEW_COLORS
 
 
 def test_new_colours_with_two_sets_of_one_name_are_refused(plot):

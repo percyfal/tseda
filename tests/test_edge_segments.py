@@ -3,7 +3,7 @@
 import holoviews as hv
 import pandas as pd
 import pytest
-from bokeh.models import LogScale
+from bokeh.models import LogScale, Range1d
 
 from tseda.widgets import EdgeSegments
 
@@ -180,3 +180,40 @@ def test_a_histogram_with_a_gap_between_its_bins_is_refused():
 def test_bins_that_meet_up_to_rounding_are_accepted():
     touching = HISTOGRAM.assign(start=[1.0, 10.0 * (1 + 1e-12)])
     EdgeSegments(data=EDGES, histogram=touching)
+
+
+def test_a_given_x_range_is_shared_by_the_segments():
+    shared = Range1d(start=0, end=100)
+    widget = EdgeSegments(data=EDGES, x_range=shared)
+    assert figures_of(widget)[0].x_range is shared
+
+
+def test_the_x_range_is_kept_beside_a_histogram():
+    shared = Range1d(start=0, end=100)
+    widget = EdgeSegments(data=EDGES, histogram=HISTOGRAM, x_range=shared)
+    segments, bars = figures_of(widget)
+    assert segments.x_range is shared
+    assert bars.x_range is not shared
+    assert segments.y_range is bars.y_range  # the time axes stay linked
+
+
+def test_a_new_x_range_redraws_the_segments():
+    widget = EdgeSegments(data=EDGES)
+    shared = Range1d(start=0, end=100)
+    widget.x_range = shared
+    assert figures_of(widget)[0].x_range is shared
+
+
+def test_the_borders_reach_the_segments():
+    widget = EdgeSegments(data=EDGES, border_left=100, border_right=20)
+    figure = figures_of(widget)[0]
+    assert (figure.min_border_left, figure.min_border_right) == (100, 20)
+
+
+def test_the_borders_and_the_shared_time_axis_go_together():
+    widget = EdgeSegments(
+        data=EDGES, histogram=HISTOGRAM, border_left=100, border_right=20
+    )
+    segments, bars = figures_of(widget)
+    assert segments.min_border_left == 100
+    assert segments.y_range is bars.y_range

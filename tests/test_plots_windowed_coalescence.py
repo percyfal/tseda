@@ -2,10 +2,12 @@
 
 import math
 
+import holoviews as hv
 import numpy as np
 import panel as pn
 import pytest
 import tskit
+from bokeh.models import Range1d
 
 from tseda.compute import pair_coalescence_rate
 from tseda.plots import WindowedCoalescencePlot
@@ -252,3 +254,16 @@ def test_the_windows_are_in_the_right_order(two_tree_ts):
     # within a the only pair joins at 1, an infinite rate that is blank
     plot.pair_select.value = ("a", "a")
     assert np.isnan(plot.data().loc[1.0, 0.0])
+
+
+def test_a_given_x_range_reaches_the_heatmap(plot):
+    shared = Range1d(start=0, end=100)
+    plot.x_range = shared
+    assert plot.heatmap.x_range is shared
+    assert hv.render(plot.heatmap.heatmap()).x_range is shared
+
+
+def test_a_new_x_range_redraws_once(plot):
+    builds = count_builds(plot)
+    plot.x_range = Range1d(start=0, end=100)
+    assert len(builds) == 1

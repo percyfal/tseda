@@ -14,6 +14,7 @@ option changes still lists the name in its `_watched`.
 """
 
 import param
+from bokeh.models import Range
 
 from ._helpers import LEGEND_POSITIONS
 
@@ -41,4 +42,57 @@ class HasLegendPosition(param.Parameterized):
         default="right",
         objects=LEGEND_POSITIONS,
         doc="Where to place the legend; `none` hides it.",
+    )
+
+
+class HasXRange(param.Parameterized):
+    """Add an `x_range` option: a Bokeh range to share with other plots."""
+
+    x_range = param.ClassSelector(
+        class_=Range,
+        default=None,
+        doc=(
+            "Bokeh range of the x axis. Give the same range to several "
+            "plots or widgets to link their x axes: zooming or panning "
+            "one does the same in the others. By default the plot has "
+            "its own range, fitted to its data."
+        ),
+    )
+
+
+class HasBorders(param.Parameterized):
+    """Add `border_left` and `border_right` options (pixels)."""
+
+    border_left = param.Integer(
+        default=None,
+        bounds=(0, None),
+        allow_None=True,
+        doc=(
+            "Minimum space in pixels left of the plot area. Give the same "
+            "value as to a plot above or below, so that the axes line up."
+        ),
+    )
+    border_right = param.Integer(
+        default=None,
+        bounds=(0, None),
+        allow_None=True,
+        doc=(
+            "Minimum space in pixels right of the plot area, in addition "
+            "to a colour bar at the right. Give the same value as to a "
+            "plot above or below, so that the axes line up."
+        ),
+    )
+
+
+class HasColorbarPosition(param.Parameterized):
+    """Add a `colorbar_position` option."""
+
+    colorbar_position = param.Selector(
+        default="right",
+        objects=["right", "left", "top", "bottom"],
+        doc=(
+            "Where to place the colour bar. A bar at the top or bottom "
+            "leaves the width of the plot area alone, so that it can be "
+            "lined up with a plot above or below."
+        ),
     )

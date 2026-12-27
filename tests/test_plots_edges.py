@@ -5,7 +5,7 @@ import numpy as np
 import panel as pn
 import pytest
 import tskit
-from bokeh.models import LogScale
+from bokeh.models import LogScale, Range1d
 
 from tseda.compute import edge_table
 from tseda.plots import EdgePlot
@@ -222,3 +222,23 @@ def test_the_edges_drawn_are_the_edges_of_the_tree_sequence(two_tree_ts):
     drawn = plot.segments.data
     assert np.array_equal(drawn["left"], table["left"])
     assert np.array_equal(drawn["right"], table["right"])
+
+
+def test_a_given_x_range_reaches_the_segments(plot):
+    shared = Range1d(start=0, end=100)
+    plot.x_range = shared
+    assert plot.segments.x_range is shared
+    assert figure_of(plot).x_range is shared
+
+
+def test_a_given_x_range_reaches_the_grid(plot):
+    shared = Range1d(start=0, end=100)
+    plot.param.update(max_edges=5, x_range=shared)
+    assert plot.segments is None
+    assert hv.render(plot.heatmap.heatmap()).x_range is shared
+
+
+def test_a_new_x_range_redraws_once(plot):
+    builds = count_builds(plot)
+    plot.x_range = Range1d(start=0, end=100)
+    assert len(builds) == 1

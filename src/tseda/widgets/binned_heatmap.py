@@ -9,10 +9,24 @@ import panel as pn
 import param
 from panel.viewable import Viewer
 
-from ._options import HasHeight, HasTitle
+from ._options import (
+    HasBorders,
+    HasColorbarPosition,
+    HasHeight,
+    HasTitle,
+    HasXRange,
+)
+from .curves import set_borders, share_x_range
 
 
-class BinnedHeatmap(HasHeight, HasTitle, Viewer):
+class BinnedHeatmap(
+    HasHeight,
+    HasTitle,
+    HasXRange,
+    HasBorders,
+    HasColorbarPosition,
+    Viewer,
+):
     """Plot values in bins along two numeric axes as a heatmap.
 
     Where `Heatmap` shows text labels, this widget draws a table whose
@@ -91,6 +105,10 @@ class BinnedHeatmap(HasHeight, HasTitle, Viewer):
         "ylabel",
         "clabel",
         "height",
+        "x_range",
+        "border_left",
+        "border_right",
+        "colorbar_position",
         watch=True,
     )
     def _update(self) -> None:
@@ -133,7 +151,18 @@ class BinnedHeatmap(HasHeight, HasTitle, Viewer):
             ylabel=self.ylabel,
             height=self.height,
             responsive=True,
+            colorbar_position=self.colorbar_position,
+            hooks=self._hooks(),
         )
+
+    def _hooks(self) -> list:
+        """Return the hooks for the shared range and the borders."""
+        hooks = []
+        if self.x_range is not None:
+            hooks.append(share_x_range(self.x_range))
+        if self.border_left is not None or self.border_right is not None:
+            hooks.append(set_borders(self.border_left, self.border_right))
+        return hooks
 
     def __panel__(self) -> pn.pane.HoloViews:
         """Return the pane that Panel displays for this widget."""
