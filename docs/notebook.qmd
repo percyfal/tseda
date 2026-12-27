@@ -370,6 +370,46 @@ counts = EdgePlot(ts=dated, max_edges=500, height=350)
 pn.Row(counts.controls, counts)
 ```
 
+## Topology weights
+
+`TopologyWeightsPlot` follows the topology weighting of Martin and Van
+Belleghem (2017), the method of the program Twisst. For four or five sample
+sets it shows, along the genome, how well each unrooted topology that relates
+the sets describes the trees: the weight of a topology in a tree is the
+fraction of the ways to take one sample from each set whose subtree has that
+topology. A window shows the mean over its trees, weighted by the length that
+each covers. A topology is written in newick with the last set beside the
+rest, so `((CEU,CHB),YRI,chimp)` groups the first two sets. The node times
+need not be calibrated.
+
+Martin SH, Van Belleghem SM (2017). Exploring evolutionary relationships
+across the genome using topology weighting. *Genetics* 206(1):429-438.
+[doi:10.1534/genetics.116.194720](https://doi.org/10.1534/genetics.116.194720)
+
+```{python }
+from tseda.plots import TopologyWeightsPlot
+
+weights = TopologyWeightsPlot(
+    ts=dated,
+    sample_sets={
+        key: dated.samples(population=key).tolist() for key in [0, 1, 2, 3]
+    },
+    names=dated_names,
+    window_size=100_000,
+    height=350,
+)
+pn.Row(weights.controls, weights)
+```
+
+Counting the topologies of a tree takes about 20 ms for four sets, so at most
+`trees_per_window` trees of a window are counted, spread evenly over it. A
+higher number is more exact and slower. The table that the plot draws is
+`data()`; its columns are the topologies:
+
+```{python }
+weights.data().round(2).head()
+```
+
 ## Conclusion
 
 This notebook shows the basic functionality of the `tseda` plots.
