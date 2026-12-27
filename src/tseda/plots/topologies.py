@@ -4,7 +4,11 @@ import pandas as pd
 import panel as pn
 import param
 
-from tseda.compute import topology_weights, windows_from_size
+from tseda.compute import (
+    topology_weights,
+    window_breakpoints,
+    windows_from_size,
+)
 from tseda.compute._checks import check_disjoint
 from tseda.compute.topologies import MAX_GROUPS, MIN_GROUPS
 from tseda.widgets import (
@@ -16,6 +20,8 @@ from tseda.widgets import (
 )
 
 from ._base import SampleSetsPlot
+
+DEFAULT_WINDOWS = 40
 
 NO_PLOT_TEXT = (
     f"**Give a tree sequence and {MIN_GROUPS} to {MAX_GROUPS} sample "
@@ -47,13 +53,14 @@ class TopologyWeightsPlot(
     """Plot the weights of the unrooted topologies along the genome.
 
     The weights are those of the topology weighting of Martin and Van
-    Belleghem (2017), the method of the program Twisst: for each window of
-    about `window_size`, the fraction of the sets of samples with one
-    sample from each of 4 or 5 sample sets whose subtree has each unrooted
-    topology, drawn as stacked areas. The weight of a window is the mean
-    over its trees, weighted by the length that each covers; at most
-    `trees_per_window` trees of a window are counted, spread evenly, as
-    counting is slow. The topologies are the columns of `data()`, written
+    Belleghem (2017), the method of the program Twisst: for each window
+    (of about `window_size`, or one of 40 equal windows by default), the
+    fraction of the sets of samples with one sample from each of 4 or 5
+    sample sets whose subtree has each unrooted topology, drawn as stacked
+    areas. The weight of a window is the mean over its trees, weighted by
+    the length that each covers; at most `trees_per_window` trees of a
+    window are counted, spread evenly, as counting is slow. The
+    topologies are the columns of `data()`, written
     in newick with the names of the sample sets.
 
     The sample sets are given in order, and the last one is written beside
@@ -80,7 +87,7 @@ class TopologyWeightsPlot(
         ...     sample_sets={"a": [0], "b": [2], "c": [4], "d": [6]},
         ... )
         >>> plot.data().shape
-        (1, 3)
+        (40, 3)
     """
 
     _watched = (
@@ -93,9 +100,14 @@ class TopologyWeightsPlot(
     )
 
     window_size = param.Integer(
-        default=1_000_000,
+        default=None,
         bounds=(1, None),
-        doc="Approximate size of a window in sequence coordinates.",
+        allow_None=True,
+        doc=(
+            "Approximate size of a window in sequence coordinates. By "
+            f"default (`None`) the sequence is cut into {DEFAULT_WINDOWS} "
+            "equal windows, whatever its length."
+        ),
     )
     trees_per_window = param.Integer(
         default=20,
@@ -138,6 +150,9 @@ class TopologyWeightsPlot(
         return None
 
     def _windows(self):
+        """Return the window breakpoints from `window_size`."""
+        if self.window_size is None:
+            return window_breakpoints(self.ts, DEFAULT_WINDOWS)
         return windows_from_size(self.ts, self.window_size)
 
     def data(self) -> pd.DataFrame:

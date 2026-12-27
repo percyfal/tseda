@@ -1,5 +1,8 @@
 """Tests for the topology weights plot, which needs no datastore."""
 
+import itertools
+
+import numpy as np
 import panel as pn
 import pytest
 import tskit
@@ -196,3 +199,48 @@ def test_a_new_x_range_redraws_once(plot):
     builds = count_builds(plot)
     plot.x_range = Range1d(start=0, end=150)
     assert len(builds) == 1
+
+
+def windows_drawn(plot):
+    """Return the (start, end) of each window of the areas."""
+    return [(float(a), float(b)) for a, b in plot.areas.data.index]
+
+
+def pairs_of(breakpoints):
+    return list(itertools.pairwise(breakpoints))
+
+
+def test_without_a_window_size_the_sequence_has_forty_windows(three_tree_ts):
+    plot = TopologyWeightsPlot(ts=three_tree_ts, sample_sets=SETS)
+    assert plot.window_size is None
+    expected = pairs_of(np.linspace(0, 150, 41).tolist())
+    assert plot.data().index.tolist() == [start for start, _ in expected]
+    assert np.allclose(windows_drawn(plot), expected)
+
+
+def test_a_window_size_is_used_when_it_is_given(three_tree_ts):
+    plot = TopologyWeightsPlot(
+        ts=three_tree_ts, sample_sets=SETS, window_size=30
+    )
+    expected = pairs_of([0.0, 30.0, 60.0, 90.0, 120.0, 150.0])
+    assert plot.data().index.tolist() == [start for start, _ in expected]
+    assert windows_drawn(plot) == expected
+
+
+def test_the_window_size_can_go_back_to_the_default(plot):
+    assert windows_drawn(plot) == pairs_of([0.0, 50.0, 100.0, 150.0])
+    plot.window_size = None
+    expected = pairs_of(np.linspace(0, 150, 41).tolist())
+    assert np.allclose(windows_drawn(plot), expected)
+
+
+def test_the_window_size_widget_is_blank_by_default(three_tree_ts):
+    plot = TopologyWeightsPlot(ts=three_tree_ts, sample_sets=SETS)
+    widgets = {
+        w.name: w for w in plot.controls.select(pn.widgets.Widget) if w.name
+    }
+    assert widgets["Window size"].value is None
+    widgets["Window size"].value = 50
+    assert plot.window_size == 50
+    widgets["Window size"].value = None
+    assert plot.window_size is None
