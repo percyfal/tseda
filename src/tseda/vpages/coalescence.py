@@ -14,7 +14,7 @@ from tseda import config
 from tseda.plots import CoalescenceRatePlot, EdgePlot, WindowedCoalescencePlot
 from tseda.selection import drop_empty
 
-from .core import FollowsSelection, View
+from .core import FollowsSelectionWithAlert, View
 
 BORDER_LEFT = 100
 BORDER_RIGHT = 20
@@ -43,7 +43,7 @@ def option_card(plot, title: str) -> pn.Card:
     )
 
 
-class _SampleSetsView(FollowsSelection, View):
+class _SampleSetsView(FollowsSelectionWithAlert, View):
     """View of a coalescence plot of sample sets.
 
     The plot itself, with its options, is in `tseda.plots` and knows
@@ -100,14 +100,8 @@ class _SampleSetsView(FollowsSelection, View):
             update["colors"] = selection.colors_of(sample_sets)
         self.plot.param.update(**update)
 
-    def __panel__(self) -> pn.Column | pn.pane.Alert:
-        """Return the plot, drawn from the current selection.
-
-        Returns:
-            The layout of the plot, or an alert if no sample set is
-            selected.
-        """
-        self._update_plot()
+    def _content(self) -> pn.Column | pn.pane.Alert:
+        """Return the plot, or an alert if no sample set is selected."""
         if len(self.plot.sample_sets) < 1:
             return self.sample_select_warning
         return self.plot.__panel__()

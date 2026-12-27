@@ -17,13 +17,13 @@ from tseda import config
 from tseda.plots import FstPlot, GNNClusterPlot, PCAPlot
 from tseda.selection import drop_empty
 
-from .core import FollowsSelection, View
+from .core import FollowsSelection, FollowsSelectionWithAlert, View
 
 hv.extension("bokeh")
 pn.extension(sizing_mode="stretch_width")
 
 
-class _StructureView(FollowsSelection, View):
+class _StructureView(FollowsSelectionWithAlert, View):
     """View of a structure plot: gives it the selection and shows it.
 
     The plot itself is in `tseda.plots` and knows nothing about the
@@ -66,15 +66,8 @@ class _StructureView(FollowsSelection, View):
             sample_sets=sample_sets, names=selection.names_of(sample_sets)
         )
 
-    def __panel__(self) -> Union[pn.Column, pn.pane.Alert]:
-        """Returns the plot, drawn from the current selection.
-
-        Returns:
-            Union[pn.Column, pn.pane.Alert]: The layout of the plot, or a
-            warning message if less than 2 sample sets with samples are
-            selected.
-        """
-        self._update_plot()
+    def _content(self) -> Union[pn.Column, pn.pane.Alert]:
+        """Return the plot, or a warning if fewer than 2 sets have samples."""
         if len(self.plot.sample_sets) <= 1:
             return self.warning_pane
         return self.plot.__panel__()

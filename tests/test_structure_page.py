@@ -38,7 +38,7 @@ def test_the_page_gives_the_selection_to_the_plot(ds, monkeypatch):
     expected = {names[key] for key in sample_sets}
     for plot in (GNN, Fst):
         page = plot(datastore=ds)
-        assert page.__panel__() is page.plot.__panel__()
+        assert page.__panel__()[0] is page.plot.__panel__()
         assert page.plot.sample_sets == sample_sets
         assert labels(page) == expected
 
@@ -57,7 +57,7 @@ def test_the_pages_warn_if_fewer_than_two_sets_have_nodes(ds, monkeypatch):
     use_sample_sets(ds, monkeypatch, sample_sets)
     for plot in (GNN, Fst):
         page = plot(datastore=ds)
-        assert isinstance(page.__panel__(), pn.pane.Alert)
+        assert isinstance(page.__panel__()[0], pn.pane.Alert)
         assert page.plot.heatmap is None
 
 

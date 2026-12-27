@@ -13,13 +13,13 @@ from bokeh.models import Range1d
 from tseda import config
 from tseda.plots import DensityPlot, MultiwayStatsPlot, OnewayStatsPlot
 
-from .core import FollowsSelection, View
+from .core import FollowsSelectionWithAlert, View
 
 hv.extension("bokeh")
 pn.extension(sizing_mode="stretch_width")
 
 
-class OnewayStats(FollowsSelection, View):
+class OnewayStats(FollowsSelectionWithAlert, View):
     """View of the one-way population genetic statistics plot.
 
     The plot itself, with its options, is `OnewayStatsPlot`
@@ -73,14 +73,8 @@ class OnewayStats(FollowsSelection, View):
             colors=selection.colors_of(sample_sets),
         )
 
-    def __panel__(self) -> pn.Column | pn.pane.Alert:
-        """Returns the plot, drawn from the current selection.
-
-        Returns:
-            The layout of the plot, or an alert if no sample set is
-            selected.
-        """
-        self._update_plot()
+    def _content(self) -> pn.Column | pn.pane.Alert:
+        """Return the plot, or an alert if too few sets are selected."""
         if len(self.plot.sample_sets) < 1:
             return self.sample_select_warning
         return self.plot.__panel__()
@@ -101,7 +95,7 @@ class OnewayStats(FollowsSelection, View):
         )
 
 
-class MultiwayStats(FollowsSelection, View):
+class MultiwayStats(FollowsSelectionWithAlert, View):
     """View of the multiway population genetic statistics plot.
 
     The plot itself, with its options and the choice of pairs, is
@@ -156,17 +150,8 @@ class MultiwayStats(FollowsSelection, View):
             )
         )
 
-    def __panel__(self) -> pn.Column | pn.pane.Alert:
-        """Returns the plot, drawn from the current selection.
-
-        The plot always gets the selection, so that the pairs it offers
-        follow the selected sample sets.
-
-        Returns:
-            The layout of the plot, or an alert if fewer than two sample
-            sets are selected.
-        """
-        self._update_plot()
+    def _content(self) -> pn.Column | pn.pane.Alert:
+        """Return the plot, or an alert if too few sets are selected."""
         if len(self.plot.sample_sets) < 2:
             return self.sample_select_warning
         return self.plot.__panel__()
@@ -187,7 +172,7 @@ class MultiwayStats(FollowsSelection, View):
         )
 
 
-class DensityStats(FollowsSelection, View):
+class DensityStats(FollowsSelectionWithAlert, View):
     """View of the density plot of the window values of a statistic.
 
     The plot itself, with its options, is `DensityPlot` (`tseda.plots`),
@@ -240,14 +225,8 @@ class DensityStats(FollowsSelection, View):
             colors=selection.colors_of(sample_sets),
         )
 
-    def __panel__(self) -> pn.Column | pn.pane.Alert:
-        """Returns the plot, drawn from the current selection.
-
-        Returns:
-            The layout of the plot, or an alert if no sample set is
-            selected.
-        """
-        self._update_plot()
+    def _content(self) -> pn.Column | pn.pane.Alert:
+        """Return the plot, or an alert if too few sets are selected."""
         if len(self.plot.sample_sets) < 1:
             return self.sample_select_warning
         return self.plot.__panel__()
