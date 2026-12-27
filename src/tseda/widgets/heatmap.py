@@ -7,10 +7,20 @@ import numpy as np
 import pandas as pd
 import panel as pn
 import param
+from bokeh.models import Range1d
+from bokeh.plotting import figure as bokeh_figure
 from panel.viewable import Viewer
 
 from ._helpers import check_unique_text
 from ._options import HasHeight, HasTitle
+
+SEGMENT_COLUMNS = ("position0", "height0", "position1", "height1")
+
+# The room that the figure of the heatmap and that of the dendrogram leave
+# above and below their plot areas, so that the two line up: it is larger
+# than a title and than the tick labels and the label of the x axis.
+BORDER_TOP = 50
+BORDER_BOTTOM = 80
 
 
 class Heatmap(HasHeight, HasTitle, Viewer):
@@ -22,8 +32,14 @@ class Heatmap(HasHeight, HasTitle, Viewer):
     (Fst between sample sets) and a rectangular table (mean GNN per focal
     group and sample set).
 
-    Assign a new object to `data` to update the plot; changing a DataFrame
-    in place does not trigger a redraw.
+    With a `dendrogram` the rows are drawn beside a tree that shows how
+    they cluster. The widget only draws it: the rows of `data` must already
+    be in the order of its leaves. `height` is then the height of the plot
+    area, the squares, so that the leaves line up with the rows, and not of
+    the whole figure.
+
+    Assign a new object to `data` or `dendrogram` to update the plot;
+    changing a DataFrame in place does not trigger a redraw.
 
     Examples:
         >>> import pandas as pd
@@ -52,6 +68,23 @@ class Heatmap(HasHeight, HasTitle, Viewer):
     ylabel = param.String(default="", doc="y axis label")
     clabel = param.String(default="", doc="Colour bar title")
     height = param.Integer(default=300)
+    dendrogram = param.DataFrame(
+        default=None,
+        doc=(
+            "The line segments of a dendrogram of the rows, drawn to the "
+            "left of the heatmap, or None. One row for each segment, with "
+            "the columns `position0`, `height0`, `position1` and "
+            "`height1`: a position is along the rows, where the row `i` "
+            "(counted from the bottom, in the order of `data`) is at "
+            "`i + 0.5`, and a height is the distance at which branches "
+            "join, 0 at the rows."
+        ),
+    )
+    dendrogram_width = param.Integer(
+        default=150,
+        bounds=(20, None),
+        doc="Width in pixels of the dendrogram.",
+    )
 
     def __init__(self, **params):
         """Create the widget and draw the initial plot."""
@@ -59,6 +92,9 @@ class Heatmap(HasHeight, HasTitle, Viewer):
         self._pane = pn.pane.HoloViews(
             self.heatmap(), sizing_mode="stretch_width"
         )
+        self._tree_pane = pn.pane.Bokeh()
+        self._layout = pn.Row(margin=0, sizing_mode="stretch_width")
+        self._show()
 
     @param.depends(
         "data",
@@ -68,10 +104,75 @@ class Heatmap(HasHeight, HasTitle, Viewer):
         "ylabel",
         "clabel",
         "height",
+        "dendrogram",
+        "dendrogram_width",
         watch=True,
     )
     def _update(self) -> None:
         self._pane.object = self.heatmap()
+        self._show()
+
+    def _show(self) -> None:
+        """Put the dendrogram, if there is one, beside the heatmap."""
+        if self.dendrogram is None:
+            self._layout[:] = [self._pane]
+            return
+        self._tree_pane.object = self.tree_figure()
+        self._layout[:] = [self._tree_pane, self._pane]
+
+    def tree_figure(self) -> bokeh_figure:
+        """Build the figure of the dendrogram from the current parameters.
+
+        Returns:
+            Bokeh figure with the segments of `dendrogram`, whose plot area
+            has the height of that of the heatmap, with the largest height
+            at the left and 0 beside the heatmap.
+
+        Raises:
+            ValueError: If there is no `dendrogram`, or it lacks one of
+                the columns `position0`, `height0`, `position1` and
+                `height1`.
+        """
+        segments = self.dendrogram
+        if segments is None:
+            raise ValueError("There is no dendrogram to draw")
+        missing = [c for c in SEGMENT_COLUMNS if c not in segments.columns]
+        if missing:
+            raise ValueError(f"The dendrogram needs the columns {missing}")
+        rows = 0 if self.data is None else len(self.data)
+        if len(segments):
+            rows = max(
+                rows,
+                int(np.ceil(segments[["position0", "position1"]].max().max())),
+            )
+            top = float(segments[["height0", "height1"]].max().max())
+        else:
+            top = 1.0
+        figure = bokeh_figure(
+            width=self.dendrogram_width,
+            frame_height=self.height,
+            x_range=Range1d(top * 1.05, 0),
+            y_range=Range1d(0, max(rows, 1)),
+            toolbar_location=None,
+            tools="",
+            min_border_top=BORDER_TOP,
+            min_border_bottom=BORDER_BOTTOM,
+            min_border_left=0,
+            min_border_right=0,
+        )
+        figure.segment(
+            x0="height0",
+            y0="position0",
+            x1="height1",
+            y1="position1",
+            source=segments[list(SEGMENT_COLUMNS)],
+            line_color="#444444",
+            line_width=1.5,
+        )
+        figure.axis.visible = False
+        figure.grid.visible = False
+        figure.outline_line_color = None
+        return figure
 
     def heatmap(self) -> hv.HeatMap:
         """Build the heatmap from the current parameters.
@@ -108,21 +209,34 @@ class Heatmap(HasHeight, HasTitle, Viewer):
                 kdims=kdims,
                 vdims=[value],
             )
-        return element.opts(
-            cmap=self.cmap,
-            colorbar=True,
-            title=self.title,
-            clabel=self.clabel,
-            tools=["hover"],
-            xlabel=self.xlabel,
-            ylabel=self.ylabel,
-            height=self.height,
-            responsive=True,
-        )
+        options = {
+            "cmap": self.cmap,
+            "colorbar": True,
+            "title": self.title,
+            "clabel": self.clabel,
+            "tools": ["hover"],
+            "xlabel": self.xlabel,
+            "ylabel": self.ylabel,
+            "responsive": True,
+        }
+        if self.dendrogram is None:
+            options["height"] = self.height
+        else:
+            # Same plot area, and room above and below, as the dendrogram.
+            options["frame_height"] = self.height
+            options["hooks"] = [_set_vertical_borders]
+        return element.opts(**options)
 
-    def __panel__(self) -> pn.pane.HoloViews:
-        """Return the pane that Panel displays for this widget."""
-        return self._pane
+    def __panel__(self) -> pn.Row:
+        """Return the layout that Panel displays for this widget."""
+        return self._layout
+
+
+def _set_vertical_borders(plot, element) -> None:
+    """HoloViews hook: leave the room that the dendrogram leaves."""
+    figure = plot.handles["plot"]
+    figure.min_border_top = BORDER_TOP
+    figure.min_border_bottom = BORDER_BOTTOM
 
 
 def _labels(labels: pd.Index, axis: str) -> list[str]:

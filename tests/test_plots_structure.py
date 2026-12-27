@@ -5,7 +5,7 @@ import pandas as pd
 import panel as pn
 import pytest
 
-from tseda.compute import fst_matrix, gnn_mean
+from tseda.compute import cluster_matrix, fst_matrix, gnn_mean, zscore
 from tseda.plots import FstPlot, GNNClusterPlot
 from tseda.widgets import Heatmap
 
@@ -47,7 +47,9 @@ def test_the_heatmap_shows_the_data_and_a_caption(make, small_ts):
 
 
 def test_the_gnn_matrix_is_the_mean_gnn_with_sorted_rows(small_ts):
-    plot = GNNClusterPlot(ts=small_ts, sample_sets=SETS, names=NAMES)
+    plot = GNNClusterPlot(
+        ts=small_ts, sample_sets=SETS, names=NAMES, cluster=False
+    )
     expected = gnn_mean(small_ts, SETS)
     data = plot.data()
     # Rows are ordered by name, columns by the sample sets.
@@ -65,7 +67,9 @@ def test_the_gnn_matrix_is_the_mean_gnn_with_sorted_rows(small_ts):
 def test_the_gnn_matrix_agrees_with_tskit(ts):
     sample_sets = {key: ts.samples(population=key).tolist() for key in (0, 1)}
     names = {0: "first", 1: "second"}
-    data = GNNClusterPlot(ts=ts, sample_sets=sample_sets, names=names).data()
+    data = GNNClusterPlot(
+        ts=ts, sample_sets=sample_sets, names=names, cluster=False
+    ).data()
     focal = [n for nodes in sample_sets.values() for n in nodes]
     gnn = ts.genealogical_nearest_neighbours(focal, list(sample_sets.values()))
     first = len(sample_sets[0])
@@ -74,7 +78,7 @@ def test_the_gnn_matrix_agrees_with_tskit(ts):
 
 
 def test_the_fst_matrix_is_fst_in_the_order_of_the_sets(small_ts):
-    plot = FstPlot(ts=small_ts, sample_sets=SETS, names=NAMES)
+    plot = FstPlot(ts=small_ts, sample_sets=SETS, names=NAMES, cluster=False)
     expected = fst_matrix(small_ts, SETS)
     data = plot.data()
     assert data.index.tolist() == ["Beta", "Alpha"]
@@ -210,3 +214,154 @@ def test_several_parameters_are_applied_with_one_redraw(make, small_ts):
         sample_sets={"b": [0, 1], "a": [2, 3]}, names={"b": "B", "a": "A"}
     )
     assert len(builds) == 1
+
+
+# Four of the populations of the test file: the GNN rows differ.
+FOUR = {0: "CEU", 1: "CHB", 2: "YRI", 3: "chimp"}
+
+
+@pytest.fixture
+def four_sets(ts):
+    return {key: ts.samples(population=key).tolist() for key in FOUR}
+
+
+def raw_gnn(ts, sample_sets):
+    """The mean GNN in the order of the sets, labelled by their names."""
+    table = gnn_mean(ts, sample_sets)
+    table.index = table.columns = [FOUR[key] for key in sample_sets]
+    return table
+
+
+def test_the_gnn_sets_are_in_the_order_of_the_clustering(ts, four_sets):
+    plot = GNNClusterPlot(ts=ts, sample_sets=four_sets, names=FOUR)
+    raw = raw_gnn(ts, four_sets)
+    result = cluster_matrix(raw)
+    expected = raw.iloc[result.order, result.order]
+    pd.testing.assert_frame_equal(plot.data(), expected)
+    pd.testing.assert_frame_equal(plot.heatmap.dendrogram, result.segments)
+
+
+def test_the_clusters_are_not_the_order_by_name(ts, four_sets):
+    plot = GNNClusterPlot(ts=ts, sample_sets=four_sets, names=FOUR)
+    unclustered = GNNClusterPlot(
+        ts=ts, sample_sets=four_sets, names=FOUR, cluster=False
+    )
+    assert unclustered.data().index.tolist() == sorted(FOUR.values())
+    assert plot.data().index.tolist() != unclustered.data().index.tolist()
+    assert plot.data().index.tolist() == plot.data().columns.tolist()
+
+
+def test_the_fst_sets_are_in_the_order_of_the_clustering(ts, four_sets):
+    plot = FstPlot(ts=ts, sample_sets=four_sets, names=FOUR)
+    raw = fst_matrix(ts, four_sets)
+    raw.index = raw.columns = list(FOUR.values())
+    result = cluster_matrix(raw, precomputed=True)
+    pd.testing.assert_frame_equal(
+        plot.data(), raw.iloc[result.order, result.order]
+    )
+    pd.testing.assert_frame_equal(plot.heatmap.dendrogram, result.segments)
+
+
+@pytest.mark.parametrize("make", PLOTS)
+def test_without_clustering_there_is_no_dendrogram(make, ts, four_sets):
+    plot = make(ts=ts, sample_sets=four_sets, names=FOUR)
+    assert plot.heatmap.dendrogram is not None
+    plot.cluster = False
+    assert plot.heatmap.dendrogram is None
+
+
+@pytest.mark.parametrize("make", PLOTS)
+def test_two_sets_can_be_clustered(make, small_ts):
+    plot = make(ts=small_ts, sample_sets=SETS, names=NAMES)
+    assert len(plot.heatmap.dendrogram) == 3
+    assert sorted(plot.data().index) == ["Alpha", "Beta"]
+
+
+def test_the_columns_are_z_scores_with_the_option(ts, four_sets):
+    plot = GNNClusterPlot(
+        ts=ts, sample_sets=four_sets, names=FOUR, zscore=True
+    )
+    data = plot.data()
+    assert data.mean().abs().max() < 1e-9
+    assert np.allclose(data.std(ddof=0), 1.0)
+    assert plot.heatmap.clabel == "Z-score"
+
+
+def test_the_z_scores_are_clustered_not_the_proportions(ts, four_sets):
+    plot = GNNClusterPlot(
+        ts=ts, sample_sets=four_sets, names=FOUR, zscore=True
+    )
+    scored = zscore(raw_gnn(ts, four_sets))
+    result = cluster_matrix(scored)
+    pd.testing.assert_frame_equal(
+        plot.data(), scored.iloc[result.order, result.order]
+    )
+
+
+def test_the_proportions_have_no_colour_bar_title(ts, four_sets):
+    plot = GNNClusterPlot(ts=ts, sample_sets=four_sets, names=FOUR)
+    assert plot.heatmap.clabel == ""
+
+
+@pytest.mark.parametrize(
+    ("make", "change"),
+    [
+        (GNNClusterPlot, {"cluster": False}),
+        (GNNClusterPlot, {"zscore": True}),
+        (FstPlot, {"cluster": False}),
+    ],
+)
+def test_a_new_option_redraws_the_plot_once(make, change, small_ts):
+    plot = make(ts=small_ts, sample_sets=SETS, names=NAMES)
+    builds = count_builds(plot)
+    plot.param.update(**change)
+    assert len(builds) == 1
+
+
+def test_the_height_reaches_the_heatmap_with_a_dendrogram(small_ts):
+    plot = GNNClusterPlot(ts=small_ts, sample_sets=SETS, names=NAMES)
+    builds = count_builds(plot)
+    plot.height = 220
+    assert plot.heatmap.height == 220
+    assert builds == []  # resized, not computed again
+
+
+def test_the_caption_tells_about_the_options(small_ts):
+    plot = GNNClusterPlot(ts=small_ts, sample_sets=SETS, names=NAMES)
+    assert "dendrogram" in texts_of(plot)[0]
+    assert "Kelleher" not in texts_of(plot)[0]
+    plot.zscore = True
+    assert "Kelleher et al. (2019)" in texts_of(plot)[0]
+    plot.param.update(cluster=False, zscore=False)
+    assert "dendrogram" not in texts_of(plot)[0]
+
+
+def test_the_fst_caption_tells_about_the_clustering(small_ts):
+    plot = FstPlot(ts=small_ts, sample_sets=SETS, names=NAMES)
+    assert "dendrogram" in texts_of(plot)[0]
+    plot.cluster = False
+    assert "dendrogram" not in texts_of(plot)[0]
+
+
+def widgets_of(plot):
+    return {
+        w.name: w for w in plot.controls.select(pn.widgets.Widget) if w.name
+    }
+
+
+def test_the_controls_of_the_gnn_plot_drive_the_options(small_ts):
+    plot = GNNClusterPlot(ts=small_ts, sample_sets=SETS, names=NAMES)
+    widgets = widgets_of(plot)
+    assert set(widgets) == {"Cluster", "Zscore"}
+    widgets["Zscore"].value = True
+    assert plot.zscore is True
+    widgets["Cluster"].value = False
+    assert plot.cluster is False
+
+
+def test_the_controls_of_the_fst_plot_hold_the_clustering_only(small_ts):
+    plot = FstPlot(ts=small_ts, sample_sets=SETS, names=NAMES)
+    widgets = widgets_of(plot)
+    assert set(widgets) == {"Cluster"}
+    widgets["Cluster"].value = False
+    assert plot.cluster is False
