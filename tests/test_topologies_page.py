@@ -5,7 +5,7 @@ import pytest
 
 from tseda import app, vpages
 from tseda.plots import TopologyWeightsPlot
-from tseda.plots.topologies import WRONG_NUMBER_TEXT
+from tseda.plots.topologies import NO_PLOT_TEXT, WRONG_NUMBER_TEXT
 from tseda.vpages.topologies import TopologiesPage, TopologyWeights
 from tseda.widgets import StackedArea
 
@@ -83,17 +83,17 @@ def test_four_sets_draw_the_areas(tds):
     assert len(view.plot.areas.data) == 40
 
 
-@pytest.mark.parametrize("count", [0, 3, 6])
-def test_another_number_of_sets_shows_the_message_of_the_plot(ds, count):
+@pytest.mark.parametrize(
+    ("count", "text"),
+    [(0, NO_PLOT_TEXT), (3, WRONG_NUMBER_TEXT), (6, WRONG_NUMBER_TEXT)],
+)
+def test_another_number_of_sets_shows_the_message_of_the_plot(ds, count, text):
     choose(ds, count)
     view = TopologyWeights(datastore=ds)
     layout = view.__panel__()
     assert layout is view.plot.__panel__()
     assert view.plot.areas is None
-    assert (
-        WRONG_NUMBER_TEXT in texts_of(layout)
-        or "Give a tree sequence" in texts_of(layout)[0]
-    )
+    assert texts_of(layout) == [text]
 
 
 def test_sets_without_nodes_are_dropped(tds, monkeypatch):
