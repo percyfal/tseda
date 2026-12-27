@@ -196,3 +196,34 @@ def test_a_new_x_range_redraws_once(plot):
     builds = count_builds(plot)
     plot.x_range = Range1d(start=0, end=150)
     assert len(builds) == 1
+
+
+def test_without_a_window_size_the_sequence_has_forty_windows(three_tree_ts):
+    plot = TopologyWeightsPlot(ts=three_tree_ts, sample_sets=SETS)
+    assert plot.window_size is None
+    assert len(plot.data()) == 40
+    assert plot.data().index[1] == pytest.approx(150 / 40)
+
+
+def test_a_window_size_is_used_when_it_is_given(three_tree_ts):
+    plot = TopologyWeightsPlot(
+        ts=three_tree_ts, sample_sets=SETS, window_size=30
+    )
+    assert len(plot.data()) == 5
+
+
+def test_the_window_size_can_go_back_to_the_default(plot):
+    plot.window_size = None
+    assert len(plot.data()) == 40
+
+
+def test_the_window_size_widget_is_blank_by_default(three_tree_ts):
+    plot = TopologyWeightsPlot(ts=three_tree_ts, sample_sets=SETS)
+    widgets = {
+        w.name: w for w in plot.controls.select(pn.widgets.Widget) if w.name
+    }
+    assert widgets["Window size"].value is None
+    widgets["Window size"].value = 50
+    assert plot.window_size == 50
+    widgets["Window size"].value = None
+    assert plot.window_size is None

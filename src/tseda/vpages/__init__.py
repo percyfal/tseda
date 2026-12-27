@@ -5,6 +5,7 @@ from . import (
     overview,
     stats,
     structure,
+    topologies,
     trees,
 )
 
@@ -15,6 +16,7 @@ PAGES = [
     ignn.IGNNPage,
     stats.StatsPage,
     coalescence.CoalescencePage,
+    topologies.TopologiesPage,
     trees.TreesPage,
 ]
 
