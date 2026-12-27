@@ -35,7 +35,7 @@ def test_vbar_page_gives_the_selection_to_the_plot(ds, monkeypatch):
     use_sample_sets(ds, monkeypatch, sample_sets)
     page = VBar(datastore=ds)
     layout = page.__panel__()
-    assert layout is page.plot.__panel__()
+    assert layout[0] is page.plot.__panel__()
     names = ds.selection.names()
     colors = ds.selection.color_by_name()
     widget = page.plot.bars
@@ -81,7 +81,7 @@ def test_vbar_page_drops_sample_sets_without_nodes(ds, monkeypatch):
 def test_vbar_page_warns_if_no_sample_set_has_nodes(ds, monkeypatch):
     use_sample_sets(ds, monkeypatch, {99: []})
     page = VBar(datastore=ds)
-    assert page.__panel__() is page.warning_pane
+    assert page.__panel__()[0] is page.warning_pane
     assert page.plot.bars is None
 
 
@@ -297,7 +297,7 @@ def test_the_bar_plot_is_unlinked_when_the_warning_replaces_it(
 ):
     page, geomap, bars = linked_page(ds, monkeypatch)
     use_sample_sets(ds, monkeypatch, {})
-    assert page.vbar.__panel__() is page.vbar.warning_pane
+    assert page.vbar.__panel__()[0] is page.vbar.warning_pane
     assert page.vbar.plot.bars is None
     individual = int(geomap.locations.index[0])
     geomap.highlighted = [individual]

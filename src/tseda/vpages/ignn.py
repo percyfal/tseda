@@ -25,7 +25,7 @@ from tseda import config, selection
 from tseda.plots import GNNBarPlot, GNNHaplotypePlot
 from tseda.selection import Highlight, individual_nodes, link_highlight
 
-from .core import FollowsSelection, View
+from .core import FollowsSelection, FollowsSelectionWithAlert, View
 from .map import GeoMap
 
 pn.extension(sizing_mode="stretch_both")
@@ -206,7 +206,7 @@ class GNNHaplotype(FollowsSelection, View):
         )
 
 
-class VBar(FollowsSelection, View):
+class VBar(FollowsSelectionWithAlert, View):
     """View of the GNN bar plot of the selected samples.
 
     The plot itself, with its sort options, is `GNNBarPlot`
@@ -274,15 +274,8 @@ class VBar(FollowsSelection, View):
             individual_names=self.individual_names(),
         )
 
-    def __panel__(self) -> Union[pn.Column, pn.pane.Alert]:
-        """Returns the plot, drawn from the current selection.
-
-        Returns:
-            pn.pane.Alert: a warning pane telling the user that it needs to
-            select a sample.
-            pn.Column: the GNN bar plot.
-        """
-        self._update_plot()
+    def _content(self) -> Union[pn.Column, pn.pane.Alert]:
+        """Return the GNN bar plot, or a warning if no set is selected."""
         if len(self.plot.sample_sets) < 1:
             return self.warning_pane
         return self.plot.__panel__()

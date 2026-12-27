@@ -80,7 +80,7 @@ def test_the_views_make_their_plots(cds):
 @pytest.mark.parametrize("view_class", SAMPLE_SET_VIEWS)
 def test_the_selection_reaches_the_plot(cds, view_class):
     view = view_class(datastore=cds)
-    assert view.__panel__() is view.plot.__panel__()
+    assert view.__panel__()[0] is view.plot.__panel__()
     selection = cds.selection
     sample_sets = selection.sample_sets_of()
     assert view.plot.sample_sets == sample_sets
@@ -111,7 +111,7 @@ def test_sets_without_nodes_are_dropped(cds, monkeypatch, view_class):
 def test_the_views_warn_if_no_set_is_selected(cds, view_class):
     cds.selection.choose_sets([])
     view = view_class(datastore=cds)
-    assert view.__panel__() is view.sample_select_warning
+    assert view.__panel__()[0] is view.sample_select_warning
 
 
 def test_the_edge_plot_needs_no_selection(cds):

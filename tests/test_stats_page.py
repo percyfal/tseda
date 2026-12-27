@@ -14,12 +14,12 @@ from tseda.vpages.stats import (
 
 def curve_names(layout):
     """Return the names of the curves in a shown plot."""
-    return [curve.label for curve in layout[0][0].object]
+    return [curve.label for curve in layout[0][0][0].object]
 
 
 def box_names(layout):
     """Return the names of the boxes beside the curves of a shown plot."""
-    boxes = layout[0][1].object
+    boxes = layout[0][0][1].object
     return list(dict.fromkeys(boxes.data["series"]))
 
 
@@ -77,7 +77,7 @@ def test_the_multiway_options_follow_the_selected_sets(ds):
     assert len(page.plot.comparisons.options) == count * (count - 1) // 2
     first = next(iter(ds.selection.sample_sets_of()))
     ds.selection.choose_sets([first])
-    assert page.__panel__() is page.sample_select_warning
+    assert page.__panel__()[0] is page.sample_select_warning
     assert page.plot.comparisons.options == {}
 
 
@@ -109,7 +109,7 @@ def test_a_choice_redraws_only_the_page_it_was_made_on(ds):
     first.plot.comparisons.value = [first_choice]
     assert second.plot.comparisons.value == []
     assert curve_names(first_layout) == [label_of(ds, first_choice)]
-    assert "Select which" in second_layout[0].object
+    assert "Select which" in second_layout[0][0].object
 
     second.plot.comparisons.value = [second_choice]
     assert first.plot.comparisons.value == [first_choice]
@@ -181,7 +181,7 @@ def test_the_multiway_plot_has_a_box_for_every_curve(ds, multiway):
 
 def stars_in(layout):
     """Return the star layers of the curves of a shown plot."""
-    return [layer for layer in layout[0][0].object if not layer.label]
+    return [layer for layer in layout[0][0][0].object if not layer.label]
 
 
 def test_the_oneway_page_gives_the_selection_to_its_plot(ds):
@@ -208,7 +208,7 @@ def test_the_oneway_page_follows_a_changed_selection(ds):
 def test_the_oneway_page_warns_when_no_sample_set_is_selected(ds):
     page = OnewayStats(datastore=ds)
     ds.selection.choose_sets([])
-    assert page.__panel__() is page.sample_select_warning
+    assert page.__panel__()[0] is page.sample_select_warning
 
 
 def test_the_oneway_sidebar_shows_the_options_of_the_plot(ds):
@@ -282,7 +282,7 @@ def test_the_density_plot_shows_the_selected_sets_by_name(ds):
 def test_the_density_plot_asks_for_a_sample_set_if_none_is_selected(ds):
     page = DensityStats(datastore=ds)
     ds.selection.choose_sets([])
-    assert page.__panel__() is page.sample_select_warning
+    assert page.__panel__()[0] is page.sample_select_warning
 
 
 def test_the_density_options_are_in_the_sidebar(ds):
@@ -360,7 +360,7 @@ def test_a_page_with_no_selected_set_gives_its_plot_no_sets(ds, page_class):
     page = page_class(datastore=ds)
     page.__panel__()  # no browser shows it, so it does not follow
     ds.selection.choose_sets([])
-    assert page.__panel__() is page.sample_select_warning
+    assert page.__panel__()[0] is page.sample_select_warning
     assert page.plot.sample_sets == {}
 
 

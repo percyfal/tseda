@@ -53,6 +53,57 @@ class FollowsSelection:
         raise NotImplementedError
 
 
+class FollowsSelectionWithAlert(FollowsSelection):
+    """Follow the selection also when the view shows an alert, not the plot.
+
+    A view that needs some sample sets shows an alert while too few are
+    selected. If it returned the alert or the plot from `__panel__`, a
+    browser that shows the alert would keep showing it when sample sets are
+    selected, because Panel asks for the content once, and the plot layout
+    that `FollowsSelection` looks at would never have been rendered.
+
+    This view instead returns one column that stays the same, and puts the
+    alert or the plot in it. The column is what a browser shows, so it also
+    tells if the view is shown, and the content is swapped when the
+    selection changes while the view is shown.
+
+    The view writes `_update_plot` and `_content` (the alert, or
+    `self.plot.__panel__()`); it needs no `__panel__`.
+    """
+
+    @property
+    def _column(self) -> pn.Column:
+        """The column that holds the content; one for each view."""
+        if "_content_column" not in self.__dict__:
+            self.__dict__["_content_column"] = pn.Column(
+                margin=0, sizing_mode="stretch_width"
+            )
+        return self.__dict__["_content_column"]
+
+    def _content(self):
+        """Return what to show now: the alert, or the plot."""
+        raise NotImplementedError
+
+    def _show(self) -> None:
+        """Give the plot the selection and put the content in the column."""
+        self._update_plot()
+        self._column[:] = [self._content()]
+
+    def _is_shown(self) -> bool:
+        """Tell if the column is in a page that a browser shows."""
+        return bool(self._column._models)
+
+    def _follow(self, *events) -> None:
+        """Show the new selection, if the view is shown."""
+        if self._is_shown():
+            self._show()
+
+    def __panel__(self) -> pn.Column:
+        """Return the column, with the content for the current selection."""
+        self._show()
+        return self._column
+
+
 class View(Viewer):
     """Base class of the pages and plots.
 
