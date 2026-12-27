@@ -51,6 +51,9 @@ class _SampleSetsView(FollowsSelection, View):
     time it is shown and gives it to the plot, and shows the options of the
     plot in the sidebar.
 
+    The options in `plot_options` are given to the plot when it is made,
+    so that it is drawn once, not again for each option set afterwards.
+
     Attributes:
         plot: The plot of this view.
         sample_select_warning: Alert shown when no sample set is selected.
@@ -71,12 +74,12 @@ class _SampleSetsView(FollowsSelection, View):
     #: Whether the plot has a `colors` option.
     has_colors = False
 
-    def _make_plot(self):
+    def _make_plot(self, **options):
         raise NotImplementedError
 
-    def __init__(self, **params):
+    def __init__(self, plot_options: dict | None = None, **params):
         super().__init__(**params)
-        self.plot = self._make_plot()
+        self.plot = self._make_plot(**(plot_options or {}))
         self._follow_selection()
 
     @property
@@ -124,8 +127,8 @@ class CoalescenceRates(_SampleSetsView):
     )
     has_colors = True
 
-    def _make_plot(self) -> CoalescenceRatePlot:
-        return CoalescenceRatePlot(ts=self.datastore.tsm.ts)
+    def _make_plot(self, **options) -> CoalescenceRatePlot:
+        return CoalescenceRatePlot(ts=self.datastore.tsm.ts, **options)
 
 
 class WindowedCoalescence(_SampleSetsView):
@@ -137,15 +140,16 @@ class WindowedCoalescence(_SampleSetsView):
         "windows and time bins."
     )
 
-    def _make_plot(self) -> WindowedCoalescencePlot:
-        return WindowedCoalescencePlot(ts=self.datastore.tsm.ts)
+    def _make_plot(self, **options) -> WindowedCoalescencePlot:
+        return WindowedCoalescencePlot(ts=self.datastore.tsm.ts, **options)
 
 
 class Edges(View):
     """View of the edges of the tree sequence over the genome and time.
 
     The plot needs the tree sequence only, so it does not follow the
-    selection.
+    selection. The options in `plot_options` are given to the plot when it
+    is made, so that it is drawn once.
 
     Attributes:
         plot: The `EdgePlot` of this view.
@@ -153,9 +157,9 @@ class Edges(View):
 
     card_title = "Edge plot options"
 
-    def __init__(self, **params):
+    def __init__(self, plot_options: dict | None = None, **params):
         super().__init__(**params)
-        self.plot = EdgePlot(ts=self.datastore.tsm.ts)
+        self.plot = EdgePlot(ts=self.datastore.tsm.ts, **(plot_options or {}))
 
     @property
     def tooltip(self) -> pn.widgets.TooltipIcon:
@@ -192,21 +196,24 @@ class CoalescencePage(View):
 
     def __init__(self, **params):
         super().__init__(**params)
-        self.rates = CoalescenceRates(datastore=self.datastore)
-        self.windowed = WindowedCoalescence(datastore=self.datastore)
-        self.edges = Edges(datastore=self.datastore)
         # One x range for the plots along the genome, so that zooming or
-        # panning the position in one does the same in the other.
+        # panning the position in one does the same in the other. Same
+        # borders, and the colour bar above the heatmap instead of beside
+        # it, so that the plot areas of the two have the same width. The
+        # options are given when the plots are made: a plot is drawn each
+        # time it is made or changed, and the edge plot is slow to draw.
         shared = Range1d(start=0, end=self.datastore.tsm.ts.sequence_length)
-        # Same borders, and the colour bar above the heatmap instead of
-        # beside it, so that the plot areas of the two have the same width.
         align = {
+            "colorbar_position": "top",
             "x_range": shared,
             "border_left": BORDER_LEFT,
             "border_right": BORDER_RIGHT,
         }
-        self.windowed.plot.param.update(colorbar_position="top", **align)
-        self.edges.plot.param.update(colorbar_position="top", **align)
+        self.rates = CoalescenceRates(datastore=self.datastore)
+        self.windowed = WindowedCoalescence(
+            datastore=self.datastore, plot_options=align
+        )
+        self.edges = Edges(datastore=self.datastore, plot_options=align)
         self.sample_sets = self.datastore.sample_sets_table
 
     def __panel__(self) -> pn.Column:

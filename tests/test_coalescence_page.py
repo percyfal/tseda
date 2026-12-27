@@ -281,3 +281,24 @@ def test_the_plot_areas_line_up_when_the_edges_are_a_grid(cds):
     assert heatmap.min_border_left == grid.min_border_left
     assert heatmap.min_border_right == grid.min_border_right
     assert any(isinstance(m, ColorBar) for m in grid.above)
+
+
+def test_the_plots_of_the_page_are_drawn_once_when_it_is_made(
+    cds, monkeypatch
+):
+    builds = {}
+    for kind in (CoalescenceRatePlot, WindowedCoalescencePlot, EdgePlot):
+        original = kind._build
+
+        def counting(self, original=original, name=kind.__name__):
+            builds[name] = builds.get(name, 0) + 1
+            return original(self)
+
+        monkeypatch.setattr(kind, "_build", counting)
+    CoalescencePage(datastore=cds)
+    # An option set after the plot is made would draw it again.
+    assert builds == {
+        "CoalescenceRatePlot": 1,
+        "WindowedCoalescencePlot": 1,
+        "EdgePlot": 1,
+    }
