@@ -168,3 +168,82 @@ def test_overlapping_sample_sets_are_refused(three_tree_ts):
 def test_less_than_one_tree_per_window_is_refused(three_tree_ts):
     with pytest.raises(ValueError, match="tree per window"):
         topology_weights(three_tree_ts, SETS, trees_per_window=0)
+
+
+def disconnected_ts():
+    """Five samples; 0 to 3 are joined as ((0,1),2,3), sample 4 is alone."""
+    tables = tskit.TableCollection(sequence_length=1)
+    for _ in range(5):
+        tables.nodes.add_row(flags=tskit.NODE_IS_SAMPLE, time=0)
+    tables.nodes.add_row(time=1)
+    tables.nodes.add_row(time=2)
+    for parent, child in [(5, 0), (5, 1), (6, 5), (6, 2), (6, 3)]:
+        tables.edges.add_row(0, 1, parent, child)
+    tables.sort()
+    return tables.tree_sequence()
+
+
+def test_samples_below_other_roots_are_not_counted_and_the_rest_sum_to_one():
+    # A = {0, 4}: only the combination with sample 0 is below one root,
+    # and its topology is ((0,1),2,3), that is ((A,B),C,D).
+    sets = {"A": [0, 4], "B": [1], "C": [2], "D": [3]}
+    weights = topology_weights(disconnected_ts(), sets)
+    assert weights.iloc[0].to_dict() == {AB: 1.0, AC: 0.0, AD: 0.0}
+
+
+def first_tree_without_pairs(ts):
+    """Remove the pair edges of the first tree: its samples are all roots."""
+    tables = ts.dump_tables()
+    edges = tables.edges
+    keep = ~((edges.left == 0) & (edges.right == 50))
+    edges.set_columns(
+        left=edges.left[keep],
+        right=edges.right[keep],
+        parent=edges.parent[keep],
+        child=edges.child[keep],
+    )
+    return tables.tree_sequence()
+
+
+def test_a_window_with_no_counted_set_is_nan(three_tree_ts):
+    ts = first_tree_without_pairs(three_tree_ts)
+    weights = topology_weights(ts, SETS, windows=3)
+    assert weights.iloc[0].isna().all()
+    assert weights.iloc[1].tolist() == [0.0, 1.0, 0.0]
+    assert weights.iloc[2].tolist() == [0.0, 0.0, 1.0]
+
+
+def test_the_mean_of_a_window_leaves_out_a_tree_with_no_counted_set(
+    three_tree_ts,
+):
+    # Window [0, 75): tree 1 (0 to 50) counts nothing, tree 2 covers 25.
+    ts = first_tree_without_pairs(three_tree_ts)
+    weights = topology_weights(ts, SETS, windows=[0, 75, 150])
+    assert weights.iloc[0].tolist() == [0.0, 1.0, 0.0]
+
+
+def test_a_name_with_a_newick_character_is_quoted(three_tree_ts):
+    sets = {"A,B": [0], "C": [1], "D e": [2], "it's": [3]}
+    weights = topology_weights(three_tree_ts, sets, windows=3)
+    assert "(('A,B',C),'D e','it''s')" in weights.columns
+
+
+def test_plain_names_are_not_quoted(three_tree_ts):
+    sets = {"CEU": [0], "chimp_1": [1], "YRI-2": [2], "x.y": [3]}
+    weights = topology_weights(three_tree_ts, sets, windows=3)
+    assert "((CEU,chimp_1),YRI-2,x.y)" in weights.columns
+
+
+def test_names_that_are_the_same_as_text_are_refused(three_tree_ts):
+    sets = {1: [0], "1": [1], "C": [2], "D": [3]}
+    with pytest.raises(ValueError, match="same name"):
+        topology_weights(three_tree_ts, sets)
+
+
+def test_one_cursor_serves_all_trees(three_tree_ts, monkeypatch):
+    def refuse(self, index):
+        raise AssertionError("a new tree was made for an index")
+
+    monkeypatch.setattr(tskit.TreeSequence, "at_index", refuse)
+    weights = topology_weights(three_tree_ts, SETS, windows=3)
+    assert weights.shape == (3, 3)

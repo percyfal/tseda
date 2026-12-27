@@ -24,6 +24,7 @@ from .stats import Windows, window_breakpoints
 MIN_GROUPS = 4
 MAX_GROUPS = 5
 UNRESOLVED = "unresolved"
+NEWICK_RESERVED = "(),:;[]'"
 
 # The clusters of an unrooted topology: the groups below each internal
 # node, on the side that does not hold the last group.
@@ -51,6 +52,21 @@ def _clusters(tree: tskit.Tree, num_groups: int) -> Clusters:
     return frozenset(clusters)
 
 
+def _newick_name(name: Hashable) -> str:
+    """Write a sample set name as a newick label.
+
+    A name with a character that has a meaning in newick (a comma,
+    parenthesis, colon, semicolon, bracket, quote or white space) is put
+    in single quotes, and a quote in it is doubled.
+    """
+    text = str(name)
+    if any(char in text for char in NEWICK_RESERVED) or any(
+        char.isspace() for char in text
+    ):
+        return "'" + text.replace("'", "''") + "'"
+    return text
+
+
 def _render(leaves: frozenset[int], clusters: Clusters, names: list) -> str:
     """Write the groups below a cluster as a newick string."""
     inside = [c for c in clusters if c < leaves]
@@ -58,7 +74,7 @@ def _render(leaves: frozenset[int], clusters: Clusters, names: list) -> str:
     covered = frozenset().union(*maximal) if maximal else frozenset()
     parts = {min(c): _render(c, clusters, names) for c in maximal}
     for leaf in leaves - covered:
-        parts[leaf] = str(names[leaf])
+        parts[leaf] = _newick_name(names[leaf])
     return "(" + ",".join(parts[key] for key in sorted(parts)) + ")"
 
 
@@ -70,7 +86,7 @@ def _label(clusters: Clusters, names: list) -> str:
     """
     rest = frozenset(range(len(names) - 1))
     inner = _render(rest, clusters, names)
-    return inner[:-1] + "," + str(names[-1]) + ")"
+    return inner[:-1] + "," + _newick_name(names[-1]) + ")"
 
 
 def _all_topologies(names: list) -> dict[Clusters, str]:
@@ -87,7 +103,6 @@ def _all_topologies(names: list) -> dict[Clusters, str]:
 
 def _tree_weights(
     tree: tskit.Tree,
-    sizes: Sequence[int],
     sample_sets: list[list[int]],
     columns: dict[Clusters, int],
     cache: dict,
@@ -95,7 +110,10 @@ def _tree_weights(
     """Return the weight of each topology in one tree.
 
     The last entry holds the weight of the subtrees that are not fully
-    resolved (a node with more than two children).
+    resolved (a node with more than two children). `tskit` counts only the
+    sets of samples that are below one root, so when the samples of the
+    groups are spread over several roots the weights are fractions of the
+    sets that are counted. The result is None if none is counted.
     """
     num_groups = len(sample_sets)
     counts = tree.count_topologies(sample_sets).topologies[
@@ -107,7 +125,8 @@ def _tree_weights(
             rooted = RankTree.unrank(num_groups, rank).to_tsk_tree()
             cache[rank] = columns.get(_clusters(rooted, num_groups), -1)
         weights[cache[rank]] += count
-    return weights / np.prod(sizes, dtype=float)
+    total = weights.sum()
+    return weights / total if total > 0 else None
 
 
 def _trees_in_window(
@@ -140,6 +159,14 @@ def _check_groups(sample_sets: Mapping[Hashable, Sequence[int]]) -> None:
     """Check that the groups can be compared."""
     check_sample_sets(sample_sets)
     check_disjoint(sample_sets)
+    seen: dict[str, Hashable] = {}
+    for key in sample_sets:
+        if str(key) in seen:
+            raise ValueError(
+                f"Sample sets {seen[str(key)]!r} and {key!r} have the same "
+                f"name, {str(key)!r}, when written as text"
+            )
+        seen[str(key)] = key
     if not MIN_GROUPS <= len(sample_sets) <= MAX_GROUPS:
         raise ValueError(
             f"Between {MIN_GROUPS} and {MAX_GROUPS} sample sets are needed "
@@ -181,12 +208,22 @@ def topology_weights(
         rest). The columns are all the fully resolved topologies, sorted by
         name, so they are the same in every window. Each row sums to 1. A
         column `unresolved` is added if some subtree has a node with more
-        than two children.
+        than two children. A name with a character that has a meaning in
+        newick is put in quotes. A window in which no tree has any counted
+        set of samples is NaN (see below).
+
+    Note:
+        `tskit` counts only the sets of samples that are below one root of
+        a tree. If the samples of the groups are spread over several roots
+        (a tree that is not fully joined), the weights of that tree are
+        fractions of the sets that are counted, so they still sum to 1; a
+        tree with no counted set is left out of the mean of its window.
 
     Raises:
         ValueError: If there are too few or too many sample sets, a set is
-            empty, sets overlap, a node is not a sample, or
-            `trees_per_window` is less than 1.
+            empty, sets overlap, two names are the same when written as
+            text, a node is not a sample, or `trees_per_window` is less
+            than 1.
 
     Examples:
         >>> ts = tskit.Tree.generate_balanced(8).tree_sequence
@@ -200,25 +237,28 @@ def topology_weights(
         raise ValueError("At least one tree per window is required")
     names = list(sample_sets)
     groups = [list(samples) for samples in sample_sets.values()]
-    sizes = [len(group) for group in groups]
     topologies = _all_topologies(names)
     columns = {clusters: i for i, clusters in enumerate(topologies)}
     breakpoints = window_breakpoints(ts, windows)
     breaks = ts.breakpoints(as_array=True)
     rank_column: dict = {}
-    per_tree: dict[int, np.ndarray] = {}
-    table = np.zeros((len(breakpoints) - 1, len(columns) + 1))
+    per_tree: dict[int, np.ndarray | None] = {}
+    cursor = ts.first()
+    table = np.full((len(breakpoints) - 1, len(columns) + 1), np.nan)
     for row in range(len(breakpoints) - 1):
         index, weight = _trees_in_window(
             breaks, breakpoints[row], breakpoints[row + 1], trees_per_window
         )
         for i in index:
             if i not in per_tree:
+                cursor.seek_index(int(i))
                 per_tree[i] = _tree_weights(
-                    ts.at_index(int(i)), sizes, groups, columns, rank_column
+                    cursor, groups, columns, rank_column
                 )
-        values = np.array([per_tree[i] for i in index])
-        table[row] = weight @ values / weight.sum()
+        counted = [k for k, i in enumerate(index) if per_tree[i] is not None]
+        if counted:
+            values = np.array([per_tree[index[k]] for k in counted])
+            table[row] = weight[counted] @ values / weight[counted].sum()
     labels = list(topologies.values())
     if np.any(table[:, -1] > 0):
         labels.append(UNRESOLVED)
