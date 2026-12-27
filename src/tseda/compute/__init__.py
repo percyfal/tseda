@@ -39,6 +39,7 @@ from .stats import (
     zscore,
 )
 from .structure import fst_matrix, gnn_haplotypes, gnn_mean, gnn_samples
+from .topologies import topology_weights
 from .trees import node_css, sample_nodes, tree_index_at, tree_indices
 
 __all__ = [
@@ -69,6 +70,7 @@ __all__ = [
     "sample_set_pairs",
     "silverman_bandwidth",
     "time_breaks",
+    "topology_weights",
     "tree_index_at",
     "tree_indices",
     "violin_outlines",
