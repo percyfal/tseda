@@ -320,3 +320,44 @@ def test_alignment_is_not_fitted_to_the_noise(small_ts, monkeypatch):
     np.testing.assert_allclose(
         got[["PC1", "PC2", "PC3"]], padded @ rotation, atol=1e-9
     )
+
+
+# A slice in which the samples are one lineage, with and without centring.
+
+
+@pytest.mark.parametrize("centre", [True, False])
+def test_samples_of_one_lineage_have_no_variance_with_or_without_centring(
+    small_ts, centre
+):
+    # Between times 1 and 2 the samples 0 and 1, which join at time 1, are
+    # on one branch: the same point, whatever the centring.
+    result = time_pca(
+        small_ts,
+        {"a": [0, 1]},
+        [1, 2],
+        num_components=1,
+        centre=centre,
+    )
+    assert result.slices["computed"].tolist() == [False]
+    assert result.scores.empty
+    assert result.explained.empty
+
+
+def test_without_centring_a_slice_with_variance_is_still_computed(small_ts):
+    result = time_pca(
+        small_ts, {"a": [0, 1]}, [0, 1, 2], num_components=1, centre=False
+    )
+    assert result.slices["computed"].tolist() == [True, False]
+    assert result.explained.index.tolist() == [0]
+
+
+def test_the_zero_coordinates_are_those_before_the_alignment(small_ts):
+    # With alignment the rotation over all components mixes the zeroed
+    # ones into the others, so they are not 0 afterwards.
+    plain = time_pca(small_ts, SETS, [0, 2, 3], num_components=3, align=False)
+    aligned = time_pca(small_ts, SETS, [0, 2, 3], num_components=3)
+    last = plain.scores[plain.scores["slice"] == 1]
+    assert plain.slices["num_components"].tolist() == [3, 1]
+    assert last[["PC2", "PC3"]].eq(0).all().all()
+    moved = aligned.scores[aligned.scores["slice"] == 1]
+    assert not moved[["PC2", "PC3"]].eq(0).all().all()

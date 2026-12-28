@@ -190,7 +190,9 @@ class TimePCA(NamedTuple):
             no rows in `scores`), and `num_components`, the number of
             components that have any variance in the slice: the samples of
             a slice that have L distinct lineages in it vary along L - 1
-            components, and the coordinates on the others are 0.
+            components. The coordinates on the others are 0 before the
+            alignment (and with `align=False`); the alignment rotates all
+            the components, so they are not 0 after it.
         explained: One row per slice that was computed, indexed by its
             number, with the columns `PC1`, `PC2`, ...: the fraction of the
             variance of the slice that each of its own principal components
@@ -291,6 +293,7 @@ def time_pca(
         [0, 1]
     """
     times = _check_breakpoints(breakpoints)
+    nodes = [int(node) for members in sample_sets.values() for node in members]
     parts = []
     explained = {}
     computed = []
@@ -300,7 +303,11 @@ def time_pca(
         scores, eigenvalues, share = sample_pca(
             ts, sample_sets, num_components, centre, random_seed, window
         )
-        has_variance = bool(np.isfinite(share).all() and share.sum() > 0)
+        has_variance = bool(
+            np.isfinite(share).all()
+            and share.sum() > 0
+            and _varies(ts, nodes, window, centre)
+        )
         computed.append(has_variance)
         if not has_variance:
             counts.append(0)
@@ -334,6 +341,24 @@ def time_pca(
             columns=columns[:-2],
         ),
     )
+
+
+def _varies(
+    ts: tskit.TreeSequence,
+    nodes: list[int],
+    window: tuple[float, float],
+    centre: bool,
+) -> bool:
+    """Tell whether the samples differ from each other in a window of time.
+
+    A PCA without centring measures the relatedness about the origin, so it
+    finds a share of 1 even when the samples have the same lineage in the
+    window and are all at one point. The samples differ if the variance of
+    the centred relatedness is more than 0, whether or not `centre` is set.
+    """
+    if centre:
+        return True  # the variance that gave the shares was this one
+    return _total_variance(ts, nodes, True, window) > 0
 
 
 def _check_breakpoints(breakpoints: Sequence[float]) -> np.ndarray:
