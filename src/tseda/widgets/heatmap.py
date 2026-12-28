@@ -91,8 +91,12 @@ class Heatmap(HasHeight, HasTitle, Viewer):
         """Create the widget and draw the initial plot."""
         super().__init__(**params)
         self._tree = self._tree_or_none()
+        # Panel links the axes of panes with the same dimensions by sharing
+        # one range between them. That would make two heatmaps zoom together
+        # (their rows are not the same sets), and the link to the dendrogram
+        # would stay on the range that Panel replaces.
         self._pane = pn.pane.HoloViews(
-            self.heatmap(), sizing_mode="stretch_width"
+            self.heatmap(), sizing_mode="stretch_width", linked_axes=False
         )
         self._tree_pane = pn.pane.Bokeh()
         self._layout = pn.Row(margin=0, sizing_mode="stretch_width")

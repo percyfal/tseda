@@ -296,3 +296,26 @@ def test_a_heatmap_without_a_dendrogram_has_no_links(df):
     figure = heatmap_figure(Heatmap(data=df))
     assert not figure.y_range.js_property_callbacks
     assert not figure.js_event_callbacks
+
+
+def test_two_heatmaps_in_one_layout_zoom_each_its_own_dendrogram(df):
+    first = Heatmap(data=df, dendrogram=SEGMENTS)
+    second = Heatmap(data=df, dendrogram=SEGMENTS)
+    root = pn.Column(first, second).get_root()
+    heatmaps = [
+        m
+        for m in root.select({"type": plotting.figure})
+        if getattr(m.x_range, "factors", None)
+    ]
+    assert len(heatmaps) == 2
+    assert heatmaps[0].y_range is not heatmaps[1].y_range
+    for widget in (first, second):
+        linked = [
+            figure
+            for figure in heatmaps
+            if figure.y_range.js_property_callbacks["change:start"][0].args[
+                "target"
+            ]
+            is tree_of(widget).y_range
+        ]
+        assert len(linked) == 1
