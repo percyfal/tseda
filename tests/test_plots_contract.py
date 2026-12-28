@@ -43,7 +43,11 @@ def test_a_plot_is_a_base_plot_with_controls_and_a_view(kind):
 
 
 def test_a_plot_without_options_has_empty_controls(small_ts):
-    plot = plots.FstPlot(ts=small_ts, sample_sets={"a": [0, 1], "b": [2, 3]})
+    class Bare(SampleSetsPlot):
+        def _build(self):
+            return []
+
+    plot = Bare(ts=small_ts, sample_sets={"a": [0, 1], "b": [2, 3]})
     assert len(plot.controls) == 0
 
 

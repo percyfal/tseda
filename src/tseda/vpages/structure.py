@@ -1,7 +1,9 @@
 """Population structure page.
 
 The page consists of a global GNN analysis, Fst for sample sets under
-consideration, and a PCA of their samples.
+consideration, and a PCA of their samples. The GNN and Fst heatmaps order
+the sample sets by clustering them and draw a dendrogram; the options of
+the three plots are in the sidebar.
 
 TODO:
 - add parameter to subset sample sets of interest
@@ -129,6 +131,18 @@ class PCA(FollowsSelection, View):
         return self.plot.__panel__()
 
 
+def _option_card(plot, title: str, collapsed: bool) -> pn.Card:
+    """Return a sidebar card with the controls of a plot."""
+    return pn.Card(
+        plot.controls,
+        collapsed=collapsed,
+        title=title,
+        header_background=config.SIDEBAR_BACKGROUND,
+        active_header_background=config.SIDEBAR_BACKGROUND,
+        styles=config.VCARD_STYLE,
+    )
+
+
 class StructurePage(View):
     """Represents the structure page of the tseda application.
 
@@ -191,13 +205,8 @@ class StructurePage(View):
                 ),
                 sizing_mode="stretch_width",
             ),
-            pn.Card(
-                self.pca.plot.controls,
-                collapsed=True,
-                title="PCA options",
-                header_background=config.SIDEBAR_BACKGROUND,
-                active_header_background=config.SIDEBAR_BACKGROUND,
-                styles=config.VCARD_STYLE,
-            ),
+            _option_card(self.gnn.plot, "GNN cluster plot options", False),
+            _option_card(self.fst.plot, "Fst options", False),
+            _option_card(self.pca.plot, "PCA options", True),
             self.sample_sets.sidebar_table,
         )
