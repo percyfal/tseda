@@ -22,6 +22,7 @@ code.
 import dataclasses
 import datetime
 import json
+import math
 import os
 import pathlib
 import tempfile
@@ -594,6 +595,20 @@ class ConfigStore:
             ) from error
 
 
+def _is_finite_number(value: Any) -> bool:
+    """Tell whether `value` is a number that can be formatted as a float.
+
+    A boolean, `NaN`, an infinity and an integer too large for a float are
+    not.
+    """
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except OverflowError:
+        return False
+
+
 def _file_info(data: Any) -> FileInfo | None:
     """Return the `FileInfo` of saved data, or raise `ConfigStoreError`."""
     if data is None:
@@ -601,9 +616,7 @@ def _file_info(data: Any) -> FileInfo | None:
     fields = [field.name for field in dataclasses.fields(FileInfo)]
     if not isinstance(data, dict) or set(data) != set(fields):
         raise ConfigStoreError(f"'file' must have the parts {fields}.")
-    is_number = isinstance(data["sequence_length"], int | float) and not (
-        isinstance(data["sequence_length"], bool)
-    )
+    is_number = _is_finite_number(data["sequence_length"])
     good = (
         isinstance(data["name"], str)
         and _is_int(data["num_individuals"])
