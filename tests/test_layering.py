@@ -20,7 +20,11 @@ import tseda
 SOURCE = Path(tseda.__file__).parent
 
 APPLICATION = {"tseda.vpages", "tseda.datastore", "tseda.app"}
-SELECTION = {"tseda.selection", "tseda.selection_model"}
+SELECTION = {
+    "tseda.selection",
+    "tseda.selection_model",
+    "tseda.selection_store",
+}
 PLOTTING_LIBRARIES = {"panel", "holoviews", "bokeh"}
 
 # Modules (a package or a file) and the modules they must not import.
@@ -33,6 +37,7 @@ FORBIDDEN = {
     "plots": APPLICATION | SELECTION,
     "selection.py": APPLICATION | {"tseda.plots", "tseda.widgets"},
     "selection_model.py": APPLICATION | {"tseda.plots", "tseda.widgets"},
+    "selection_store.py": APPLICATION | {"tseda.plots", "tseda.widgets"},
 }
 
 
