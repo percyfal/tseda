@@ -27,6 +27,14 @@ and open the address it prints (by default `http://localhost:8080`), or add
 Individuals & sets and iGNN pages is left out with `--no-map`, for
 example for data without locations; no map tiles are loaded then.
 
+The sample sets you make on the Individuals & sets page (their names, colours
+and individuals) can be saved under a name in the *Saved configurations* card
+of its sidebar and loaded again, also in a later session. They are kept in a
+file next to the data file, `data.trees.tseda.configs.json`, and the one used
+last is opened when the app starts. `--no-config` starts with the sample sets
+of the data and shows no card. A configuration saved for other data is loaded
+as far as it fits, and the card says what was left out.
+
 Although `tseda` is primarily an interactive application that runs in
 the browser, you can also use [tseda in the notebook](notebook.qmd). To write a
 plot of your own, see [Make your own plot](own-plot.qmd).

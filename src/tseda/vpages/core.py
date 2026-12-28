@@ -10,6 +10,7 @@ import panel as pn
 import param
 from panel.viewable import Viewer
 
+from tseda.config_card import ConfigCard
 from tseda.datastore import DataStore
 from tseda.selection import Highlight
 
@@ -123,6 +124,15 @@ class View(Viewer):
         doc=(
             "Highlighted individuals, shared by the pages that link their "
             "plots. The app gives every page the same one."
+        ),
+    )
+
+    config_card = param.ClassSelector(
+        class_=ConfigCard,
+        default=None,
+        doc=(
+            "The card that saves and loads configurations of the selection, "
+            "shared by the pages. `None` when the app has none."
         ),
     )
 

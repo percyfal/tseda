@@ -158,6 +158,7 @@ class IndividualsPage(View):
             ),
             *([self.geomap.sidebar] if self.geomap is not None else []),
             self.sample_sets_table.sidebar(),
+            *([self.config_card] if self.config_card is not None else []),
             self.individuals_table.options_sidebar,
             self.individuals_table.modification_sidebar,
         )

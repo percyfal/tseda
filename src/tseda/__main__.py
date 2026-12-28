@@ -162,6 +162,17 @@ def load_annotations(annotation, sequence, feature):
     ),
 )
 @click.option(
+    "--config/--no-config",
+    "configs",
+    default=True,
+    help=(
+        "Offer to save and load configurations of the sample sets you made, "
+        "in a file next to the data file, and open the one used last "
+        "(default: on); --no-config starts with the sample sets of the data "
+        "and shows no card"
+    ),
+)
+@click.option(
     "--annotation",
     type=click.Path(exists=True, dir_okay=False),
     default=None,
@@ -186,7 +197,9 @@ def load_annotations(annotation, sequence, feature):
 )
 @log_filter_option()
 @log_level()
-def serve(path, port, show, admin, show_map, annotation, sequence, feature):
+def serve(
+    path, port, show, admin, show_map, configs, annotation, sequence, feature
+):
     """Run the tseda datastore server, version based on View base class.
 
     Genes or regions can be shown above the statistics plots:
@@ -217,6 +230,7 @@ def serve(path, port, show, admin, show_map, annotation, sequence, feature):
             title="TSEda Datastore App",
             annotations=annotations,
             show_map=show_map,
+            configs=configs,
         ).view()
 
     logger.info("Starting panel server")
