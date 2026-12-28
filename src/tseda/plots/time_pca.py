@@ -6,6 +6,7 @@ import param
 import tskit
 
 from tseda.compute import TimePCA, time_pca, time_slices
+from tseda.compute.pca import _check_breakpoints
 from tseda.widgets import HasHeight, HasLegendPosition, HasTitle, Scatter
 
 from ._base import RecolorsInPlace, SampleSetsPlot
@@ -40,14 +41,22 @@ UNALIGNED_TEXT = (
 _UNITLESS = (tskit.TIME_UNITS_UNKNOWN, tskit.TIME_UNITS_UNCALIBRATED)
 
 
-def _time_text(time: float) -> str:
+def _time_text(time: float, extra: int = 0) -> str:
     """Return a time with thousands separators, or 4 digits if below 100.
+
+    Args:
+        time: The time.
+        extra: Digits to add to the usual precision.
 
     Examples:
         >>> _time_text(13770.4), _time_text(0.2333333), _time_text(0)
         ('13,770', '0.2333', '0')
+        >>> _time_text(13770.4, 1), _time_text(0.2333333, 2)
+        ('13,770.4', '0.233333')
     """
-    return f"{time:,.0f}" if abs(time) >= 100 else f"{time:.4g}"
+    if abs(time) >= 100:
+        return f"{time:,.{extra}f}"
+    return f"{time:.{4 + extra}g}"
 
 
 def _title_of(ts: tskit.TreeSequence, start: float, end: float) -> str:
@@ -62,7 +71,11 @@ def _title_of(ts: tskit.TreeSequence, start: float, end: float) -> str:
         >>> _title_of(tables.tree_sequence(), 0.0, 1234.5)
         '0 - 1,234 generations'
     """
-    text = f"{_time_text(start)} - {_time_text(end)}"
+    for extra in range(12):
+        first, last = _time_text(start, extra), _time_text(end, extra)
+        if first != last:
+            break
+    text = f"{first} - {last}"
     if ts.time_units in _UNITLESS:
         return text
     return f"{text} {ts.time_units}"
@@ -85,9 +98,11 @@ class TimePCAPlot(
     oldest root, or the intervals between `breakpoints`. With `align` each
     slice is rotated and reflected to be as close as possible to the one
     before it, and the axes, then labelled "Axis 1" and "Axis 2", are shared
-    by the slices. A slice without variance between the samples, or with
-    fewer components than the chosen axes (without alignment), shows a
-    message in place of a plot.
+    by the slices: zooming one zooms them all (and also those of another
+    aligned plot in the same layout, as Panel links axes with the same
+    label). Slices that are not aligned zoom alone. A slice without
+    variance between the samples, or with fewer components than the chosen
+    axes (without alignment), shows a message in place of a plot.
 
     The plot is made once and updated: assign to a parameter (or use
     `param.update` for several at once) and it redraws. Assign a new dict
@@ -197,10 +212,6 @@ class TimePCAPlot(
     def _setup(self) -> None:
         self.scatters: list[Scatter | None] = []
         self._cache: tuple[tuple, TimePCA] | None = None
-        # Panel shares the range of the axes of the plots that have the
-        # same dimensions, also between two plots; a name of its own keeps
-        # the slices of this plot together and nothing else.
-        self._uid = f"{id(self):x}"
 
     @property
     def controls(self) -> pn.Column:
@@ -282,7 +293,13 @@ class TimePCAPlot(
 
     def _has_samples(self) -> bool:
         sets = self._populated()
-        self._labels(sets)  # refuse equal names, whatever is drawn
+        # Refuse what is invalid, whatever is drawn.
+        self._labels(sets)
+        nodes = [node for members in sets.values() for node in members]
+        if len(set(nodes)) != len(nodes):
+            raise ValueError("A node may be in only one sample set, once")
+        if self.breakpoints:
+            _check_breakpoints(self.breakpoints)
         return self.ts is not None and sum(map(len, sets.values())) >= 3
 
     def _slice_data(
@@ -329,8 +346,8 @@ class TimePCAPlot(
             )
         if self.align:
             names = (
-                f"axis{self.x_component}_{self._uid}",
-                f"axis{self.y_component}_{self._uid}",
+                f"axis{self.x_component}",
+                f"axis{self.y_component}",
             )
             labels = (
                 f"Axis {self.x_component} (aligned)",
@@ -339,8 +356,8 @@ class TimePCAPlot(
         else:
             shares = result.explained.loc[number].to_numpy()
             names = (
-                f"pc{self.x_component}_{number}_{self._uid}",
-                f"pc{self.y_component}_{number}_{self._uid}",
+                f"pc{self.x_component}_{number}",
+                f"pc{self.y_component}_{number}",
             )
             labels = (
                 _label(self.x_component, shares),
@@ -360,6 +377,10 @@ class TimePCAPlot(
             title=title,
             legend_position=self.legend_position,
             alpha=self.alpha,
+            # Panel shares the range of axes with the same label. Aligned
+            # slices are to share theirs; slices that are not aligned are
+            # independent, even if two have the same label.
+            linked_axes=self.align,
         )
         return scatter, scatter
 

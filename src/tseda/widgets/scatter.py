@@ -65,6 +65,14 @@ class Scatter(HasHeight, HasLegendPosition, HasTitle, Viewer):
     xlabel = param.String(default="", doc="x axis label; default the column")
     ylabel = param.String(default="", doc="y axis label; default the column")
     size = param.Integer(default=8, bounds=(1, None), doc="Size of a point")
+    linked_axes = param.Boolean(
+        default=True,
+        doc=(
+            "Whether Panel shares the range of the axes with other plots "
+            "in the same layout that have axes of the same label, so that "
+            "zooming one zooms them all. Without it the plot zooms alone."
+        ),
+    )
     alpha = param.Number(
         default=1.0,
         bounds=(0.0, 1.0),
@@ -78,7 +86,9 @@ class Scatter(HasHeight, HasLegendPosition, HasTitle, Viewer):
         """Create the widget and draw the initial plot."""
         super().__init__(**params)
         self._pane = pn.pane.HoloViews(
-            self.scatter(), sizing_mode="stretch_width"
+            self.scatter(),
+            sizing_mode="stretch_width",
+            linked_axes=self.linked_axes,
         )
 
     @param.depends(
@@ -96,9 +106,11 @@ class Scatter(HasHeight, HasLegendPosition, HasTitle, Viewer):
         "height",
         "size",
         "alpha",
+        "linked_axes",
         watch=True,
     )
     def _update(self) -> None:
+        self._pane.linked_axes = self.linked_axes
         self._pane.object = self.scatter()
 
     def scatter(self) -> hv.NdOverlay:

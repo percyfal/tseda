@@ -5,6 +5,7 @@ import pandas as pd
 import panel as pn
 import pytest
 import tskit
+from bokeh import plotting
 
 import tseda.plots.time_pca as module
 from tseda.compute import time_pca, time_slices
@@ -188,10 +189,35 @@ def test_slices_that_are_not_aligned_have_axes_of_their_own(small_ts):
         assert scatter.ylabel == f"PC2 ({100 * share['PC2']:.1f}%)"
 
 
-def test_the_axes_of_two_plots_are_not_shared(small_ts):
-    first, second = make(small_ts, **THREE), make(small_ts, **THREE)
-    assert first.scatters[0].x != second.scatters[0].x
-    assert first.scatters[0].y != second.scatters[0].y
+def x_ranges_of(root):
+    """Return the x ranges of the scatter plots of a rendered layout."""
+    figures = root.select({"type": plotting.figure})
+    return [f.x_range for f in figures if not getattr(f.x_range, "factors", 0)]
+
+
+def test_aligned_slices_share_one_range_that_zooms_them_all(small_ts):
+    ranges = x_ranges_of(make(small_ts, **THREE).__panel__().get_root())
+    assert len(ranges) == 3
+    assert len({id(r) for r in ranges}) == 1
+
+
+def test_slices_that_are_not_aligned_do_not_share_a_range(small_ts):
+    # The first two slices have leaf branches only: equal labels, "PC1
+    # (14.3%)", which is what Panel links the axes by.
+    plot = make(small_ts, align=False, breakpoints=[0, 0.5, 1, 2])
+    labels = [scatter.xlabel for scatter in plot.scatters]
+    assert labels[0] == labels[1]
+    ranges = x_ranges_of(plot.__panel__().get_root())
+    assert len(ranges) == 3
+    assert len({id(r) for r in ranges}) == 3
+
+
+def test_two_plots_that_are_not_aligned_zoom_alone(small_ts):
+    first = make(small_ts, align=False, breakpoints=[0, 0.5, 1, 2])
+    second = make(small_ts, align=False, breakpoints=[0, 0.5, 1, 2])
+    ranges = x_ranges_of(pn.Row(first, second).get_root())
+    assert len(ranges) == 6
+    assert len({id(r) for r in ranges}) == 6
 
 
 def test_the_caption_tells_about_the_alignment_and_the_variance(small_ts):
@@ -418,3 +444,43 @@ def test_the_controls_edit_the_options(small_ts):
     assert plot.scatters[0].xlabel.startswith("PC1 (")
     widgets["Alpha"].value = 0.25
     assert plot.scatters[0].alpha == 0.25
+
+
+# Titles and invalid input.
+
+
+def test_titles_have_the_digits_that_tell_the_boundaries_apart(small_ts):
+    plot = make(small_ts, breakpoints=[1, 1.00001, 1.00002, 2])
+    assert [scatter.title for scatter in plot.scatters] == [
+        "1 - 1.00001",
+        "1.00001 - 1.00002",
+        "1 - 2",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "title"),
+    [
+        (1000.1, 1000.2, "1,000.1 - 1,000.2"),
+        (1000.1, 5000, "1,000 - 5,000"),
+        (0, 13770.4, "0 - 13,770"),
+        (0.2, 0.2000001, "0.2 - 0.2000001"),
+    ],
+)
+def test_titles_have_decimals_only_where_the_ends_need_them(
+    small_ts, start, end, title
+):
+    assert module._title_of(small_ts, start, end) == title
+
+
+def test_invalid_input_is_refused_also_with_too_few_samples(small_ts):
+    with pytest.raises(ValueError, match="only one sample set"):
+        TimePCAPlot(ts=small_ts, sample_sets={"a": [0], "b": [0]})
+    with pytest.raises(ValueError, match=r"[Bb]reakpoints"):
+        TimePCAPlot(
+            ts=small_ts,
+            sample_sets={"a": [0], "b": [1]},
+            breakpoints=[0, 2, 1],
+        )
+    plot = TimePCAPlot(ts=small_ts, sample_sets={"a": [0], "b": [1]})
+    assert "at least three samples" in texts_of(plot)[0]
