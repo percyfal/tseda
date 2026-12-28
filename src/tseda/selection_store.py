@@ -443,13 +443,19 @@ class ConfigStore:
                 read, or it cannot be written.
         """
         name = _check_name(name)
+        try:
+            as_json = description_to_json(description)
+        except ValueError as error:
+            raise ConfigStoreError(
+                f"The choices cannot be saved: {error}"
+            ) from error
         data = self._read()
         data["configs"][name] = {
             "saved": datetime.datetime.now(datetime.UTC).isoformat(
                 timespec="seconds"
             ),
             "file": dataclasses.asdict(file) if file else None,
-            "description": description_to_json(description),
+            "description": as_json,
         }
         data["last"] = name
         self._write(data)
@@ -474,11 +480,12 @@ class ConfigStore:
             raise ConfigStoreError(f"There is no configuration {name!r}.")
         entry = configs[name]
         try:
+            if not isinstance(entry, dict):
+                raise ConfigStoreError("It must be an object.")
             description = description_from_json(entry["description"])
-            file = entry.get("file")
-            info = FileInfo(**file) if file else None
+            info = _file_info(entry.get("file"))
             saved = str(entry["saved"])
-        except (KeyError, TypeError, ConfigStoreError) as error:
+        except (KeyError, ConfigStoreError) as error:
             raise ConfigStoreError(
                 f"The configuration {name!r} in {self.sidecar} is not "
                 f"valid: {error}"
@@ -532,9 +539,14 @@ class ConfigStore:
             raise ConfigStoreError(
                 f"Cannot read {self.sidecar}: {error.strerror or error}"
             ) from error
+        except UnicodeError as error:
+            raise ConfigStoreError(
+                f"{self.sidecar} is not text in the encoding it is read "
+                f"with: {error}"
+            ) from error
         try:
             data = json.loads(text)
-        except json.JSONDecodeError as error:
+        except (ValueError, RecursionError) as error:
             raise ConfigStoreError(
                 f"{self.sidecar} is not valid JSON: {error}"
             ) from error
@@ -550,7 +562,11 @@ class ConfigStore:
                 f"{data.get('schema')!r}; this version of tseda reads "
                 f"{SCHEMA_VERSION}."
             )
-        data.setdefault("last", None)
+        if not isinstance(data.setdefault("last", None), str | None):
+            raise ConfigStoreError(
+                f"{self.sidecar} has {data['last']!r} as the last used "
+                "configuration, which is not a name."
+            )
         return data
 
     def _write(self, data: dict[str, Any]) -> None:
@@ -561,7 +577,7 @@ class ConfigStore:
             with tempfile.NamedTemporaryFile(
                 "w",
                 dir=folder,
-                prefix=self.sidecar.name,
+                prefix=".tseda-configs-",
                 suffix=".tmp",
                 delete=False,
             ) as handle:
@@ -569,12 +585,36 @@ class ConfigStore:
                 json.dump(data, handle, indent=2)
                 handle.write("\n")
             os.replace(temporary, self.sidecar)
-        except OSError as error:
+        except (OSError, TypeError, ValueError) as error:
             if temporary is not None:
                 pathlib.Path(temporary).unlink(missing_ok=True)
+            reason = getattr(error, "strerror", None) or error
             raise ConfigStoreError(
-                f"Cannot write {self.sidecar}: {error.strerror or error}"
+                f"Cannot write {self.sidecar}: {reason}"
             ) from error
+
+
+def _file_info(data: Any) -> FileInfo | None:
+    """Return the `FileInfo` of saved data, or raise `ConfigStoreError`."""
+    if data is None:
+        return None
+    fields = [field.name for field in dataclasses.fields(FileInfo)]
+    if not isinstance(data, dict) or set(data) != set(fields):
+        raise ConfigStoreError(f"'file' must have the parts {fields}.")
+    is_number = isinstance(data["sequence_length"], int | float) and not (
+        isinstance(data["sequence_length"], bool)
+    )
+    good = (
+        isinstance(data["name"], str)
+        and _is_int(data["num_individuals"])
+        and _is_int(data["num_populations"])
+        and is_number
+    )
+    if not good:
+        raise ConfigStoreError(
+            "'file' must have a name, two counts and a sequence length."
+        )
+    return FileInfo(**data)
 
 
 def _check_name(name: str) -> str:

@@ -378,3 +378,107 @@ def test_every_difference_of_the_file_is_reported():
         "Saved for 3 populations, this file has 4.",
         "Saved for a sequence of length 1000, this file has 2000.",
     ]
+
+
+# A sidecar that was damaged or edited by hand.
+
+
+def edit_entry(store, change):
+    """Save "a" and let `change` edit its entry in the sidecar."""
+    store.save("a", FULL, INFO)
+    data = json.loads(store.sidecar.read_text())
+    change(data["configs"]["a"])
+    store.sidecar.write_text(json.dumps(data))
+
+
+@pytest.mark.parametrize(
+    "file",
+    [
+        {"name": "a", "num_individuals": 1, "num_populations": 1},
+        {**INFO.__dict__, "sequence_length": "1000"},
+        {**INFO.__dict__, "sequence_length": True},
+        {**INFO.__dict__, "num_individuals": 1.5},
+        {**INFO.__dict__, "num_populations": "3"},
+        {**INFO.__dict__, "name": 3},
+        {**INFO.__dict__, "extra": 1},
+        [1, 2],
+    ],
+)
+def test_file_info_of_the_wrong_type_is_refused_when_loading(store, file):
+    edit_entry(store, lambda entry: entry.update(file=file))
+    with pytest.raises(ConfigStoreError, match=r"'a'.*'file'"):
+        store.load("a")
+
+
+def test_file_info_with_an_integer_length_is_accepted(store):
+    edit_entry(
+        store,
+        lambda entry: entry["file"].update(sequence_length=1000),
+    )
+    assert file_notes(store.load("a").file, INFO) == []
+
+
+def test_an_entry_that_is_not_an_object_is_refused(store):
+    store.save("a", FULL)
+    data = json.loads(store.sidecar.read_text())
+    data["configs"]["a"] = [1]
+    store.sidecar.write_text(json.dumps(data))
+    with pytest.raises(ConfigStoreError, match="'a'"):
+        store.load("a")
+
+
+def test_a_sidecar_that_is_not_text_is_refused(store):
+    store.sidecar.write_bytes(b"\xff\xfe\x00{")
+    with pytest.raises(ConfigStoreError, match="is not text"):
+        store.names()
+
+
+def test_a_sidecar_nested_too_deeply_is_refused(store):
+    store.sidecar.write_text("[" * 100_000)
+    with pytest.raises(ConfigStoreError, match=r"Cannot|not valid|nest"):
+        store.names()
+
+
+def test_an_integer_with_too_many_digits_is_refused(store):
+    digits = "9" * 6000
+    store.sidecar.write_text(
+        f'{{"schema": {SCHEMA_VERSION}, "configs": {{}}, "last": {digits}}}'
+    )
+    with pytest.raises(ConfigStoreError, match="not valid JSON"):
+        store.names()
+
+
+@pytest.mark.parametrize("last", [[], {}, 3, True])
+def test_a_last_used_that_is_not_a_name_is_refused(store, last):
+    store.sidecar.write_text(
+        json.dumps({"schema": SCHEMA_VERSION, "configs": {}, "last": last})
+    )
+    with pytest.raises(ConfigStoreError, match="not a name"):
+        store.last_used()
+
+
+def test_a_long_data_file_name_can_still_be_saved(tmp_path):
+    name = "x" * 230 + ".tseda"
+    store = ConfigStore(tmp_path / name)
+    store.save("a", FULL)
+    store.save("a", FULL)
+    assert store.names() == ["a"]
+    assert [p.name for p in tmp_path.iterdir()] == [store.sidecar.name]
+
+
+@pytest.mark.parametrize(
+    ("huge", "message"),
+    [
+        (SelectionDescription(assignments={1: 10**5000}), "Cannot write"),
+        (SelectionDescription(overrides={10**5000: True}), "cannot be saved"),
+    ],
+)
+def test_a_value_that_cannot_be_written_is_an_error_and_leaves_no_file(
+    store, tmp_path, huge, message
+):
+    store.save("a", FULL)
+    before = store.sidecar.read_text()
+    with pytest.raises(ConfigStoreError, match=message):
+        store.save("b", huge)
+    assert store.sidecar.read_text() == before
+    assert [p.name for p in tmp_path.iterdir()] == [store.sidecar.name]
