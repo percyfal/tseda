@@ -1,0 +1,256 @@
+"""Tests for the PCA of samples in slices of time."""
+
+import numpy as np
+import pandas as pd
+import pytest
+import tskit
+from scipy.linalg import orthogonal_procrustes
+
+import tseda.compute.pca as pca_module
+from tseda.compute import sample_pca, time_pca, time_slices
+
+# The balanced tree of the `small_ts` fixture: 8 samples at time 0 and
+# internal nodes at times 1, 2 and 3 (the root).
+ALL = {"all": list(range(8))}
+SETS = {"b": [4, 5, 6, 7], "a": [0, 1, 2, 3]}
+
+
+def test_the_slices_are_equal_parts_of_the_time_to_the_oldest_root(small_ts):
+    np.testing.assert_allclose(time_slices(small_ts, 3), [0, 1, 2, 3])
+    np.testing.assert_allclose(time_slices(small_ts, 2), [0, 1.5, 3])
+
+
+def test_a_slice_count_below_one_is_refused(small_ts):
+    with pytest.raises(ValueError, match="at least 1"):
+        time_slices(small_ts, 0)
+
+
+def test_there_is_no_time_to_divide_without_branches():
+    tables = tskit.TableCollection(sequence_length=10)
+    for _ in range(3):
+        tables.nodes.add_row(flags=tskit.NODE_IS_SAMPLE, time=0)
+    with pytest.raises(ValueError, match="no time"):
+        time_slices(tables.tree_sequence(), 2)
+
+
+# `sample_pca` in a window of time.
+
+
+def test_the_branches_of_the_first_slice_are_the_leaf_branches(small_ts):
+    # Between 0 and 1 only the eight leaf branches exist, each of length 1,
+    # so the relatedness is the identity: the centred matrix has seven
+    # equal eigenvalues (the span of 100 times 1), each a seventh of the
+    # total variance.
+    _, eigenvalues, explained = sample_pca(
+        small_ts, ALL, 7, time_window=(0, 1)
+    )
+    np.testing.assert_allclose(eigenvalues, 100.0, rtol=1e-6)
+    np.testing.assert_allclose(explained, 1 / 7, rtol=1e-6)
+
+
+@pytest.mark.parametrize("window", [(0, 2), (1, 3), (1, 2), (2, 10)])
+def test_all_components_explain_the_variance_of_the_window(small_ts, window):
+    # The variance of a window is found from the tree cut at its ends, and
+    # it is the sum of all the eigenvalues that the PCA finds in it.
+    _, _, explained = sample_pca(small_ts, ALL, 7, time_window=window)
+    assert explained.sum() == pytest.approx(1, abs=1e-3)
+
+
+def test_without_centring_the_first_slice_has_eight_equal_shares(small_ts):
+    # The relatedness is 100 times the identity, 8 eigenvalues of 100; the
+    # seven components that are computed share 7/8 of the variance.
+    _, eigenvalues, explained = sample_pca(
+        small_ts, ALL, 7, centre=False, time_window=(0, 1)
+    )
+    np.testing.assert_allclose(eigenvalues, 100.0, rtol=1e-6)
+    np.testing.assert_allclose(explained, 1 / 8, rtol=1e-6)
+
+
+def test_a_window_over_all_time_is_no_window(small_ts):
+    everything = sample_pca(small_ts, SETS, 3)
+    windowed = sample_pca(small_ts, SETS, 3, time_window=(0, 3))
+    np.testing.assert_allclose(everything[1], windowed[1], rtol=1e-6)
+    np.testing.assert_allclose(everything[2], windowed[2], rtol=1e-6)
+
+
+def test_a_window_without_branches_has_no_variance(small_ts):
+    _, _, explained = sample_pca(small_ts, ALL, 2, time_window=(3, 4))
+    assert np.isnan(explained).all()
+
+
+@pytest.mark.parametrize("window", [(1, 1), (2, 1), (-1, 2), (1, 2, 3)])
+def test_a_window_that_is_not_a_start_and_a_later_end_is_refused(
+    small_ts, window
+):
+    with pytest.raises(ValueError, match="time window"):
+        sample_pca(small_ts, ALL, 2, time_window=window)
+
+
+# `time_pca`.
+
+
+def test_each_slice_has_its_times_and_its_own_variance(small_ts):
+    result = time_pca(small_ts, SETS, [0, 1, 2, 3], num_components=2)
+    assert result.slices.to_dict("list") == {
+        "start": [0.0, 1.0, 2.0],
+        "end": [1.0, 2.0, 3.0],
+        "computed": [True, True, True],
+    }
+    assert result.explained.columns.tolist() == ["PC1", "PC2"]
+    assert result.explained.index.tolist() == [0, 1, 2]
+    # The first slice is as above: seven equal shares.
+    np.testing.assert_allclose(result.explained.loc[0], 1 / 7, rtol=1e-6)
+    for number, (start, end) in enumerate([(0, 1), (1, 2), (2, 3)]):
+        expected = sample_pca(small_ts, SETS, 2, time_window=(start, end))
+        np.testing.assert_allclose(
+            result.explained.loc[number], expected[2], rtol=1e-9
+        )
+
+
+def test_the_scores_hold_every_sample_in_every_slice(small_ts):
+    result = time_pca(small_ts, SETS, [0, 1, 2, 3], num_components=2)
+    nodes = [4, 5, 6, 7, 0, 1, 2, 3]
+    assert result.scores.columns.tolist() == ["PC1", "PC2", "set", "slice"]
+    assert result.scores["slice"].tolist() == [0] * 8 + [1] * 8 + [2] * 8
+    assert result.scores.index.tolist() == nodes * 3
+    assert result.scores["set"].tolist() == (["b"] * 4 + ["a"] * 4) * 3
+
+
+def test_without_alignment_a_slice_is_its_own_pca(small_ts):
+    result = time_pca(
+        small_ts, SETS, [0, 1, 2, 3], num_components=2, align=False
+    )
+    own, _, _ = sample_pca(small_ts, SETS, 2, time_window=(1, 2))
+    got = result.scores[result.scores["slice"] == 1]
+    np.testing.assert_allclose(got[["PC1", "PC2"]], own[["PC1", "PC2"]])
+
+
+def test_the_result_is_reproducible(small_ts):
+    first = time_pca(small_ts, SETS, [0, 1, 2, 3], num_components=2)
+    second = time_pca(small_ts, SETS, [0, 1, 2, 3], num_components=2)
+    pd.testing.assert_frame_equal(first.scores, second.scores)
+
+
+def test_a_slice_without_variance_is_reported_and_left_out(small_ts):
+    result = time_pca(small_ts, SETS, [0, 1, 3, 4], num_components=2)
+    assert result.slices["computed"].tolist() == [True, True, False]
+    assert sorted(result.scores["slice"].unique()) == [0, 1]
+    assert result.explained.index.tolist() == [0, 1]
+
+
+def test_with_no_slice_computed_the_tables_are_empty_with_columns(small_ts):
+    result = time_pca(small_ts, SETS, [3, 4, 5], num_components=2)
+    assert result.slices["computed"].tolist() == [False, False]
+    assert result.scores.empty
+    assert result.scores.columns.tolist() == ["PC1", "PC2", "set", "slice"]
+    assert result.explained.empty
+    assert result.explained.columns.tolist() == ["PC1", "PC2"]
+
+
+@pytest.mark.parametrize(
+    "breakpoints", [[], [1], [-1, 1], [0, 2, 2], [0, 2, 1], [[0, 1], [2, 3]]]
+)
+def test_breakpoints_must_be_increasing_from_0_and_at_least_two(
+    small_ts, breakpoints
+):
+    with pytest.raises(ValueError, match=r"[Bb]reakpoints"):
+        time_pca(small_ts, SETS, breakpoints)
+
+
+def test_the_errors_of_the_pca_are_raised(small_ts):
+    with pytest.raises(ValueError, match="only one sample set"):
+        time_pca(small_ts, {"a": [0, 1], "b": [1, 2]}, [0, 1, 2])
+
+
+# Alignment, with crafted scores in place of the PCA of tskit.
+
+REFERENCE = np.array(
+    [[3.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 1.0], [-3.0, -2.0, -1.0]]
+)
+# A rotation by 90 degrees of the first two axes, with the third flipped.
+TURN = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0]])
+
+
+def crafted(monkeypatch, per_slice):
+    """Make `sample_pca` return the given scores for each slice in turn."""
+    calls = iter(per_slice)
+
+    def fake(ts, sample_sets, num_components, centre, seed, window):
+        values = next(calls)
+        scores = pd.DataFrame(
+            values if values is not None else np.zeros((4, 3)),
+            index=[0, 1, 2, 3],
+            columns=["PC1", "PC2", "PC3"],
+        )
+        scores["set"] = ["a", "a", "b", "b"]
+        share = np.full(3, np.nan) if values is None else np.full(3, 0.2)
+        return scores, np.ones(3), share
+
+    monkeypatch.setattr(pca_module, "sample_pca", fake)
+
+
+def test_a_turned_slice_is_turned_back_onto_the_one_before(
+    small_ts, monkeypatch
+):
+    crafted(monkeypatch, [REFERENCE, REFERENCE @ TURN])
+    sets = {"a": [0, 1], "b": [2, 3]}
+    result = time_pca(small_ts, sets, [0, 1, 2], num_components=3)
+    second = result.scores[result.scores["slice"] == 1]
+    np.testing.assert_allclose(
+        second[["PC1", "PC2", "PC3"]], REFERENCE, atol=1e-9
+    )
+
+
+def test_the_turn_is_kept_without_alignment(small_ts, monkeypatch):
+    crafted(monkeypatch, [REFERENCE, REFERENCE @ TURN])
+    sets = {"a": [0, 1], "b": [2, 3]}
+    result = time_pca(small_ts, sets, [0, 1, 2], num_components=3, align=False)
+    second = result.scores[result.scores["slice"] == 1]
+    np.testing.assert_allclose(second[["PC1", "PC2", "PC3"]], REFERENCE @ TURN)
+
+
+def test_alignment_keeps_the_distances_in_a_slice(small_ts, monkeypatch):
+    shape = REFERENCE * np.array([1.0, 0.5, 2.0])
+    crafted(monkeypatch, [REFERENCE, shape @ TURN])
+    sets = {"a": [0, 1], "b": [2, 3]}
+    result = time_pca(small_ts, sets, [0, 1, 2], num_components=3)
+    second = result.scores[result.scores["slice"] == 1]
+    got = second[["PC1", "PC2", "PC3"]].to_numpy()
+    np.testing.assert_allclose(
+        np.linalg.norm(got[0] - got[1]), np.linalg.norm(shape[0] - shape[1])
+    )
+
+
+def test_a_slice_is_aligned_to_the_last_slice_that_was_computed(
+    small_ts, monkeypatch
+):
+    crafted(monkeypatch, [REFERENCE, None, REFERENCE @ TURN])
+    sets = {"a": [0, 1], "b": [2, 3]}
+    result = time_pca(small_ts, sets, [0, 1, 2, 3], num_components=3)
+    assert result.slices["computed"].tolist() == [True, False, True]
+    third = result.scores[result.scores["slice"] == 2]
+    np.testing.assert_allclose(
+        third[["PC1", "PC2", "PC3"]], REFERENCE, atol=1e-9
+    )
+
+
+def test_each_slice_is_aligned_to_the_aligned_slice_before_it(
+    small_ts, monkeypatch
+):
+    # The shape changes from slice to slice, so aligning to the slice
+    # before, or to the first one, gives different coordinates.
+    second = (REFERENCE * np.array([1.0, 0.5, 1.0])) @ TURN
+    third = (REFERENCE * np.array([1.0, 0.5, 0.2])) @ TURN.T
+    crafted(monkeypatch, [REFERENCE, second, third])
+
+    def aligned_to(values, reference):
+        rotation, _ = orthogonal_procrustes(values, reference)
+        return values @ rotation
+
+    after_first = aligned_to(second, REFERENCE)
+    expected = aligned_to(third, after_first)
+    assert not np.allclose(expected, aligned_to(third, REFERENCE))
+    sets = {"a": [0, 1], "b": [2, 3]}
+    result = time_pca(small_ts, sets, [0, 1, 2, 3], num_components=3)
+    got = result.scores[result.scores["slice"] == 2]
+    np.testing.assert_allclose(got[["PC1", "PC2", "PC3"]], expected, atol=1e-9)

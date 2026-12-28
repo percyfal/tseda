@@ -26,7 +26,7 @@ from .edges import (
 )
 from .geo import lonlat_to_mercator, mercator_extent
 from .individuals import individual_populations
-from .pca import sample_pca
+from .pca import TimePCA, sample_pca, time_pca, time_slices
 from .stats import (
     ONEWAY_STATS,
     PAIRWISE_STATS,
@@ -46,6 +46,7 @@ __all__ = [
     "ONEWAY_STATS",
     "PAIRWISE_STATS",
     "Clustering",
+    "TimePCA",
     "add_default_individuals_and_population",
     "assign_lanes",
     "cluster_matrix",
@@ -72,6 +73,8 @@ __all__ = [
     "sample_set_pairs",
     "silverman_bandwidth",
     "time_breaks",
+    "time_pca",
+    "time_slices",
     "tree_index_at",
     "tree_indices",
     "violin_outlines",
