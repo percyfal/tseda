@@ -388,6 +388,58 @@ counts = EdgePlot(ts=dated, max_edges=500, height=350)
 pn.Row(counts.controls, counts)
 ```
 
+## PCA over time
+
+`TimePCAPlot` shows the principal components of the samples in slices of
+time: one scatter plot per slice, in which a point is a sample, coloured by
+sample set. A slice uses only the part of the branches that lies inside it,
+so the slices show how the structure of the samples looked further and
+further back in time. By default there are four equal slices of the time
+from 0 to the oldest root; the time is in generations here, as the test file
+is dated:
+
+```{python }
+from tseda.plots import TimePCAPlot
+
+over_time = TimePCAPlot(
+    ts=dated, sample_sets=dated_sets, names=dated_names, height=260
+)
+pn.Row(over_time.controls, over_time)
+```
+
+A PCA can flip or rotate its axes from one slice to the next, so by default
+each slice is rotated and reflected to be as close as possible to the one
+before it (`align`, a Procrustes analysis of all the components). The slices
+then share their axes, which are labelled "Axis 1" and "Axis 2" and have no
+percentage of variance, since they are mixtures of the components of the
+slice. The caption lists the variance that the components of each slice
+explain before the alignment. With `align=False` every slice is its own PCA,
+with its own axes and percentages.
+
+Samples that share a lineage in a slice have the same coordinates, so points
+of different sample sets can lie on top of each other; they are partly
+transparent (`alpha`) to show it. A slice in which the samples do not differ
+shows a message in place of the plot, as does a slice that has fewer
+components than the axes need when it is not aligned. `breakpoints` give the
+slices explicitly and replace `num_slices`:
+
+```{python }
+explicit = TimePCAPlot(
+    ts=dated,
+    sample_sets=dated_sets,
+    names=dated_names,
+    breakpoints=[0, 500, 2_000, 10_000],
+    align=False,
+    columns=3,
+    height=260,
+)
+explicit
+```
+
+The components of the slices are computed again only when the sample sets,
+the slices or an option of the analysis change; colours, the axes that are
+shown, the opacity and the layout redraw the plot without computing again.
+
 ## Conclusion
 
 This notebook shows the basic functionality of the `tseda` plots.

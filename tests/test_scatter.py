@@ -4,6 +4,7 @@ import holoviews as hv
 import pandas as pd
 import panel as pn
 import pytest
+from bokeh import plotting
 
 from tseda.widgets import Scatter
 
@@ -137,3 +138,31 @@ def test_a_new_alpha_updates_the_pane(df):
 def test_an_alpha_outside_zero_and_one_is_refused(df, alpha):
     with pytest.raises(ValueError, match="alpha"):
         make(df, alpha=alpha)
+
+
+def test_the_axes_are_linked_by_default_and_the_option_reaches_the_pane(df):
+    widget = make(df)
+    assert widget.linked_axes is True
+    assert widget.__panel__().linked_axes is True
+    alone = make(df, linked_axes=False)
+    assert alone.__panel__().linked_axes is False
+    widget.linked_axes = False
+    assert widget.__panel__().linked_axes is False
+
+
+def test_scatters_that_are_not_linked_have_ranges_of_their_own(df):
+    first, second = make(df, linked_axes=False), make(df, linked_axes=False)
+    ranges = [
+        f.x_range
+        for f in pn.Row(first, second)
+        .get_root()
+        .select({"type": plotting.figure})
+    ]
+    assert len({id(r) for r in ranges}) == 2
+    linked = [
+        f.x_range
+        for f in pn.Row(make(df), make(df))
+        .get_root()
+        .select({"type": plotting.figure})
+    ]
+    assert len({id(r) for r in linked}) == 1

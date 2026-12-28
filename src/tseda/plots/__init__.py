@@ -26,6 +26,7 @@ from .map import MapPlot
 from .pca import PCAPlot
 from .stats import MultiwayStatsPlot, OnewayStatsPlot
 from .structure import FstPlot, GNNClusterPlot
+from .time_pca import TimePCAPlot
 from .trees import TreePlot
 from .windowed_coalescence import WindowedCoalescencePlot
 
@@ -44,6 +45,7 @@ __all__ = [
     "PCAPlot",
     "RecolorsInPlace",
     "SampleSetsPlot",
+    "TimePCAPlot",
     "TreePlot",
     "TreeSequencePlot",
     "WindowedCoalescencePlot",
