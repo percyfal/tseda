@@ -8,7 +8,7 @@ from tseda import app
 from tseda.config_card import ConfigCard, file_info, new_problems
 from tseda.model import TSModel
 from tseda.selection import SelectionDescription
-from tseda.selection_store import ConfigStore, FileInfo
+from tseda.selection_store import ConfigStore, ConfigStoreError, FileInfo
 
 
 @pytest.fixture
@@ -255,6 +255,115 @@ def test_choices_that_the_selection_refuses_are_a_message(
     assert "could not be applied: no" in text(card)
 
 
+def save_for_another_session(store, name):
+    """Save a configuration as a second session would."""
+    store.save(name, SelectionDescription(), FileInfo("x.tseda", 1, 1, 1.0))
+
+
+def test_a_failed_save_still_shows_what_another_session_saved(
+    card, store, monkeypatch
+):
+    save_as(card, "a")
+    save_for_another_session(store, "theirs")
+    monkeypatch.setattr(
+        store,
+        "save",
+        lambda *args: (_ for _ in ()).throw(
+            ConfigStoreError("Cannot write it")
+        ),
+    )
+    save_as(card, "b")
+    assert list(card.select.options) == ["a", "theirs"]
+    assert card.select.value == "a"
+    assert "Cannot write it" in text(card)
+
+
+def test_a_configuration_that_is_not_loaded_refreshes_the_list(
+    card, ds, store
+):
+    save_as(card, "a")
+    store.save(
+        "clash",
+        SelectionDescription(
+            added_sets={
+                9000: (ds.selection.base_sample_sets["name"].iloc[0], "red")
+            },
+            assignments={int(ds.selection.base_individuals.index[-1]): 9000},
+        ),
+    )
+    save_for_another_session(store, "theirs")
+    card.select.value = "clash"
+    load(card)
+    assert "was not loaded" in text(card)
+    assert "theirs" in card.select.options
+    assert card.select.value == "clash"
+
+
+def test_a_view_that_fails_to_follow_still_refreshes_the_list(card, ds, store):
+    save_as(card, "a")
+    save_for_another_session(store, "theirs")
+
+    def fail(event):
+        raise RuntimeError("a view broke")
+
+    make_choices(ds.selection)
+    ds.selection.param.watch(fail, "version")
+    load(card, "a")
+    assert "failed to follow" in text(card)
+    assert "theirs" in card.select.options
+
+
+def test_a_refresh_keeps_the_chosen_name(card, store):
+    save_as(card, "a")
+    save_as(card, "b")
+    card.select.value = "a"
+    save_for_another_session(store, "theirs")
+    card._refresh()
+    assert card.select.value == "a"
+
+
+# An id that does not fit the table of the data.
+
+
+def save_big_id(card, ds, store, name="big"):
+    individual = int(ds.selection.base_individuals.index[0])
+    store.save(
+        name,
+        SelectionDescription(
+            added_sets={2**63: ("huge", "#ff0000")},
+            assignments={individual: 2**63},
+        ),
+    )
+    card._refresh()
+
+
+def test_an_id_that_does_not_fit_is_a_message_and_changes_nothing(
+    card, ds, store
+):
+    save_as(card, "a")
+    save_big_id(card, ds, store)
+    store.use("a")
+    before = ds.selection.description
+    load(card, "big")
+    assert ds.selection.description == before
+    assert card.message.alert_type == "danger"
+    assert "'big' was not loaded" in text(card)
+    assert "cannot be used" in text(card)
+    assert store.last_used() == "a"
+
+
+def test_an_id_that_does_not_fit_does_not_stop_the_start(card, ds, store):
+    save_big_id(card, ds, store)
+    store.use("big")
+    before = ds.selection.description
+    fresh = ConfigCard(
+        selection=ds.selection, store=store, file=file_info(ds.tsm)
+    )
+    assert fresh.load_last() is False
+    assert ds.selection.description == before
+    assert "cannot be used" in text(fresh)
+
+
 # Deleting.
 
 
@@ -397,10 +506,33 @@ def test_only_the_individuals_page_shows_the_card(datafile):
     ]
 
 
-def test_the_pages_are_built_after_the_last_one_is_loaded(datafile):
+def test_the_tables_of_a_session_have_the_set_that_was_loaded(datafile):
     first = app.create_app(TSModel(datafile))
     set_id = make_choices(first.datastore.selection, "early")
     save_as(first.config_card, "mine")
     second = app.create_app(TSModel(datafile))
-    table = second.datastore.sample_sets_table.table
-    assert set_id in table.index
+    assert set_id in second.datastore.sample_sets_table.table.index
+
+
+def test_the_last_one_is_loaded_before_the_first_page_is_built(
+    datafile, monkeypatch
+):
+    first = app.create_app(TSModel(datafile))
+    make_choices(first.datastore.selection)
+    save_as(first.config_card, "mine")
+    events = []
+    original = ConfigCard.load_last
+
+    def load_last(self):
+        events.append("load")
+        return original(self)
+
+    class Spy(app.vpages.PAGES[0]):
+        def __init__(self, **params):
+            events.append("page")
+            super().__init__(**params)
+
+    monkeypatch.setattr(ConfigCard, "load_last", load_last)
+    monkeypatch.setattr(app.vpages, "PAGES", [Spy, *app.vpages.PAGES[1:]])
+    app.create_app(TSModel(datafile))
+    assert events == ["load", "page"]

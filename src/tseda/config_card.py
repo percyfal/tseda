@@ -188,9 +188,9 @@ class ConfigCard(Viewer):
             replaced = name in self.store.names()
             self.store.save(name, self.selection.description, self.file)
         except ConfigStoreError as error:
-            self._show("warning", [str(error)])
+            self._fail("warning", [str(error)])
             return
-        self._refresh(choose=name.strip())
+        self._refresh(choose=name)
         verb = "Replaced" if replaced else "Saved"
         self._show("success", [f"{verb} the configuration {name!r}."])
 
@@ -210,8 +210,7 @@ class ConfigCard(Viewer):
         try:
             self.store.delete(name)
         except ConfigStoreError as error:
-            self._show("danger", [str(error)])
-            self._refresh()
+            self._fail("danger", [str(error)])
             return
         self._refresh()
         self._show("success", [f"Deleted the configuration {name!r}."])
@@ -230,25 +229,27 @@ class ConfigCard(Viewer):
         try:
             saved = self.store.load(name)
         except ConfigStoreError as error:
-            self._show("danger", [str(error)])
-            self._refresh()
+            self._fail("danger", [str(error)])
             return False
-        fitted, notes = fit(
-            saved.description,
-            self.selection.base_individuals.index,
-            self.selection.base_sample_sets.index,
-        )
-        notes += file_notes(saved.file, self.file)
-        problems = new_problems(fitted, self.selection)
-        if problems:
-            self._show(
-                "danger",
-                [f"The configuration {name!r} was not loaded.", *problems],
+        not_loaded = f"The configuration {name!r} was not loaded."
+        try:
+            fitted, notes = fit(
+                saved.description,
+                self.selection.base_individuals.index,
+                self.selection.base_sample_sets.index,
             )
+            notes += file_notes(saved.file, self.file)
+            problems = new_problems(fitted, self.selection)
+        except (OverflowError, ValueError, TypeError) as error:
+            # For example an id that does not fit the table of the data.
+            self._fail("danger", [not_loaded, f"It cannot be used: {error}"])
+            return False
+        if problems:
+            self._fail("danger", [not_loaded, *problems])
             return False
         failure = self._apply(fitted)
         if failure is not None:
-            self._show("danger", [failure])
+            self._fail("danger", [failure])
             return False
         self._remember(name, notes)
         start = " (used last)" if opening else ""
@@ -288,8 +289,23 @@ class ConfigCard(Viewer):
     # What the card shows
     # ------------------------------------------------------------------
 
+    def _fail(self, kind: str, lines: list[str]) -> None:
+        """Show a message about a failed action, after reading the names.
+
+        The list is read again first, so that it is not stale after a
+        failure, and its own message does not replace the one of the action.
+        """
+        self._refresh()
+        self._show(kind, lines)
+
     def _refresh(self, choose: str | None = None) -> None:
-        """Show the saved names in the list, choosing one."""
+        """Show the saved names in the list.
+
+        Args:
+            choose: The name to choose. Without it the name that is chosen
+                stays if it still exists, else the one used last is chosen.
+        """
+        current = self.select.value
         try:
             names = self.store.names()
             last = self.store.last_used()
@@ -297,7 +313,9 @@ class ConfigCard(Viewer):
             self._show("danger", [str(error)])
             names, last = [], None
         self.select.options = names
-        wanted = choose if choose in names else last
+        wanted = choose if choose in names else current
+        if wanted not in names:
+            wanted = last
         self.select.value = wanted if wanted in names else None
         for button in (self.load_button, self.delete_button):
             button.disabled = not names
