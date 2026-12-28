@@ -75,6 +75,10 @@ def _title_of(ts: tskit.TreeSequence, start: float, end: float) -> str:
         first, last = _time_text(start, extra), _time_text(end, extra)
         if first != last:
             break
+    else:
+        # Neighbouring floats: only the shortest text that rounds to each
+        # of them tells them apart.
+        first, last = repr(float(start)), repr(float(end))
     text = f"{first} - {last}"
     if ts.time_units in _UNITLESS:
         return text

@@ -1,5 +1,7 @@
 """Tests for the PCA plot in slices of time, which needs no datastore."""
 
+import math
+
 import numpy as np
 import pandas as pd
 import panel as pn
@@ -471,6 +473,16 @@ def test_titles_have_decimals_only_where_the_ends_need_them(
     small_ts, start, end, title
 ):
     assert module._title_of(small_ts, start, end) == title
+
+
+@pytest.mark.parametrize("start", [1.0, 0.1, 100.0, 12345.678])
+def test_neighbouring_floats_get_titles_that_differ(small_ts, start):
+    end = math.nextafter(start, math.inf)
+    title = module._title_of(small_ts, start, end)
+    first, last = title.split(" - ")
+    assert first != last
+    assert float(first) == start
+    assert float(last) == end
 
 
 def test_invalid_input_is_refused_also_with_too_few_samples(small_ts):
