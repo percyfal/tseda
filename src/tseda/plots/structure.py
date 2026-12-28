@@ -22,8 +22,11 @@ GNN_CLUSTER_ORDER_TEXT = (
     "dendrogram on the left."
 )
 GNN_ZSCORE_TEXT = (
-    " Each column is a Z-score of its own values, and the rows are "
-    "clustered on the Z-scores, as in Fig. 4 of Kelleher et al. (2019)."
+    " Each column is a Z-score of its own values, as in Fig. 4 of "
+    "Kelleher et al. (2019)."
+)
+GNN_ZSCORE_CLUSTER_TEXT = (
+    " The rows are clustered on the Z-scores, as in that figure."
 )
 
 FST_TEXT = (
@@ -227,7 +230,10 @@ class GNNClusterPlot(_MatrixPlot):
 
     def _caption(self) -> str:
         text = super()._caption()
-        return text + (GNN_ZSCORE_TEXT if self.zscore else "")
+        if not self.zscore:
+            return text
+        text += GNN_ZSCORE_TEXT
+        return text + (GNN_ZSCORE_CLUSTER_TEXT if self.cluster else "")
 
 
 class FstPlot(_MatrixPlot):

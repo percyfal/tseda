@@ -192,3 +192,37 @@ def test_every_method_orders_all_rows_once(method):
     result = cluster_matrix(DISTANCES, method=method, precomputed=True)
     assert isinstance(result, Clustering)
     assert sorted(result.order) == [0, 1, 2, 3]
+
+
+NEGATIVE = [[0.0, -0.2, -0.2], [-0.2, 0.0, -0.2], [-0.2, -0.2, 0.0]]
+
+
+def test_negative_distances_are_taken_as_zero():
+    data = pd.DataFrame(NEGATIVE, index=list("abc"), columns=list("abc"))
+    result = cluster_matrix(data, precomputed=True)
+    assert sorted(result.order) == [0, 1, 2]
+    assert (result.segments[["height0", "height1"]] == 0).all().all()
+
+
+def test_a_negative_distance_clusters_as_a_zero_one():
+    negative = pd.DataFrame(
+        [
+            [0, -0.3, 0.8, 0.8],
+            [-0.3, 0, 0.8, 0.8],
+            [0.8, 0.8, 0, 0.1],
+            [0.8, 0.8, 0.1, 0],
+        ],
+        index=list("abcd"),
+        columns=list("abcd"),
+    )
+    clipped = negative.clip(lower=0)
+    expected = cluster_matrix(clipped, precomputed=True)
+    got = cluster_matrix(negative, precomputed=True)
+    assert got.order == expected.order
+    pd.testing.assert_frame_equal(got.segments, expected.segments)
+
+
+def test_the_matrix_is_not_changed_by_the_clustering():
+    data = pd.DataFrame(NEGATIVE)
+    cluster_matrix(data, precomputed=True)
+    assert data.to_numpy().min() == -0.2

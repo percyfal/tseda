@@ -62,7 +62,9 @@ def cluster_matrix(
             `METHODS`. "ward" needs euclidean distances, so it cannot be
             used with `precomputed`.
         precomputed: Whether `matrix` is a square matrix of distances
-            between its rows.
+            between its rows. A negative value (an Fst estimate can be
+            negative) is taken as 0 for the clustering; `matrix` is not
+            changed.
 
     Returns:
         The order of the rows and the segments of the dendrogram. With no
@@ -116,12 +118,16 @@ def cluster_matrix(
 
 
 def _symmetric_distances(values: np.ndarray) -> np.ndarray:
-    """Return a symmetric matrix of finite distances with a zero diagonal."""
+    """Return a symmetric matrix of finite, non-negative distances.
+
+    The diagonal is zero, and a negative value is taken as 0, as `scipy`
+    refuses negative distances.
+    """
     finite = np.isfinite(values)
     off_diagonal = ~np.eye(len(values), dtype=bool)
     largest = values[finite & off_diagonal].max(initial=0.0)
     filled = np.where(finite, values, largest)
-    symmetric = (filled + filled.T) / 2
+    symmetric = np.clip((filled + filled.T) / 2, 0.0, None)
     np.fill_diagonal(symmetric, 0.0)
     return symmetric
 

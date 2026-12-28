@@ -336,6 +336,18 @@ def test_the_caption_tells_about_the_options(small_ts):
     assert "dendrogram" not in texts_of(plot)[0]
 
 
+def test_the_caption_claims_no_clustering_when_it_is_off(small_ts):
+    plot = GNNClusterPlot(
+        ts=small_ts, sample_sets=SETS, names=NAMES, zscore=True, cluster=False
+    )
+    text = texts_of(plot)[0]
+    assert "Z-score of its own values" in text
+    assert "clustered" not in text
+    assert "dendrogram" not in text
+    plot.cluster = True
+    assert "rows are clustered on the Z-scores" in texts_of(plot)[0]
+
+
 def test_the_fst_caption_tells_about_the_clustering(small_ts):
     plot = FstPlot(ts=small_ts, sample_sets=SETS, names=NAMES)
     assert "dendrogram" in texts_of(plot)[0]
@@ -365,3 +377,22 @@ def test_the_controls_of_the_fst_plot_hold_the_clustering_only(small_ts):
     assert set(widgets) == {"Cluster"}
     widgets["Cluster"].value = False
     assert plot.cluster is False
+
+
+def test_the_fst_plot_draws_negative_estimates_and_keeps_their_values(
+    small_ts, monkeypatch
+):
+    labels = ["b", "a", "c"]
+    table = pd.DataFrame(
+        [[0.0, -0.2, -0.2], [-0.2, 0.0, -0.2], [-0.2, -0.2, 0.0]],
+        index=labels,
+        columns=labels,
+    )
+    monkeypatch.setattr(
+        "tseda.plots.structure.fst_matrix",
+        lambda ts, sample_sets: table.copy(),
+    )
+    sets = {"b": [0, 1], "a": [2, 3], "c": [4, 5]}
+    plot = FstPlot(ts=small_ts, sample_sets=sets)
+    assert plot.heatmap.dendrogram is not None
+    assert plot.data().to_numpy().min() == -0.2
