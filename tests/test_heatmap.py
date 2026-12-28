@@ -319,3 +319,11 @@ def test_two_heatmaps_in_one_layout_zoom_each_its_own_dendrogram(df):
             is tree_of(widget).y_range
         ]
         assert len(linked) == 1
+
+
+def test_a_dendrogram_with_all_heights_zero_has_a_range_with_a_width(df):
+    flat = SEGMENTS.assign(height0=0.0, height1=0.0)
+    widget = Heatmap(data=df, dendrogram=flat)
+    x_range = tree_of(widget).x_range
+    assert x_range.start > x_range.end == 0
+    assert tree_of(widget).renderers[0].data_source.data["height0"].max() == 0

@@ -158,6 +158,9 @@ class Heatmap(HasHeight, HasTitle, Viewer):
                 int(np.ceil(segments[["position0", "position1"]].max().max())),
             )
             top = float(segments[["height0", "height1"]].max().max())
+            if top <= 0:
+                # All rows are at distance 0: the range needs a width.
+                top = 1.0
         else:
             top = 1.0
         figure = bokeh_figure(
