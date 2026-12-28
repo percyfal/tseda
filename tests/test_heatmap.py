@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 import panel as pn
 import pytest
+from bokeh import plotting
 
 from tseda.widgets import Heatmap
 
@@ -247,3 +248,51 @@ def test_the_dendrogram_of_an_empty_table_is_drawn_without_rows():
 def test_a_heatmap_with_a_dendrogram_renders_to_bokeh_models(df):
     widget = Heatmap(data=df, dendrogram=SEGMENTS)
     assert pn.panel(widget).get_root() is not None
+
+
+def heatmap_figure(widget):
+    """Return the Bokeh figure of the heatmap, once it is rendered."""
+    root = pn.panel(widget).get_root()
+    figures = [
+        model
+        for model in root.select({"type": plotting.figure})
+        if model is not tree_of(widget)
+        and getattr(model.x_range, "factors", None)
+    ]
+    assert len(figures) == 1
+    return figures[0]
+
+
+def test_zooming_the_heatmap_vertically_zooms_the_dendrogram(df):
+    widget = Heatmap(data=df, dendrogram=SEGMENTS)
+    figure = heatmap_figure(widget)
+    callbacks = figure.y_range.js_property_callbacks
+    assert set(callbacks) == {"change:start", "change:end"}
+    for callback in callbacks.values():
+        assert callback[0].args["source"] is figure.y_range
+        assert callback[0].args["target"] is tree_of(widget).y_range
+
+
+def test_resetting_the_heatmap_resets_the_dendrogram(df):
+    widget = Heatmap(data=df, dendrogram=SEGMENTS)
+    figure = heatmap_figure(widget)
+    (callback,) = figure.js_event_callbacks["reset"]
+    assert callback.args["target"] is tree_of(widget).y_range
+    y_range = tree_of(widget).y_range
+    assert (y_range.reset_start, y_range.reset_end) == (0, 2)
+
+
+def test_a_new_dendrogram_is_linked_to_the_heatmap_again(df):
+    widget = Heatmap(data=df, dendrogram=SEGMENTS)
+    widget.dendrogram = SEGMENTS.copy()
+    figure = heatmap_figure(widget)
+    target = figure.y_range.js_property_callbacks["change:start"][0].args[
+        "target"
+    ]
+    assert target is tree_of(widget).y_range
+
+
+def test_a_heatmap_without_a_dendrogram_has_no_links(df):
+    figure = heatmap_figure(Heatmap(data=df))
+    assert not figure.y_range.js_property_callbacks
+    assert not figure.js_event_callbacks
