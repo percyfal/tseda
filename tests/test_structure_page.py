@@ -157,10 +157,16 @@ def test_the_structure_page_shows_the_pca_and_its_options(ds):
         "PCA",
     ]
     cards = [c for c in page.sidebar() if isinstance(c, pn.Card)]
-    assert [card.title for card in cards] == ["PCA options"]
-    controls = cards[0][0]
-    assert isinstance(controls, pn.Param)
-    assert controls.object is page.pca.plot
+    assert [card.title for card in cards] == [
+        "GNN cluster plot options",
+        "Fst options",
+        "PCA options",
+    ]
+    for card, plot in zip(
+        cards, (page.gnn.plot, page.fst.plot, page.pca.plot), strict=True
+    ):
+        assert card[0].object is plot
+    assert isinstance(cards[2][0], pn.Param)
 
 
 def colour_of(page, name):
@@ -294,3 +300,38 @@ def test_a_page_is_left_alone_after_it_is_hidden(ds, page_class):
     holder[:] = [pn.pane.Markdown("another page")]
     ds.selection.rename_sample_set(first_set(ds), "Second")
     assert builds == [1]  # hidden: left alone
+
+
+def widget_named(holder, name):
+    return next(w for w in holder.select(pn.widgets.Widget) if w.name == name)
+
+
+def test_the_options_in_the_sidebar_drive_the_gnn_and_fst_plots(ds):
+    page = StructurePage(datastore=ds)
+    cards = [c for c in page.sidebar() if isinstance(c, pn.Card)]
+    gnn, fst = cards[0], cards[1]
+    widget_named(gnn, "Zscore").value = True
+    assert page.gnn.plot.zscore is True
+    widget_named(gnn, "Cluster").value = False
+    assert page.gnn.plot.cluster is False
+    widget_named(fst, "Cluster").value = False
+    assert page.fst.plot.cluster is False
+
+
+def test_the_gnn_and_fst_views_draw_the_dendrogram_by_default(ds):
+    page = StructurePage(datastore=ds)
+    page.gnn.__panel__()
+    page.fst.__panel__()
+    assert page.gnn.plot.heatmap.dendrogram is not None
+    assert page.fst.plot.heatmap.dendrogram is not None
+
+
+def test_a_shown_gnn_view_keeps_its_options_when_the_selection_changes(ds):
+    page = StructurePage(datastore=ds)
+    layout = page.gnn.__panel__()
+    layout.get_root()
+    page.gnn.plot.zscore = True
+    first = next(iter(ds.selection.sample_sets_of()))
+    ds.selection.rename_sample_set(first, "Renamed")
+    assert page.gnn.plot.zscore is True
+    assert "Renamed" in page.gnn.plot.heatmap.data.columns

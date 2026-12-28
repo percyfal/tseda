@@ -5,6 +5,7 @@ plotting, hold no state and know nothing about Panel or the datastore.
 """
 
 from .annotations import assign_lanes, read_annotations
+from .cluster import Clustering, cluster_matrix
 from .coalescence import (
     pair_coalescence_rate,
     relative_cross_rate,
@@ -45,8 +46,10 @@ from .trees import node_css, sample_nodes, tree_index_at, tree_indices
 __all__ = [
     "ONEWAY_STATS",
     "PAIRWISE_STATS",
+    "Clustering",
     "add_default_individuals_and_population",
     "assign_lanes",
+    "cluster_matrix",
     "curve_labels",
     "density",
     "edge_coverage",

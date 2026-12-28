@@ -204,14 +204,32 @@ Assign `None` to `annotations` to remove the track.
 
 `GNNClusterPlot` and `FstPlot` show population structure as heatmaps with
 one row and one column per sample set: the mean GNN proportions between the
-sets, and $F_{st}$. They have no options; give them other sample sets or
-names and they redraw:
+sets, and $F_{st}$. Give them other sample sets or names and they redraw.
+The sets are ordered by hierarchical clustering (average linkage) of the
+rows, and a dendrogram beside the rows shows how they cluster. The clustering
+uses the euclidean distances between the rows of the GNN matrix, and the
+$F_{st}$ values themselves as distances. Untick `Cluster` (`cluster=False`)
+for the order of the sample sets, with the rows of the GNN plot by name:
 
 ```{python }
-pn.Row(
-    GNNClusterPlot(ts=ts, sample_sets=sample_sets, names=names),
-    FstPlot(ts=ts, sample_sets=sample_sets, names=names),
-)
+gnn = GNNClusterPlot(ts=ts, sample_sets=sample_sets, names=names)
+fst = FstPlot(ts=ts, sample_sets=sample_sets, names=names)
+pn.Row(pn.Column(gnn.controls, fst.controls, width=240), gnn, fst)
+```
+
+With `zscore=True` each column of the GNN matrix is first expressed as a Z
+score of its own values, and the rows are clustered on the Z scores. This
+is the normalisation of Fig. 4 of Kelleher et al. (2019), where individuals
+rather than sample sets are the rows; the paper does not say which linkage
+and distance it used, so these are our choices.
+
+Kelleher J, Wong Y, Wohns AW, Fadil C, Albers PK, McVean G (2019). Inferring
+whole-genome histories in large population datasets. *Nature Genetics*
+51(9):1330-1338.
+[doi:10.1038/s41588-019-0483-y](https://doi.org/10.1038/s41588-019-0483-y)
+
+```{python }
+GNNClusterPlot(ts=ts, sample_sets=sample_sets, names=names, zscore=True)
 ```
 
 `MapPlot` shows the sampling locations of individuals on map tiles. Give it
