@@ -106,3 +106,34 @@ def test_the_legend_title_and_plot_title_can_be_set(df):
         hv.renderer("bokeh").get_plot(make(df).scatter()).state.title.text
         == ""
     )
+
+
+def alphas(widget):
+    """Return the opacity that the Bokeh glyphs of a widget are drawn with."""
+    figure = hv.renderer("bokeh").get_plot(widget.scatter()).state
+    return [r.glyph.fill_alpha for r in figure.renderers]
+
+
+def test_the_points_are_opaque_by_default(df):
+    assert make(df).alpha == 1.0
+    assert alphas(make(df)) == [1.0, 1.0]
+
+
+def test_the_alpha_reaches_the_points_of_every_group(df):
+    assert alphas(make(df, alpha=0.4)) == [0.4, 0.4]
+
+
+def test_a_new_alpha_updates_the_pane(df):
+    widget = make(df)
+    pane = widget.__panel__()
+    before = pane.object
+    widget.alpha = 0.25
+    assert pane.object is not before
+    figure = hv.renderer("bokeh").get_plot(pane.object).state
+    assert [r.glyph.fill_alpha for r in figure.renderers] == [0.25, 0.25]
+
+
+@pytest.mark.parametrize("alpha", [-0.1, 1.5])
+def test_an_alpha_outside_zero_and_one_is_refused(df, alpha):
+    with pytest.raises(ValueError, match="alpha"):
+        make(df, alpha=alpha)

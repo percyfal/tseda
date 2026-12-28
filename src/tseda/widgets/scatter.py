@@ -65,6 +65,14 @@ class Scatter(HasHeight, HasLegendPosition, HasTitle, Viewer):
     xlabel = param.String(default="", doc="x axis label; default the column")
     ylabel = param.String(default="", doc="y axis label; default the column")
     size = param.Integer(default=8, bounds=(1, None), doc="Size of a point")
+    alpha = param.Number(
+        default=1.0,
+        bounds=(0.0, 1.0),
+        doc=(
+            "Opacity of the points, from 0 (invisible) to 1. Below 1 points "
+            "that lie on top of each other show as a darker mix."
+        ),
+    )
 
     def __init__(self, **params):
         """Create the widget and draw the initial plot."""
@@ -87,6 +95,7 @@ class Scatter(HasHeight, HasLegendPosition, HasTitle, Viewer):
         "ylabel",
         "height",
         "size",
+        "alpha",
         watch=True,
     )
     def _update(self) -> None:
@@ -120,7 +129,12 @@ class Scatter(HasHeight, HasLegendPosition, HasTitle, Viewer):
                 kdims=kdims,
                 vdims=vdims,
                 label=name,
-            ).opts(color=color, size=self.size, tools=["hover"])
+            ).opts(
+                color=color,
+                size=self.size,
+                alpha=self.alpha,
+                tools=["hover"],
+            )
             for name, color in zip(names, colors, strict=True)
         }
         return self._overlay(elements)
