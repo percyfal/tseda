@@ -95,6 +95,8 @@ def test_each_slice_has_its_times_and_its_own_variance(small_ts):
         "start": [0.0, 1.0, 2.0],
         "end": [1.0, 2.0, 3.0],
         "computed": [True, True, True],
+        # The last slice has two lineages: one component with variance.
+        "num_components": [2, 2, 1],
     }
     assert result.explained.columns.tolist() == ["PC1", "PC2"]
     assert result.explained.index.tolist() == [0, 1, 2]
@@ -103,7 +105,7 @@ def test_each_slice_has_its_times_and_its_own_variance(small_ts):
     for number, (start, end) in enumerate([(0, 1), (1, 2), (2, 3)]):
         expected = sample_pca(small_ts, SETS, 2, time_window=(start, end))
         np.testing.assert_allclose(
-            result.explained.loc[number], expected[2], rtol=1e-9
+            result.explained.loc[number], expected[2], rtol=1e-9, atol=1e-12
         )
 
 
@@ -254,3 +256,67 @@ def test_each_slice_is_aligned_to_the_aligned_slice_before_it(
     result = time_pca(small_ts, sets, [0, 1, 2, 3], num_components=3)
     got = result.scores[result.scores["slice"] == 2]
     np.testing.assert_allclose(got[["PC1", "PC2", "PC3"]], expected, atol=1e-9)
+
+
+# Components without variance.
+
+
+def test_a_slice_with_two_lineages_has_one_component_with_variance(small_ts):
+    # Between times 2 and 3 the eight samples are in two lineages (the two
+    # halves of the tree), so they vary along one component only.
+    result = time_pca(
+        small_ts, SETS, [0, 1, 2, 3], num_components=3, align=False
+    )
+    assert result.slices["num_components"].tolist() == [3, 3, 1]
+    last = result.scores[result.scores["slice"] == 2]
+    assert last["PC1"].round(6).nunique() == 2
+    assert (last[["PC2", "PC3"]] == 0).all().all()
+    assert result.explained.loc[2, ["PC2", "PC3"]].eq(0).all()
+    assert result.explained.loc[2, "PC1"] == pytest.approx(1.0)
+
+
+def test_the_noise_of_a_component_without_variance_is_not_used(small_ts):
+    # The PCA of tskit gives arbitrary values on a component without
+    # variance; they must not be in the scores.
+    own, eigenvalues, _ = sample_pca(small_ts, SETS, 3, time_window=(2, 3))
+    assert eigenvalues[1] == pytest.approx(0, abs=1e-6)
+    assert own["PC2"].round(6).nunique() > 1
+    result = time_pca(small_ts, SETS, [0, 2, 3], num_components=3, align=False)
+    assert result.scores[result.scores["slice"] == 1]["PC2"].eq(0).all()
+
+
+def test_alignment_is_not_fitted_to_the_noise(small_ts, monkeypatch):
+    # The second slice has one component with variance and noise on the
+    # others; without the noise it is the reference, turned.
+    noisy = np.array(
+        [[3.0, 0.7, -0.4], [0.0, -0.2, 0.9], [0.0, 0.5, 0.1], [-3.0, 0.1, 0.3]]
+    )
+
+    def fake(ts, sample_sets, num_components, centre, seed, window):
+        values = REFERENCE if window == (0.0, 1.0) else noisy
+        scores = pd.DataFrame(
+            values, index=[0, 1, 2, 3], columns=["PC1", "PC2", "PC3"]
+        )
+        scores["set"] = ["a", "a", "b", "b"]
+        eigenvalues = (
+            np.array([9.0, 4.0, 1.0])
+            if window == (0.0, 1.0)
+            else (np.array([9.0, 0.0, 0.0]))
+        )
+        return scores, eigenvalues, eigenvalues / 14
+
+    monkeypatch.setattr(pca_module, "sample_pca", fake)
+    sets = {"a": [0, 1], "b": [2, 3]}
+    unaligned = time_pca(
+        small_ts, sets, [0, 1, 2], num_components=3, align=False
+    )
+    second = unaligned.scores[unaligned.scores["slice"] == 1]
+    np.testing.assert_array_equal(second[["PC2", "PC3"]], 0.0)
+    assert unaligned.slices["num_components"].tolist() == [3, 1]
+    aligned = time_pca(small_ts, sets, [0, 1, 2], num_components=3)
+    padded = second[["PC1", "PC2", "PC3"]].to_numpy()
+    rotation, _ = orthogonal_procrustes(padded, REFERENCE)
+    got = aligned.scores[aligned.scores["slice"] == 1]
+    np.testing.assert_allclose(
+        got[["PC1", "PC2", "PC3"]], padded @ rotation, atol=1e-9
+    )

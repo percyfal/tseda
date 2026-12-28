@@ -187,7 +187,10 @@ class TimePCA(NamedTuple):
         slices: One row per slice, indexed by its number, with the columns
             `start` and `end` of the slice and `computed`, which is false
             for a slice without any variance between the samples (it has
-            no rows in `scores`).
+            no rows in `scores`), and `num_components`, the number of
+            components that have any variance in the slice: the samples of
+            a slice that have L distinct lineages in it vary along L - 1
+            components, and the coordinates on the others are 0.
         explained: One row per slice that was computed, indexed by its
             number, with the columns `PC1`, `PC2`, ...: the fraction of the
             variance of the slice that each of its own principal components
@@ -197,6 +200,11 @@ class TimePCA(NamedTuple):
     scores: pd.DataFrame
     slices: pd.DataFrame
     explained: pd.DataFrame
+
+
+#: A component whose eigenvalue is less than this fraction of the largest one
+#: has no variance: its coordinates are only noise of the randomised PCA.
+NO_VARIANCE = 1e-8
 
 
 def time_slices(ts: tskit.TreeSequence, num_slices: int) -> np.ndarray:
@@ -246,6 +254,13 @@ def time_pca(
     Procrustes analysis of all the components), which keeps the distances
     between the samples of a slice.
 
+    A slice in which the samples have few distinct lineages (samples that
+    share the branch material of the window have equal coordinates) has
+    fewer components with variance than `num_components`. The components
+    without variance would be arbitrary directions, so their coordinates
+    are set to 0 and their explained variance to 0, before the alignment;
+    `TimePCA.slices` says how many components each slice has.
+
     Args:
         ts: Tree sequence to analyse.
         sample_sets: Mapping from sample set key to sample node ids, as for
@@ -279,16 +294,22 @@ def time_pca(
     parts = []
     explained = {}
     computed = []
+    counts = []
     previous = None
     for number, window in enumerate(pairwise(times)):
-        scores, _, share = sample_pca(
+        scores, eigenvalues, share = sample_pca(
             ts, sample_sets, num_components, centre, random_seed, window
         )
         has_variance = bool(np.isfinite(share).all() and share.sum() > 0)
         computed.append(has_variance)
         if not has_variance:
+            counts.append(0)
             continue
         components = [c for c in scores.columns if c != "set"]
+        meaningful = eigenvalues > NO_VARIANCE * eigenvalues.max()
+        counts.append(int(meaningful.sum()))
+        scores.loc[:, np.array(components)[~meaningful]] = 0.0
+        share = np.where(meaningful, share, 0.0)
         if align and previous is not None:
             scores[components] = _align(scores[components], previous)
         previous = scores[components].to_numpy()
@@ -297,7 +318,12 @@ def time_pca(
         explained[number] = share
     columns = _component_names(num_components, sample_sets)
     slices = pd.DataFrame(
-        {"start": times[:-1], "end": times[1:], "computed": computed}
+        {
+            "start": times[:-1],
+            "end": times[1:],
+            "computed": computed,
+            "num_components": counts,
+        }
     )
     return TimePCA(
         scores=_stack(parts, columns),
