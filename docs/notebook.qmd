@@ -388,6 +388,45 @@ counts = EdgePlot(ts=dated, max_edges=500, height=350)
 pn.Row(counts.controls, counts)
 ```
 
+## Tree balance
+
+`BalancePlot` shows how balanced the trees of each sample set are along the
+genome. A tree is balanced when its splits divide the samples evenly, and
+unbalanced when it looks like a comb: the shape of a genealogy depends on
+the history of the population (growth, structure, selection). The plot works
+like `OnewayStatsPlot`, with the same options, but `statistic` is one of the
+indexes `sackin`, `b1`, `b2` and `colless`. The tree of a set is the tree of
+its samples alone, and each curve is the mean of the index over the trees in
+a window, weighted by the length of each tree in the window. The values are
+not normalised, so they grow with the number of samples: compare sets of the
+same size.
+
+```{python }
+from tseda.plots import BalancePlot
+
+balance = BalancePlot(
+    ts=ts, sample_sets=sample_sets, names=names, window_size=50_000
+)
+pn.Row(balance.controls, balance)
+```
+
+Some indexes are not defined for every tree. B2 needs a tree with one root,
+and Colless also needs every node to have two children. The caption of the
+plot gives, for each set, the share of the sequence where the index is
+defined, and the plot says so when it is defined nowhere. The trees of the
+test file have nodes with more than two children, so Colless is rarely
+defined there:
+
+```{python }
+balance.statistic = "colless"
+balance.data().isna().mean()
+```
+
+The trees of each set are computed once, so changing the index, the window
+size or the Z-transform is fast. The computation is also available without
+the plot, in `tseda.compute` (`balance_tables` and `window_means`, or
+`windowed_balance` for both steps).
+
 ## Conclusion
 
 This notebook shows the basic functionality of the `tseda` plots.

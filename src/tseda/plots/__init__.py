@@ -18,6 +18,7 @@ from ._base import (
     SampleSetsPlot,
     TreeSequencePlot,
 )
+from .balance import BalancePlot
 from .coalescence import CoalescenceRatePlot
 from .density import DensityPlot
 from .edges import EdgePlot
@@ -30,6 +31,7 @@ from .trees import TreePlot
 from .windowed_coalescence import WindowedCoalescencePlot
 
 __all__ = [
+    "BalancePlot",
     "BasePlot",
     "CoalescenceRatePlot",
     "DensityPlot",

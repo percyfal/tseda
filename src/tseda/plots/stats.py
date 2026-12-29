@@ -715,8 +715,12 @@ class OnewayStatsPlot(ExcludesSampleSets, _WindowedStatsPlot):
             self.legend_position,
             self.title,
         )
-        caption = self._caption(ONEWAY_FIG_TEXT[self.statistic])
+        caption = self._caption(self._caption_text())
         return [plots, *notes, caption]
+
+    def _caption_text(self) -> str:
+        """Return the text that explains the plot."""
+        return ONEWAY_FIG_TEXT[self.statistic]
 
 
 class MultiwayStatsPlot(_WindowedStatsPlot):
