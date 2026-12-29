@@ -182,8 +182,9 @@ class ConfigCard(Viewer):
 
     def _save(self, *events) -> None:
         """Save the current choices under the name in the box."""
-        # `value_input` is what is typed; `value` waits for Enter.
-        name = (self.name_input.value_input or self.name_input.value).strip()
+        # `value_input` is what is in the box now. `value` waits for Enter,
+        # so after a name was committed and the box cleared it is the old name.
+        name = (self.name_input.value_input or "").strip()
         try:
             replaced = name in self.store.names()
             self.store.save(name, self.selection.description, self.file)

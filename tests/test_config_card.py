@@ -75,6 +75,23 @@ def test_the_name_that_is_typed_counts_before_enter_is_pressed(card, store):
     assert store.names() == ["typed"]
 
 
+def test_a_cleared_box_does_not_save_under_the_name_that_was_committed(
+    card, ds, store
+):
+    card.name_input.value = "foo"
+    card.name_input.value_input = "foo"
+    card.save_button.param.trigger("clicks")
+    kept = store.load("foo").description
+    make_choices(ds.selection)
+    card.name_input.value_input = ""
+    assert card.name_input.value == "foo"
+    card.save_button.param.trigger("clicks")
+    assert store.load("foo").description == kept
+    assert store.names() == ["foo"]
+    assert card.message.alert_type == "warning"
+    assert "Give the configuration a name" in text(card)
+
+
 @pytest.mark.parametrize("name", ["", "   "])
 def test_an_empty_name_warns_and_writes_nothing(card, store, name):
     save_as(card, name)
