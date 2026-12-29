@@ -20,10 +20,12 @@ from panel.viewable import Viewer
 from panel.widgets import Tabulator
 
 from tseda import config, vpages
+from tseda.config_card import ConfigCard, file_info
 from tseda.datastore import DataStore, make_tables
 from tseda.logging import app_logger as logger
 from tseda.model import TSModel
 from tseda.selection import Highlight, individual_nodes
+from tseda.selection_store import ConfigStore
 
 RAW_CSS = """
         .sidenav#sidebar {
@@ -130,6 +132,10 @@ class DataStoreApp(Viewer):
         title (str): The title of the application.
         highlight (Highlight): The individuals highlighted in the plots that
         are linked; every page gets this one.
+        config_card (ConfigCard | None): The card that saves and loads
+        configurations of the selection; every page gets this one. The
+        configuration used last is loaded when the app is made, before the
+        pages are built. `None` leaves the card out.
         pages (dict): The pages, by title.
 
     Methods:
@@ -150,10 +156,19 @@ class DataStoreApp(Viewer):
         doc="Show the map on the pages that have one.",
     )
 
+    config_card = param.ClassSelector(
+        class_=ConfigCard,
+        default=None,
+        doc="Card to save and load configurations; None for none.",
+    )
+
     def __init__(self, **params):
         super().__init__(**params)
         t = time.time()
         logger.info("Initialising pages")
+        if self.config_card is not None:
+            # Before the pages, so that they never draw the other choices.
+            self.config_card.load_last()
         inds = self.datastore.selection.individuals
         # One highlight for the whole app: pages that link their plots
         # (iGNN, Trees) show the same individuals.
@@ -162,6 +177,7 @@ class DataStoreApp(Viewer):
             page.title: page(
                 datastore=self.datastore,
                 highlight=self.highlight,
+                config_card=self.config_card,
                 show_map=self.show_map,
             )
             for page in vpages.PAGES
@@ -219,6 +235,7 @@ def create_app(
     title: str = "TSEda Datastore App",
     annotations: pd.DataFrame | None = None,
     show_map: bool = True,
+    configs: bool = True,
 ) -> DataStoreApp:
     """Build the app of one browser session from a loaded model.
 
@@ -236,6 +253,10 @@ def create_app(
             `tseda.compute.read_annotations`.
         show_map: Show the map on the pages that have one (the
             Individuals & sets page and the iGNN page).
+        configs: Offer to save and load configurations of the selection
+            (a card on the Individuals & sets page), kept in a file next to
+            the data file, and open the one used last. `False` starts with
+            the sample sets of the data and shows no card.
 
     Returns:
         A new app; call its `view` for the template to serve.
@@ -247,4 +268,16 @@ def create_app(
         individuals_table=individuals_table,
         annotations=annotations,
     )
-    return DataStoreApp(datastore=datastore, title=title, show_map=show_map)
+    card = None
+    if configs:
+        card = ConfigCard(
+            selection=datastore.selection,
+            store=ConfigStore(tsm.full_path),
+            file=file_info(tsm),
+        )
+    return DataStoreApp(
+        datastore=datastore,
+        title=title,
+        show_map=show_map,
+        config_card=card,
+    )

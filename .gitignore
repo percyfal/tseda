@@ -6,3 +6,4 @@ dist/
 scratch/
 .DS_Store
 .projectile
+*.configs.json

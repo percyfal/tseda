@@ -274,3 +274,15 @@ def test_a_file_with_equal_population_names_is_refused(created, monkeypatch):
     assert "different names" in result.output
     assert "'same'" in result.output
     assert created.started == []
+
+
+@pytest.mark.parametrize(
+    ("options", "configs"),
+    [((), True), (("--config",), True), (("--no-config",), False)],
+)
+def test_serve_offers_configurations_unless_told_not_to(
+    created, options, configs
+):
+    result = created(*options)
+    assert result.exit_code == 0, result.output
+    assert created.made[0]["configs"] is configs
