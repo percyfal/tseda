@@ -5,6 +5,14 @@ plotting, hold no state and know nothing about Panel or the datastore.
 """
 
 from .annotations import assign_lanes, read_annotations
+from .balance import (
+    BALANCE_STATS,
+    balance_tables,
+    defined_fractions,
+    tree_balance,
+    window_means,
+    windowed_balance,
+)
 from .cluster import Clustering, cluster_matrix
 from .coalescence import (
     pair_coalescence_rate,
@@ -43,13 +51,16 @@ from .structure import fst_matrix, gnn_haplotypes, gnn_mean, gnn_samples
 from .trees import node_css, sample_nodes, tree_index_at, tree_indices
 
 __all__ = [
+    "BALANCE_STATS",
     "ONEWAY_STATS",
     "PAIRWISE_STATS",
     "Clustering",
     "add_default_individuals_and_population",
     "assign_lanes",
+    "balance_tables",
     "cluster_matrix",
     "curve_labels",
+    "defined_fractions",
     "density",
     "edge_coverage",
     "edge_table",
@@ -72,11 +83,14 @@ __all__ = [
     "sample_set_pairs",
     "silverman_bandwidth",
     "time_breaks",
+    "tree_balance",
     "tree_index_at",
     "tree_indices",
     "violin_outlines",
     "window_breakpoints",
     "window_densities",
+    "window_means",
+    "windowed_balance",
     "windowed_pairwise_stat",
     "windowed_stat",
     "windows_from_size",
