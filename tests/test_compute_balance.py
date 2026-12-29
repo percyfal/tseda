@@ -192,6 +192,14 @@ def test_breakpoints_that_do_not_cover_the_sequence_count_only_their_part():
     assert means("sackin", [5, 10])["all"].tolist() == [9]
 
 
+def test_breakpoints_outside_the_sequence_count_nothing_there():
+    assert np.isnan(means("sackin", [-5, 0])["all"]).all()
+    assert np.isnan(means("sackin", [10, 15])["all"]).all()
+    assert means("sackin", [-5, 5])["all"].tolist() == [8]
+    assert means("sackin", [5, 15])["all"].tolist() == [9]
+    assert means("sackin", [-5, 5, 15])["all"].tolist() == [8, 9]
+
+
 def test_trees_where_the_index_is_not_defined_are_left_out():
     ts = tskit.Tree.generate_star(4, span=10).tree_sequence
     tables = balance_tables(ts, {"a": range(4)})

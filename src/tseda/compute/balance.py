@@ -168,9 +168,12 @@ def _window_mean(
     """Return the mean of `stat` in each window, weighted by span."""
     lefts = table["left"].to_numpy()
     values = table[stat].to_numpy()
-    pieces = np.union1d(np.append(lefts, table["right"].iloc[-1]), breakpoints)
+    end = table["right"].iloc[-1]
+    pieces = np.union1d(np.append(lefts, end), breakpoints)
     starts = pieces[:-1]
-    keep = (starts >= breakpoints[0]) & (starts < breakpoints[-1])
+    in_windows = (starts >= breakpoints[0]) & (starts < breakpoints[-1])
+    in_sequence = (starts >= lefts[0]) & (starts < end)
+    keep = in_windows & in_sequence
     starts, lengths = starts[keep], np.diff(pieces)[keep]
     tree = np.searchsorted(lefts, starts, side="right") - 1
     window = np.searchsorted(breakpoints, starts, side="right") - 1
@@ -203,7 +206,7 @@ def window_means(
             for each sample set. All must cover the same sequence.
         breakpoints: Increasing window breakpoints. They need not cover
             the sequence: what lies outside the first and the last one is
-            not counted.
+            not counted, and neither is what lies outside the sequence.
         stat: Name of the index; one of `BALANCE_STATS`.
 
     Returns:
