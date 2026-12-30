@@ -183,15 +183,24 @@ def test_the_lengths_ignore_other_columns_of_a_table():
 def test_a_bed_file_is_read(tmp_path):
     path = tmp_path / "callable.bed"
     path.write_text("chr1\t20\t30\nchr1\t0\t10\nchr2\t5\t6\n")
-    assert read_accessible(path, "chr1").tolist() == [[0, 10], [20, 30]]
-    assert read_accessible(path, "chr2").tolist() == [[5, 6]]
+    assert read_accessible(path, "chr1").values.tolist() == [[0, 10], [20, 30]]
+    assert read_accessible(path, "chr2").values.tolist() == [[5, 6]]
+
+
+def test_the_bed_intervals_are_a_table_of_start_and_end(tmp_path):
+    path = tmp_path / "callable.bed"
+    path.write_text("chr1\t20\t30\nchr1\t0\t10\n")
+    table = read_accessible(path, "chr1")
+    assert isinstance(table, pd.DataFrame)
+    assert table.columns.tolist() == ["start", "end"]
+    assert table.index.tolist() == [0, 1]
 
 
 def test_a_compressed_bed_file_is_read(tmp_path):
     path = tmp_path / "callable.bed.gz"
     with gzip.open(path, "wt") as handle:
         handle.write("chr1\t0\t10\n")
-    assert read_accessible(path, "chr1").tolist() == [[0, 10]]
+    assert read_accessible(path, "chr1").values.tolist() == [[0, 10]]
 
 
 def test_a_file_that_is_not_bed_is_refused(tmp_path):

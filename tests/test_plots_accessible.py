@@ -8,7 +8,11 @@ import tskit
 
 import tseda.compute.stats as compute_stats
 import tseda.plots.stats as stats_module
-from tseda.compute import windowed_pairwise_stat, windowed_stat
+from tseda.compute import (
+    read_accessible,
+    windowed_pairwise_stat,
+    windowed_stat,
+)
 from tseda.plots import BalancePlot, MultiwayStatsPlot, OnewayStatsPlot
 
 SETS = {"a": [0, 1], "b": [2, 3]}
@@ -379,3 +383,13 @@ def test_the_multiway_plot_masks_once_too(mask_calls):
     plot.window_size = 10
     plot.statistic = "Fst"
     assert len(mask_calls) == 1
+
+
+@pytest.mark.parametrize("kind", [oneway, multiway, balance])
+def test_the_intervals_of_a_bed_file_go_to_the_plots(kind, tmp_path):
+    path = tmp_path / "callable.bed"
+    path.write_text("chr1\t8\t10\nchr1\t0\t5\nchr2\t0\t10\n")
+    from_file = kind(accessible=read_accessible(path, "chr1"))
+    expected = kind(accessible=MASK)
+    pd.testing.assert_frame_equal(from_file.data(), expected.data())
+    assert from_file.accessibility().equals(expected.accessibility())

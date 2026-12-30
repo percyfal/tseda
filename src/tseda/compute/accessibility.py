@@ -34,7 +34,9 @@ def read_accessible(path: str | Path, sequence: str) -> np.ndarray:
             in the first column of the file.
 
     Returns:
-        Array with one `(start, end)` row per interval, sorted by start.
+        Data frame with one row per interval, sorted by start, and the
+        columns `start` and `end`, as the `accessible` option of the
+        statistics plots takes it.
 
     Raises:
         ValueError: If the file is not a BED file, a line is malformed, or
@@ -45,7 +47,7 @@ def read_accessible(path: str | Path, sequence: str) -> np.ndarray:
         >>> with tempfile.TemporaryDirectory() as folder:
         ...     path = Path(folder) / "callable.bed"
         ...     _ = path.write_text("chr1\t0\t10\nchr1\t20\t30\n")
-        ...     read_accessible(path, "chr1").tolist()
+        ...     read_accessible(path, "chr1").values.tolist()
         [[0.0, 10.0], [20.0, 30.0]]
     """
     suffixes = [suffix.lower() for suffix in Path(path).suffixes]
@@ -58,7 +60,7 @@ def read_accessible(path: str | Path, sequence: str) -> np.ndarray:
             "(or .bed.gz)"
         )
     table = read_annotations(path, sequence)
-    return table[["start", "end"]].to_numpy(dtype=float)
+    return table[["start", "end"]].astype(float).reset_index(drop=True)
 
 
 def check_accessible(
