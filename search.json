@@ -39,7 +39,7 @@
     "href": "own-plot.html#changing-the-plot",
     "title": "Make your own plot",
     "section": "Changing the plot",
-    "text": "Changing the plot\nThe plot is made once and updated. Assign to a parameter, in code or with the widgets of controls, and it redraws. To change several at once and redraw once, use param.update. Assign a new dictionary to sample_sets or names rather than changing one in place, as param only sees an assignment.\n\nplot.param.update(num_windows=25, height=250, legend_position=\"bottom\")\n\n\n\n\n&lt;param.parameterized._ParametersRestorer at 0x7fea281b5e20&gt;"
+    "text": "Changing the plot\nThe plot is made once and updated. Assign to a parameter, in code or with the widgets of controls, and it redraws. To change several at once and redraw once, use param.update. Assign a new dictionary to sample_sets or names rather than changing one in place, as param only sees an assignment.\n\nplot.param.update(num_windows=25, height=250, legend_position=\"bottom\")\n\n\n\n\n&lt;param.parameterized._ParametersRestorer at 0x7ff473052330&gt;"
   },
   {
     "objectID": "own-plot.html#your-own-computation",
@@ -124,6 +124,13 @@
     "title": "tseda in the notebook",
     "section": "Edges",
     "text": "Edges\nEdgePlot draws the edges of a tree sequence as horizontal lines: each edge runs from where it starts to where it ends along the genome, at the time of its parent (or of its child, with use_child_time). The node times need not be calibrated. With plot_hist a histogram of the edge times, weighted by the span of the edges, stands beside it:\n\nfrom tseda.plots import EdgePlot\n\nedges = EdgePlot(ts=dated, plot_hist=True, height=350)\npn.Row(edges.controls, edges)\n\n\n\n\n\n\n\n\n  \n\n\n\n\nEvery line is sent to the browser, which is slow for a tree sequence with many edges. Above max_edges (100 000 unless you change it) the plot shows the number of edges that overlap each genomic window at each time instead. The test file is small, so a small limit shows how it looks:\n\ncounts = EdgePlot(ts=dated, max_edges=500, height=350)\npn.Row(counts.controls, counts)"
+  },
+  {
+    "objectID": "notebook.html#tree-balance",
+    "href": "notebook.html#tree-balance",
+    "title": "tseda in the notebook",
+    "section": "Tree balance",
+    "text": "Tree balance\nBalancePlot shows how balanced the trees of each sample set are along the genome. A tree is balanced when its splits divide the samples evenly, and unbalanced when it looks like a comb: the shape of a genealogy depends on the history of the population (growth, structure, selection). The plot works like OnewayStatsPlot, with the same options, but statistic is one of the indexes sackin, b1, b2 and colless. The tree of a set is the tree of its samples alone, and each curve is the mean of the index over the trees in a window, weighted by the length of each tree in the window. The values are not normalised, so they grow with the number of samples: compare sets of the same size.\n\nfrom tseda.plots import BalancePlot\n\nbalance = BalancePlot(\n    ts=ts, sample_sets=sample_sets, names=names, window_size=50_000\n)\npn.Row(balance.controls, balance)\n\n\n\n\n\n\n\n\n  \n\n\n\n\nSome indexes are not defined for every tree. B2 needs a tree with one root, and Colless also needs every node to have two children. The caption of the plot gives, for each set, the share of the sequence where the index is defined, and the plot says so when it is defined nowhere. The trees of the test file have nodes with more than two children, so Colless is rarely defined there:\n\nbalance.statistic = \"colless\"\nbalance.data().isna().mean()\n\n\n\n\nCEU    0.9\nCHB    1.0\nYRI    0.7\ndtype: float64\n\n\nThe trees of each set are computed once, so changing the index, the window size or the Z-transform is fast. The computation is also available without the plot, in tseda.compute (balance_tables and window_means, or windowed_balance for both steps)."
   },
   {
     "objectID": "notebook.html#conclusion",
