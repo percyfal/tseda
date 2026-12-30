@@ -169,6 +169,14 @@ def test_the_lengths_of_the_windows_add_up_to_the_accessible_length():
     assert lengths.sum() == pytest.approx(14 + 1 + 39)
 
 
+def test_the_lengths_ignore_other_columns_of_a_table():
+    table = pd.DataFrame(
+        {"name": ["x", "y"], "end": [10, 40], "start": [0, 30]}
+    )
+    lengths = accessible_lengths(table, [0, 5, 20, 35, 50])
+    assert lengths.tolist() == [5, 5, 5, 5]
+
+
 # Reading a BED file
 
 

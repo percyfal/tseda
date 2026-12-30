@@ -194,6 +194,8 @@ def accessible_lengths(
         >>> accessible_lengths([(0, 10), (30, 40)], [0, 20, 50]).tolist()
         [10.0, 10.0]
     """
+    if isinstance(accessible, pd.DataFrame):
+        accessible = accessible[["start", "end"]]
     intervals = np.asarray(accessible, dtype=float).reshape(-1, 2)
     before = np.append(0.0, np.cumsum(np.diff(intervals, axis=1)[:, 0]))[:-1]
     inside = before + (intervals[:, 1] - intervals[:, 0])
