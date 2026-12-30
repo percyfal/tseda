@@ -231,6 +231,115 @@ def test_features_beyond_the_sequence_give_a_warning(created, tmp_path):
     assert "1 of 2 features end beyond" in result.output
 
 
+BED = "chr1\t0\t400\nchr1\t500\t800\nchr2\t0\t10\n"
+
+
+@pytest.fixture
+def mask(tmp_path):
+    path = tmp_path / "callable.bed"
+    path.write_text(BED)
+    return str(path)
+
+
+def test_serve_gives_no_accessible_regions_by_default(created):
+    result = created()
+    assert result.exit_code == 0, result.output
+    assert created.made[0]["accessible"] is None
+    assert "Accessible" not in result.output
+
+
+def test_serve_reads_the_accessible_regions_of_the_sequence(created, mask):
+    result = created("--accessible", mask, "--sequence", "chr1")
+    assert result.exit_code == 0, result.output
+    table = created.made[0]["accessible"]
+    assert table.columns.tolist() == ["start", "end"]
+    assert table.values.tolist() == [[0, 400], [500, 800]]
+    # 700 of the 1000 base pairs of the fake tree sequence.
+    assert "Accessible: 70% of the 1,000 bp" in result.output
+
+
+def test_a_compressed_bed_file_of_accessible_regions_is_read(
+    created, tmp_path
+):
+    path = tmp_path / "callable.bed.gz"
+    path.write_bytes(gzip.compress(BED.encode()))
+    result = created("--accessible", str(path), "--sequence", "chr2")
+    assert result.exit_code == 0, result.output
+    assert created.made[0]["accessible"].values.tolist() == [[0, 10]]
+
+
+def test_the_annotations_and_the_accessible_regions_can_be_given_together(
+    created, genes, mask
+):
+    result = created(
+        "--annotation",
+        genes,
+        "--accessible",
+        mask,
+        "--sequence",
+        "chr1",
+    )
+    assert result.exit_code == 0, result.output
+    assert created.made[0]["annotations"]["name"].tolist() == ["geneA"]
+    assert len(created.made[0]["accessible"]) == 2
+
+
+@pytest.mark.parametrize(
+    "options", [["--accessible", "{mask}"], ["--sequence", "chr1"]]
+)
+def test_the_accessible_regions_and_the_sequence_go_together(
+    created, mask, options
+):
+    options = [o.format(mask=mask) for o in options]
+    result = created(*options)
+    assert result.exit_code == 2
+    assert "go together" in result.output
+    assert created.started == []
+
+
+def test_accessible_regions_that_cannot_be_read_are_a_usage_error(
+    created, tmp_path
+):
+    other = tmp_path / "callable.txt"
+    other.write_text(BED)
+    result = created("--accessible", str(other), "--sequence", "chr1")
+    assert result.exit_code == 2
+    assert "cannot read" in result.output
+    assert ".bed" in result.output
+    damaged = tmp_path / "callable.bed.gz"
+    damaged.write_bytes(b"this is not gzip data")
+    result = created("--accessible", str(damaged), "--sequence", "chr1")
+    assert result.exit_code == 2
+    assert "cannot read" in result.output
+    assert created.started == []
+
+
+def test_a_sequence_with_no_accessible_region_is_refused(created, mask):
+    result = created("--accessible", mask, "--sequence", "nope")
+    assert result.exit_code == 2
+    assert "cannot read" in result.output
+    assert created.started == []
+
+
+def test_regions_beyond_the_sequence_are_cut_with_a_warning(created, tmp_path):
+    path = tmp_path / "far.bed"
+    path.write_text("chr1\t0\t500\nchr1\t900\t1500\nchr1\t2000\t3000\n")
+    result = created("--accessible", str(path), "--sequence", "chr1")
+    assert result.exit_code == 0, result.output
+    assert "2 of 3 accessible regions end beyond" in result.output
+    table = created.made[0]["accessible"]
+    assert table.values.tolist() == [[0, 500], [900, 1000]]
+
+
+def test_no_region_inside_the_sequence_is_refused(created, tmp_path):
+    path = tmp_path / "far.bed"
+    path.write_text("chr1\t5000\t6000\n")
+    result = created("--accessible", str(path), "--sequence", "chr1")
+    assert result.exit_code == 2
+    assert "inside the tree sequence" in result.output
+    assert created.started == []
+
+
 def test_example_names_the_source_when_there_is_no_licence_or_doi(
     tmp_path, monkeypatch
 ):

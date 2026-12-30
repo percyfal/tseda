@@ -234,6 +234,7 @@ def create_app(
     tsm: TSModel,
     title: str = "TSEda Datastore App",
     annotations: pd.DataFrame | None = None,
+    accessible: pd.DataFrame | None = None,
     show_map: bool = True,
     configs: bool = True,
 ) -> DataStoreApp:
@@ -251,6 +252,10 @@ def create_app(
             statistics plots: a table with the columns `start` and `end`
             and optionally `name`, `strand` and `note`, for example from
             `tseda.compute.read_annotations`.
+        accessible: Optional accessible part of the genome, a table with
+            the columns `start` and `end`, for example from
+            `tseda.compute.read_accessible`. The statistics plots leave
+            out the rest.
         show_map: Show the map on the pages that have one (the
             Individuals & sets page and the iGNN page).
         configs: Offer to save and load configurations of the selection
@@ -267,6 +272,7 @@ def create_app(
         sample_sets_table=sample_sets_table,
         individuals_table=individuals_table,
         annotations=annotations,
+        accessible=accessible,
     )
     card = None
     if configs:

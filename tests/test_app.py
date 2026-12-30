@@ -125,6 +125,24 @@ def test_there_are_no_annotations_by_default(tsm):
     assert session.datastore.annotations is None
 
 
+def test_the_accessible_regions_reach_the_statistics_plots(tsm):
+    table = pd.DataFrame({"start": [0], "end": [500_000]})
+    session = create_app(tsm, accessible=table)
+    assert session.datastore.accessible is table
+    statistics = session.pages["Statistics"]
+    assert statistics.oneway.plot.accessible is table
+    assert statistics.multiway.plot.accessible is table
+    assert statistics.oneway.plot.accessibility().iloc[0]["length"] > 0
+
+
+def test_all_of_the_sequence_is_used_by_default(tsm):
+    session = create_app(tsm)
+    assert session.datastore.accessible is None
+    statistics = session.pages["Statistics"]
+    assert statistics.oneway.plot.accessible is None
+    assert statistics.multiway.plot.accessible is None
+
+
 def test_the_main_area_is_not_painted_as_a_grey_card(ds):
     # The default "card" layout makes the area around the pages grey.
     template = make_app(ds).view()

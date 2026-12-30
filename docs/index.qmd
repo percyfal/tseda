@@ -109,6 +109,35 @@ optionally `name`, `strand` and `note`) to the `annotations` of the plots
 in `tseda.plots`; `tseda.compute.read_annotations` reads such a table from
 a file.
 
+### Accessible sites
+
+Part of a genome cannot be used: reads there do not map or are too
+uncertain to call. Give `serve` a BED (`.bed`, or `.bed.gz`) file of the
+accessible regions and the name of the sequence of the file that the tree
+sequence covers, as for the genes. The regions are written as in any BED
+file: the start counts from 0 and the end is not included.
+
+```bash
+python -m tseda serve "$(python -m tseda example)" \
+    --accessible callable.bed --sequence LG4
+```
+
+The one-way and the multiway statistics plots then leave out the sites and
+the trees in the rest of the genome. Diversity and divergence are per
+accessible base pair in each window, so a window with half of its sequence
+accessible is not half as diverse; Tajima's D and Fst are ratios, which are
+computed on what is accessible. A window without accessible sequence has no
+value. The caption of the plot says how much of the sequence and of the
+sites is accessible. The density plot does not use the regions yet. `serve`
+prints the accessible share of the sequence when it starts, which shows if
+the wrong sequence was named, and cuts regions that end beyond the tree
+sequence with a warning. `--annotation` and `--accessible` can be given
+together, with one `--sequence`.
+
+In a notebook, give a table with the columns `start` and `end` to the
+`accessible` option of the plots in `tseda.plots`;
+`tseda.compute.read_accessible` reads such a table from a file.
+
 ## Features (WIP)
 
 - sample set editor to customize sample set definitions, names and
