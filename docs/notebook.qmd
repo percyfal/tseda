@@ -436,8 +436,8 @@ The statistics plots (diversity, divergence, Fst, Tajima's D and the tree
 balance) take the accessible part of the genome as `accessible`, a table
 with the columns `start` and `end` in base pairs, like the intervals of a
 BED file (`tseda.compute.read_accessible` reads one into such a
-table). Sites and trees in the rest are left out. Diversity and divergence become per accessible base pair
-in each window, so a window with half of its sequence accessible is not
+table). Sites and trees in the rest are left out. Diversity and divergence
+become per accessible base pair in each window, so a window with half of its sequence accessible is not
 half as diverse; Fst, Tajima's D and the balance indexes are ratios or means
 over what is accessible. A window without accessible sequence has no value
 and is a gap in the curves. Here the first eighth of the test genome and the
