@@ -182,6 +182,17 @@ def test_a_cached_result_follows_a_change_in_a_set(plot):
     assert curve(plot, "cherry") == [5, 5]
 
 
+def test_the_order_of_the_sets_follows_a_reordering(plot):
+    assert plot.data().columns.tolist() == ["all", "cherry"]
+    plot.sample_sets = dict(reversed(list(SETS.items())))
+    plot.param.trigger("sample_sets")  # a dict equals one in another order
+    assert plot.data().columns.tolist() == ["cherry", "all"]
+    assert [layer.label for layer in curves_of(plot) if layer.label] == [
+        "cherry",
+        "all",
+    ]
+
+
 def test_the_caption_describes_the_index_and_the_defined_share(plot):
     plot.statistic = "colless"
     text = texts_of(plot)

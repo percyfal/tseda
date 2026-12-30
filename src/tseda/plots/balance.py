@@ -73,8 +73,8 @@ class BalancePlot(OnewayStatsPlot):
 
     The trees of each set are computed once and kept for the same tree
     sequence and sample sets, so that a change of the index, the window
-    size or the Z-transform only averages again, and a change of colours
-    only restyles.
+    size or the Z-transform only averages again. A change of colours draws
+    the plot again, as for `OnewayStatsPlot`.
 
     Examples:
         >>> import tskit
@@ -133,7 +133,7 @@ class BalancePlot(OnewayStatsPlot):
 
     def _is_current(self, shown: dict) -> bool:
         ts, previous = self._tables_for
-        return ts is self.ts and previous == shown
+        return ts is self.ts and list(previous.items()) == list(shown.items())
 
     def _raw_data(self) -> pd.DataFrame:
         """Average the balance index in windows, before any Z-transform."""
