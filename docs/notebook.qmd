@@ -427,6 +427,70 @@ size or the Z-transform is fast. The computation is also available without
 the plot, in `tseda.compute` (`balance_tables` and `window_means`, or
 `windowed_balance` for both steps).
 
+## Accessible sites
+
+Part of a genome often cannot be used: reads there do not map or are too
+uncertain to call. The tree sequence then has no sites there, and a window
+with fewer accessible base pairs has fewer chances to show variation.
+The statistics plots (diversity, divergence, Fst, Tajima's D and the tree
+balance) take the accessible part of the genome as `accessible`, a table
+with the columns `start` and `end` in base pairs, like the intervals of a
+BED file (`tseda.compute.read_accessible` reads one). Sites and trees in the
+rest are left out. Diversity and divergence become per accessible base pair
+in each window, so a window with half of its sequence accessible is not
+half as diverse; Fst, Tajima's D and the balance indexes are ratios or means
+over what is accessible. A window without accessible sequence has no value
+and is a gap in the curves. Here the first eighth of the test genome and the
+stretch from 40 to 50% of it are inaccessible:
+
+```{python }
+length = ts.sequence_length
+accessible = pd.DataFrame(
+    {
+        "start": [0.125 * length, 0.5 * length],
+        "end": [0.4 * length, length],
+    }
+)
+masked = OnewayStatsPlot(
+    ts=ts,
+    sample_sets=sample_sets,
+    names=names,
+    window_size=50_000,
+    accessible=accessible,
+)
+pn.Row(masked.controls, masked)
+```
+
+The caption says how much of the sequence and of the sites is accessible.
+The numbers for each window are in `accessibility()`: the length of the
+window, its accessible length and fraction, and its sites and accessible
+sites. The first windows lie in the first inaccessible stretch, so they
+have no accessible length and no accessible sites:
+
+```{python }
+masked.accessibility().head(5)
+```
+
+Setting `accessible` back to `None` uses the whole sequence again. Here is
+the diversity of one set with and without the mask; the windows without
+accessible sequence are missing:
+
+```{python }
+whole = OnewayStatsPlot(
+    ts=ts, sample_sets=sample_sets, names=names, window_size=50_000
+)
+pd.DataFrame(
+    {"whole": whole.data()["CEU"], "accessible": masked.data()["CEU"]}
+).head(10)
+```
+
+The mask is applied once for a tree sequence and a table, so changing
+the statistic, the window size or the colours does not apply it again; a new
+table does. `MultiwayStatsPlot` and `BalancePlot` take `accessible` in the
+same way, and the computation is also available without the plot, with the
+argument `accessible` of `windowed_stat` and `windowed_pairwise_stat` in
+`tseda.compute`.
+
 ## Conclusion
 
 This notebook shows the basic functionality of the `tseda` plots.

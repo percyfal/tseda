@@ -4,7 +4,12 @@ import numpy as np
 import pandas as pd
 import tskit
 
-from .accessibility import Intervals, accessible_lengths, check_accessible
+from .accessibility import (
+    Intervals,
+    accessible_lengths,
+    check_accessible,
+    positions_inside,
+)
 from .stats import Windows, window_breakpoints
 
 
@@ -51,8 +56,7 @@ def accessibility_summary(
     reached = accessible_lengths(merged, breakpoints)
     positions = ts.sites_position
     place = np.searchsorted(breakpoints, positions, side="right") - 1
-    before = np.searchsorted(merged[:, 0], positions, side="right") - 1
-    inside = (before >= 0) & (positions < merged[:, 1][before])
+    inside = positions_inside(merged, positions)
     size = len(length)
     return pd.DataFrame(
         {

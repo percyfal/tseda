@@ -253,6 +253,65 @@ def test_a_stat_that_is_nowhere_defined_has_fraction_zero():
     assert defined_fractions(tables, "colless").tolist() == [0.0]
 
 
+# Only the accessible part of the genome.
+
+
+def accessible_means(stat, breakpoints, accessible):
+    tables = balance_tables(two_trees(), {"all": range(4)})
+    return window_means(tables, breakpoints, stat, accessible)["all"]
+
+
+def test_a_tree_counts_only_for_its_accessible_part():
+    # Sackin is 8 on [0, 5) and 9 on [5, 10); 1 and 2 of it are accessible.
+    mean = accessible_means("sackin", [0, 10], [(4, 7)])
+    assert mean.tolist() == pytest.approx([(1 * 8 + 2 * 9) / 3])
+
+
+def test_a_window_without_accessible_sequence_is_nan():
+    mean = accessible_means("sackin", [0, 5, 10], [(0, 5)])
+    assert mean.tolist()[0] == 8
+    assert np.isnan(mean.tolist()[1])
+
+
+def test_a_tree_without_edges_in_the_mask_is_not_a_zero():
+    # Sackin is never 0 here, so a window that holds only masked trees
+    # must be missing, not an average with zeros.
+    mean = accessible_means("sackin", [0, 2.5, 5, 10], [(5, 10)])
+    assert np.isnan(mean.tolist()[:2]).all()
+    assert mean.tolist()[2] == 9
+
+
+def test_intervals_that_touch_or_overlap_count_once():
+    mean = accessible_means("sackin", [0, 10], [(4, 6), (6, 7), (5, 8)])
+    assert mean.tolist() == pytest.approx([(1 * 8 + 3 * 9) / 4])
+
+
+def test_all_of_the_sequence_accessible_changes_nothing():
+    tables = balance_tables(two_trees(), {"a": range(4), "b": [0, 1]})
+    expected = window_means(tables, [0, 3, 10], "b1")
+    pd.testing.assert_frame_equal(
+        window_means(tables, [0, 3, 10], "b1", [(0, 10)]), expected
+    )
+
+
+def test_the_accessible_intervals_must_fit_the_sequence():
+    tables = balance_tables(two_trees(), {"a": range(4)})
+    with pytest.raises(ValueError, match="outside the sequence"):
+        window_means(tables, [0, 10], "sackin", [(5, 11)])
+    with pytest.raises(ValueError, match="no accessible interval"):
+        window_means(tables, [0, 10], "sackin", [])
+
+
+def test_the_defined_fraction_is_of_the_accessible_sequence():
+    table = tree_balance(two_trees(), range(4)).copy()
+    table.loc[0, "b2"] = np.nan  # the first tree, [0, 5)
+    # 2 of the first tree and 5 of the second are accessible.
+    fractions = defined_fractions({"a": table}, "b2", [(3, 10)])
+    assert fractions.tolist() == pytest.approx([5 / 7])
+    assert defined_fractions({"a": table}, "b2", [(0, 4)]).tolist() == [0.0]
+    assert defined_fractions({"a": table}, "b2", [(6, 9)]).tolist() == [1.0]
+
+
 # The two steps together.
 
 

@@ -87,6 +87,32 @@ def check_accessible(
         >>> check_accessible(ts, [(50, 60), (0, 10), (10, 20)]).tolist()
         [[0.0, 20.0], [50.0, 60.0]]
     """
+    return check_intervals(accessible, ts.sequence_length)
+
+
+def check_intervals(
+    accessible: Intervals, sequence_length: float
+) -> np.ndarray:
+    """Check accessible intervals in a sequence and merge them.
+
+    This is `check_accessible` for a sequence known only by its length.
+
+    Args:
+        accessible: Intervals as a table with the columns `start` and
+            `end`, or as `(start, end)` pairs.
+        sequence_length: Length of the sequence the intervals refer to.
+
+    Returns:
+        Array with one `(start, end)` row per interval, increasing and not
+        overlapping.
+
+    Raises:
+        ValueError: As `check_accessible`.
+
+    Examples:
+        >>> check_intervals([(50, 60), (0, 10)], 100).tolist()
+        [[0.0, 10.0], [50.0, 60.0]]
+    """
     if isinstance(accessible, pd.DataFrame):
         missing = [c for c in ("start", "end") if c not in accessible]
         if missing:
@@ -103,10 +129,10 @@ def check_accessible(
         raise ValueError("The accessible intervals must be finite")
     if (ends <= starts).any():
         raise ValueError("An accessible interval must end after it starts")
-    if starts.min() < 0 or ends.max() > ts.sequence_length:
+    if starts.min() < 0 or ends.max() > sequence_length:
         raise ValueError(
             "An accessible interval is outside the sequence, which is "
-            f"0 to {ts.sequence_length}"
+            f"0 to {sequence_length}"
         )
     return _merge(starts, ends)
 
@@ -174,6 +200,29 @@ def mask_inaccessible(
     return ts.delete_intervals(
         inaccessible, simplify=False, record_provenance=False
     )
+
+
+def positions_inside(
+    accessible: np.ndarray, positions: np.ndarray
+) -> np.ndarray:
+    """Tell which positions lie in an accessible interval.
+
+    Args:
+        accessible: Sorted, non-overlapping `(start, end)` intervals, as
+            returned by `check_accessible`.
+        positions: Positions in base pairs.
+
+    Returns:
+        One boolean per position. An interval includes its start and not
+        its end, as in tskit.
+
+    Examples:
+        >>> accessible = np.array([[0.0, 5.0], [8.0, 10.0]])
+        >>> positions_inside(accessible, np.array([1, 5, 8, 9])).tolist()
+        [True, False, True, True]
+    """
+    before = np.searchsorted(accessible[:, 0], positions, side="right") - 1
+    return (before >= 0) & (positions < accessible[:, 1][before])
 
 
 def accessible_lengths(
