@@ -23,6 +23,12 @@ import tskit
 
 from ._checks import check_sample_sets
 from ._labels import key_index
+from .accessibility import (
+    Intervals,
+    accessible_lengths,
+    check_intervals,
+    positions_inside,
+)
 from .stats import Windows, window_breakpoints
 
 BALANCE_STATS = ("sackin", "b1", "b2", "colless")
@@ -163,17 +169,25 @@ def _check_stat(stat: str) -> None:
 
 
 def _window_mean(
-    table: pd.DataFrame, breakpoints: np.ndarray, stat: str
+    table: pd.DataFrame,
+    breakpoints: np.ndarray,
+    stat: str,
+    accessible: np.ndarray | None = None,
 ) -> np.ndarray:
     """Return the mean of `stat` in each window, weighted by span."""
     lefts = table["left"].to_numpy()
     values = table[stat].to_numpy()
     end = table["right"].iloc[-1]
-    pieces = np.union1d(np.append(lefts, end), breakpoints)
+    cuts = np.append(lefts, end)
+    if accessible is not None:
+        cuts = np.union1d(cuts, accessible.ravel())
+    pieces = np.union1d(cuts, breakpoints)
     starts = pieces[:-1]
     in_windows = (starts >= breakpoints[0]) & (starts < breakpoints[-1])
     in_sequence = (starts >= lefts[0]) & (starts < end)
     keep = in_windows & in_sequence
+    if accessible is not None:
+        keep &= positions_inside(accessible, starts)
     starts, lengths = starts[keep], np.diff(pieces)[keep]
     tree = np.searchsorted(lefts, starts, side="right") - 1
     window = np.searchsorted(breakpoints, starts, side="right") - 1
@@ -189,10 +203,20 @@ def _window_mean(
     return mean
 
 
+def _accessible_of(
+    table: pd.DataFrame, accessible: Intervals | None
+) -> np.ndarray | None:
+    """Check the intervals against the sequence of a table."""
+    if accessible is None:
+        return None
+    return check_intervals(accessible, table["right"].iloc[-1])
+
+
 def window_means(
     tables: Mapping[Hashable, pd.DataFrame],
     breakpoints: Sequence[float] | np.ndarray,
     stat: str = "sackin",
+    accessible: Intervals | None = None,
 ) -> pd.DataFrame:
     """Average a balance index over windows.
 
@@ -201,6 +225,10 @@ def window_means(
     the part inside. Trees where the index is not defined are left out, and
     a window in which it is defined nowhere is `NaN`.
 
+    With `accessible`, only the accessible part of each tree counts. The
+    trees themselves are not changed: the index of a tree is that of the
+    whole tree, and a window without accessible sequence is `NaN`.
+
     Args:
         tables: The result of `balance_tables`: a table of `tree_balance`
             for each sample set. All must cover the same sequence.
@@ -208,26 +236,35 @@ def window_means(
             the sequence: what lies outside the first and the last one is
             not counted, and neither is what lies outside the sequence.
         stat: Name of the index; one of `BALANCE_STATS`.
+        accessible: Accessible intervals, as for `check_accessible`, or
+            `None` to count all of the sequence.
 
     Returns:
         One row per window, indexed by window start, and one column per
         sample set, labelled by the keys of `tables`.
 
     Raises:
-        ValueError: If `stat` is not an index or there is no table.
+        ValueError: If `stat` is not an index, there is no table, or the
+            intervals are not valid for the sequence of the tables.
 
     Examples:
         >>> ts = tskit.Tree.generate_comb(4, span=4).tree_sequence
         >>> tables = balance_tables(ts, {"a": [0, 1, 2, 3]})
         >>> window_means(tables, [0, 2, 4], "colless")["a"].tolist()
         [3.0, 3.0]
+        >>> window_means(tables, [0, 2, 4], "colless", [(0, 2)])["a"]
+        0.0    3.0
+        2.0    NaN
+        Name: a, dtype: float64
     """
     _check_stat(stat)
     if len(tables) == 0:
         raise ValueError("At least one table is required")
     breakpoints = np.asarray(breakpoints, dtype=float)
     columns = {
-        key: _window_mean(table, breakpoints, stat)
+        key: _window_mean(
+            table, breakpoints, stat, _accessible_of(table, accessible)
+        )
         for key, table in tables.items()
     }
     return pd.DataFrame(
@@ -235,21 +272,37 @@ def window_means(
     )
 
 
+def _tree_lengths(
+    table: pd.DataFrame, accessible: np.ndarray | None
+) -> np.ndarray:
+    """Return the length of each tree, or of its accessible part."""
+    if accessible is None:
+        return (table["right"] - table["left"]).to_numpy()
+    edges = np.append(table["left"].to_numpy(), table["right"].iloc[-1])
+    return accessible_lengths(accessible, edges)
+
+
 def defined_fractions(
-    tables: Mapping[Hashable, pd.DataFrame], stat: str = "sackin"
+    tables: Mapping[Hashable, pd.DataFrame],
+    stat: str = "sackin",
+    accessible: Intervals | None = None,
 ) -> pd.Series:
     """Give the fraction of the sequence where a balance index is defined.
 
     Args:
         tables: The result of `balance_tables`.
         stat: Name of the index; one of `BALANCE_STATS`.
+        accessible: Accessible intervals, as for `check_accessible`, or
+            `None` to count all of the sequence. Then the fraction is of
+            the accessible sequence.
 
     Returns:
         The fraction, by length, of the trees in which the index is not
         `NaN`, for each sample set; 0 if it is defined nowhere.
 
     Raises:
-        ValueError: If `stat` is not an index or there is no table.
+        ValueError: If `stat` is not an index, there is no table, or the
+            intervals are not valid for the sequence of the tables.
 
     Examples:
         >>> ts = tskit.Tree.generate_star(4).tree_sequence
@@ -258,14 +311,18 @@ def defined_fractions(
         [0.0]
         >>> defined_fractions(tables, "sackin").tolist()
         [1.0]
+        >>> ts = tskit.Tree.generate_balanced(4, span=4).tree_sequence
+        >>> tables = balance_tables(ts, {"a": [0, 1, 2, 3]})
+        >>> defined_fractions(tables, "colless", [(0, 2)]).tolist()
+        [1.0]
     """
     _check_stat(stat)
     if len(tables) == 0:
         raise ValueError("At least one table is required")
     fractions = []
     for table in tables.values():
-        length = table["right"] - table["left"]
-        defined = length[table[stat].notna()].sum()
+        length = _tree_lengths(table, _accessible_of(table, accessible))
+        defined = length[table[stat].notna().to_numpy()].sum()
         fractions.append(float(defined / length.sum()))
     return pd.Series(fractions, index=key_index(tables), dtype=float)
 

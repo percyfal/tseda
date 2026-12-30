@@ -73,8 +73,12 @@ class BalancePlot(OnewayStatsPlot):
 
     The trees of each set are computed once and kept for the same tree
     sequence and sample sets, so that a change of the index, the window
-    size or the Z-transform only averages again. A change of colours draws
-    the plot again, as for `OnewayStatsPlot`.
+    size, the Z-transform or `accessible` only averages again. A change of
+    colours draws the plot again, as for `OnewayStatsPlot`.
+
+    With `accessible`, only the accessible part of each tree counts in the
+    mean. The index of a tree is that of the whole tree: the trees are not
+    cut at the edge of an interval.
 
     Examples:
         >>> import tskit
@@ -145,13 +149,20 @@ class BalancePlot(OnewayStatsPlot):
         breakpoints = window_breakpoints(
             self.ts, windows_from_size(self.ts, self.window_size)
         )
-        data = window_means(self._tables(), breakpoints, self.statistic)
+        data = window_means(
+            self._tables(),
+            breakpoints,
+            self.statistic,
+            self._merged_accessible(),
+        )
         data.columns = self._names_of(data.columns)
         return data
 
     def _fractions(self) -> pd.Series:
         """Return the share of the sequence where the index is defined."""
-        return defined_fractions(self._tables(), self.statistic)
+        return defined_fractions(
+            self._tables(), self.statistic, self._merged_accessible()
+        )
 
     def _build(self) -> list:
         """Make the contents, or say that the index is defined nowhere."""
@@ -175,8 +186,13 @@ class BalancePlot(OnewayStatsPlot):
             f"{self._name_of(key)} {100 * share:.0f}%"
             for key, share in fractions.items()
         )
+        where = (
+            "accessible sequence"
+            if self.accessible is not None
+            else ("sequence")
+        )
         return (
             f"{BALANCE_FIG_TEXT[self.statistic]} {COMMON_TEXT} "
-            f"{PANEL_TEXT} Share of the sequence where the index is "
+            f"{PANEL_TEXT} Share of the {where} where the index is "
             f"defined: {defined}."
         )
