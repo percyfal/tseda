@@ -1,3 +1,7 @@
+# Adapted from tsbrowse/jit.py
+# (https://github.com/tskit-dev/tsbrowse), Copyright (c) 2023 Tskit
+# developers, distributed under the MIT License (see the LICENSE file).
+
 import functools
 import logging
 import os
