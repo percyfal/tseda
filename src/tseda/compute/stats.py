@@ -13,6 +13,12 @@ import tskit
 
 from ._checks import check_sample_sets
 from ._labels import key_index
+from .accessibility import (
+    Intervals,
+    accessible_lengths,
+    check_accessible,
+    mask_inaccessible,
+)
 
 ONEWAY_STATS = ("diversity", "Tajimas_D")
 PAIRWISE_STATS = ("Fst", "divergence")
@@ -201,16 +207,50 @@ def _as_table(values, breakpoints: np.ndarray) -> np.ndarray:
     return np.asarray(values).reshape(len(breakpoints) - 1, -1)
 
 
+def _masked(
+    ts: tskit.TreeSequence,
+    accessible: Intervals,
+    masked: bool,
+    breakpoints: np.ndarray,
+) -> tuple[tskit.TreeSequence, np.ndarray]:
+    """Return the tree sequence to compute on and the accessible lengths."""
+    merged = check_accessible(ts, accessible)
+    lengths = accessible_lengths(merged, breakpoints)
+    return (ts if masked else mask_inaccessible(ts, merged)), lengths
+
+
+def _per_accessible_length(
+    table: np.ndarray, lengths: np.ndarray, divide: bool
+) -> np.ndarray:
+    """Divide counts by the accessible length; a window without any is NaN.
+
+    Statistics that are ratios (Tajima's D, Fst) are not divided.
+    """
+    table = np.array(table, dtype=float)
+    if divide:
+        with np.errstate(divide="ignore", invalid="ignore"):
+            table = table / lengths[:, None]
+    table[lengths == 0] = np.nan
+    return table
+
+
 def windowed_stat(
     ts: tskit.TreeSequence,
     sample_sets: Mapping[Hashable, Sequence[int]],
     stat: Literal["diversity", "Tajimas_D"] = "diversity",
     windows: Windows = None,
     mode: Mode = "site",
+    accessible: Intervals | None = None,
+    masked: bool = False,
 ) -> pd.DataFrame:
     """Compute a one-way statistic per sample set in genomic windows.
 
     Thin wrapper around the `tskit.TreeSequence` method named by `stat`.
+    With `accessible` only the accessible part of the sequence is used: see
+    `tseda.compute.mask_inaccessible`. The diversity is then the count per
+    accessible base pair, and a window without accessible sequence is
+    `NaN`. Tajima's D is not a count per base pair, so it only leaves out
+    what is not accessible.
 
     Args:
         ts: Tree sequence to analyse.
@@ -221,6 +261,13 @@ def windowed_stat(
             `None` for one window spanning the sequence.
         mode: Whether to compute the statistic on `"site"` or `"branch"`
             data. Branch mode requires calibrated trees.
+        accessible: Accessible intervals, as for
+            `tseda.compute.check_accessible`, or `None` to use all of the
+            sequence.
+        masked: Say that `ts` is already the result of
+            `tseda.compute.mask_inaccessible` for `accessible`, which saves
+            masking it again when the statistic is computed repeatedly.
+            Not used without `accessible`.
 
     Returns:
         Data frame with one row per window, indexed by window start, and
@@ -228,7 +275,7 @@ def windowed_stat(
 
     Raises:
         ValueError: If `stat` is not supported, there are no sample sets,
-            or a sample set is empty.
+            a sample set is empty, or `accessible` is not valid.
 
     Examples:
         >>> ts = tskit.Tree.generate_balanced(4).tree_sequence
@@ -244,15 +291,22 @@ def windowed_stat(
         raise ValueError(f"Unsupported statistic {stat!r}; use {ONEWAY_STATS}")
     check_sample_sets(sample_sets)
     breakpoints = window_breakpoints(ts, windows)
+    options: dict = {}
+    if accessible is not None:
+        ts, lengths = _masked(ts, accessible, masked, breakpoints)
+        if stat == "diversity":
+            options["span_normalise"] = False
     values = getattr(ts, stat)(
         [list(samples) for samples in sample_sets.values()],
         windows=breakpoints,
         mode=mode,
+        **options,
     )
+    table = _as_table(values, breakpoints)
+    if accessible is not None:
+        table = _per_accessible_length(table, lengths, stat == "diversity")
     return pd.DataFrame(
-        _as_table(values, breakpoints),
-        index=breakpoints[:-1],
-        columns=key_index(sample_sets),
+        table, index=breakpoints[:-1], columns=key_index(sample_sets)
     )
 
 
@@ -263,10 +317,17 @@ def windowed_pairwise_stat(
     stat: Literal["Fst", "divergence"] = "Fst",
     windows: Windows = None,
     mode: Mode = "site",
+    accessible: Intervals | None = None,
+    masked: bool = False,
 ) -> pd.DataFrame:
     """Compute a two-way statistic for pairs of sample sets in windows.
 
     Thin wrapper around the `tskit.TreeSequence` method named by `stat`.
+    With `accessible` only the accessible part of the sequence is used: see
+    `tseda.compute.mask_inaccessible`. The divergence is then the count per
+    accessible base pair, and a window without accessible sequence is
+    `NaN`. Fst is not a count per base pair, so it only leaves out what is
+    not accessible.
 
     Args:
         ts: Tree sequence to analyse.
@@ -278,6 +339,13 @@ def windowed_pairwise_stat(
             `None` for one window spanning the sequence.
         mode: Whether to compute the statistic on `"site"` or `"branch"`
             data. Branch mode requires calibrated trees.
+        accessible: Accessible intervals, as for
+            `tseda.compute.check_accessible`, or `None` to use all of the
+            sequence.
+        masked: Say that `ts` is already the result of
+            `tseda.compute.mask_inaccessible` for `accessible`, which saves
+            masking it again when the statistic is computed repeatedly.
+            Not used without `accessible`.
 
     Returns:
         Data frame with one row per window, indexed by window start, and
@@ -285,7 +353,8 @@ def windowed_pairwise_stat(
 
     Raises:
         ValueError: If `stat` is not supported, a sample set is empty,
-            `pairs` is empty, or a pair refers to an unknown sample set.
+            `pairs` is empty, a pair refers to an unknown sample set, or
+            `accessible` is not valid.
 
     Examples:
         >>> ts = tskit.Tree.generate_balanced(4).tree_sequence
@@ -315,14 +384,23 @@ def windowed_pairwise_stat(
     except KeyError as error:
         raise ValueError(f"Unknown sample set {error.args[0]!r}") from error
     breakpoints = window_breakpoints(ts, windows)
+    options: dict = {}
+    if accessible is not None:
+        ts, lengths = _masked(ts, accessible, masked, breakpoints)
+        if stat == "divergence":
+            options["span_normalise"] = False
     values = getattr(ts, stat)(
         [list(samples) for samples in sample_sets.values()],
         indexes=indexes,
         windows=breakpoints,
         mode=mode,
+        **options,
     )
+    table = _as_table(values, breakpoints)
+    if accessible is not None:
+        table = _per_accessible_length(table, lengths, stat == "divergence")
     return pd.DataFrame(
-        _as_table(values, breakpoints),
+        table,
         index=breakpoints[:-1],
         columns=pd.Index(list(pairs), tupleize_cols=False),
     )

@@ -4,6 +4,14 @@ Plain functions that take `tskit` objects and return DataFrames. They do no
 plotting, hold no state and know nothing about Panel or the datastore.
 """
 
+from .accessibility import (
+    accessible_lengths,
+    check_accessible,
+    inaccessible_intervals,
+    mask_inaccessible,
+    read_accessible,
+)
+from .accessible_summary import accessibility_summary
 from .annotations import assign_lanes, read_annotations
 from .balance import (
     BALANCE_STATS,
@@ -55,9 +63,12 @@ __all__ = [
     "ONEWAY_STATS",
     "PAIRWISE_STATS",
     "Clustering",
+    "accessibility_summary",
+    "accessible_lengths",
     "add_default_individuals_and_population",
     "assign_lanes",
     "balance_tables",
+    "check_accessible",
     "cluster_matrix",
     "curve_labels",
     "defined_fractions",
@@ -70,12 +81,15 @@ __all__ = [
     "gnn_haplotypes",
     "gnn_mean",
     "gnn_samples",
+    "inaccessible_intervals",
     "individual_populations",
     "lonlat_to_mercator",
+    "mask_inaccessible",
     "mercator_extent",
     "node_css",
     "outlier_windows",
     "pair_coalescence_rate",
+    "read_accessible",
     "read_annotations",
     "relative_cross_rate",
     "sample_nodes",
