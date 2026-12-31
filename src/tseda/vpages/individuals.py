@@ -12,7 +12,7 @@ combinations.
 import panel as pn
 
 from .core import View
-from .map import GeoMap
+from .map import MAP_SECTION_HEIGHT, GeoMap
 
 
 class IndividualsPage(View):
@@ -117,7 +117,7 @@ class IndividualsPage(View):
         """Return the accordion with the map and its caption."""
         return pn.Accordion(
             pn.Column(
-                pn.Column(self.geomap, sizing_mode="scale_both"),
+                pn.Column(self.geomap, sizing_mode="stretch_width"),
                 pn.pane.Markdown(
                     "**Map** - Displays the geographical locations "
                     "where samples were collected and visually "
@@ -126,7 +126,7 @@ class IndividualsPage(View):
                     sizing_mode="stretch_both",
                 ),
                 min_width=300,
-                min_height=600,
+                min_height=MAP_SECTION_HEIGHT,
                 sizing_mode="stretch_both",
                 name="Geomap",
             ),

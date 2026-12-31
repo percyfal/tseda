@@ -26,7 +26,7 @@ from tseda.plots import GNNBarPlot, GNNHaplotypePlot
 from tseda.selection import Highlight, individual_nodes, link_highlight
 
 from .core import FollowsSelection, FollowsSelectionWithAlert, View
-from .map import GeoMap
+from .map import MAP_SECTION_HEIGHT, GeoMap
 
 pn.extension(sizing_mode="stretch_both")
 
@@ -373,7 +373,7 @@ class IGNNPage(View):
     def _map_section(self) -> pn.Column:
         """Return the section with the map and its caption."""
         return pn.Column(
-            pn.Column(self.geomap, sizing_mode="scale_both"),
+            pn.Column(self.geomap, sizing_mode="stretch_width"),
             pn.pane.Markdown(
                 "**Map** - Displays the geographical locations "
                 "where samples were collected and visually "
@@ -383,7 +383,7 @@ class IGNNPage(View):
             ),
             name="Geomap",
             min_width=400,
-            min_height=600,
+            min_height=MAP_SECTION_HEIGHT,
             sizing_mode="stretch_both",
         )
 
