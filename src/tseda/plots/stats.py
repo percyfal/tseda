@@ -5,15 +5,12 @@ import numpy as np
 import pandas as pd
 import panel as pn
 import param
-import tskit
 from bokeh.models import Range, Range1d
 from holoviews.plotting.util import process_cmap
 
 from tseda.compute import (
     accessibility_summary,
     assign_lanes,
-    check_accessible,
-    mask_inaccessible,
     outlier_windows,
     sample_set_pairs,
     violin_outlines,
@@ -33,6 +30,7 @@ from tseda.widgets import (
 from tseda.widgets.annotation_track import check_annotations
 from tseda.widgets.boxplot import DEFAULT_COLORS, PANEL_WIDTH
 
+from ._accessible import HasAccessible
 from ._base import SampleSetsPlot
 from ._checks import check_unique_names
 from ._exclude import ExcludesSampleSets
@@ -101,9 +99,6 @@ OUTLIER_TEXT = (
     "genome. This describes the distribution only; it is not a test of "
     "significance."
 )
-
-PER_BASE_STATS = ("diversity", "divergence")
-"""Statistics that are divided by the accessible length of a window."""
 
 Z_TEXT = (
     "The values are Z scores: each curve has its own mean subtracted and is "
@@ -359,7 +354,7 @@ class _Annotations(param.DataFrame):
 
 
 class _WindowedStatsPlot(
-    HasHeight, HasLegendPosition, HasTitle, SampleSetsPlot
+    HasAccessible, HasHeight, HasLegendPosition, HasTitle, SampleSetsPlot
 ):
     """What the one-way and the multiway plot have in common.
 
@@ -376,7 +371,6 @@ class _WindowedStatsPlot(
         "outlier_tail",
         "z_transform",
         "annotations",
-        "accessible",
         "x_range",
         "distribution",
         "height",
@@ -485,24 +479,6 @@ class _WindowedStatsPlot(
         ),
     )
 
-    accessible = param.DataFrame(
-        default=None,
-        doc=(
-            "The accessible part of the genome: a table with the columns "
-            "`start` and `end` (base pairs, like tskit positions), for "
-            "example from `tseda.compute.read_accessible`. Sites and trees "
-            "in the rest are left out. Diversity and divergence are then "
-            "per accessible base pair in each window; the other "
-            "statistics are ratios or means over what is accessible. A "
-            "window without accessible sequence has no value. By default "
-            "all of the sequence is used. The table is checked when the "
-            "plot is drawn: one that is empty, has an interval that does "
-            "not end after it starts or lies outside the sequence raises "
-            "`ValueError`. Assign a new table; changing one in place does "
-            "not redraw."
-        ),
-    )
-
     x_range = param.ClassSelector(
         class_=Range,
         default=None,
@@ -524,7 +500,6 @@ class _WindowedStatsPlot(
 
     def _setup(self) -> None:
         """Offer the modes and refuse one that does not fit the trees."""
-        self._masked_cache = None
         requested = self.mode
         self._offer_modes()
         if requested not in self.param.mode.objects:
@@ -593,34 +568,6 @@ class _WindowedStatsPlot(
             return f"{self.statistic} (Z score)"
         return self.statistic
 
-    def _merged_accessible(self) -> np.ndarray | None:
-        """Return the checked accessible intervals, or `None` if all count.
-
-        Raises:
-            ValueError: If the intervals are not valid for the sequence.
-        """
-        if self.accessible is None or self.ts is None:
-            return None
-        return check_accessible(self.ts, self.accessible)
-
-    def _masked_ts(self, merged: np.ndarray | None) -> tskit.TreeSequence:
-        """Return the tree sequence without its inaccessible part.
-
-        It is made once for the same tree sequence and intervals, so a
-        change of any other option does not mask again.
-        """
-        if merged is None:
-            return self.ts
-        cached = self._masked_cache
-        if (
-            cached is None
-            or cached[0] is not self.ts
-            or not np.array_equal(cached[1], merged)
-        ):
-            masked = mask_inaccessible(self.ts, merged)
-            self._masked_cache = (self.ts, merged, masked)
-        return self._masked_cache[2]
-
     def accessibility(self) -> pd.DataFrame | None:
         """Count the accessible bases and sites of each window.
 
@@ -638,32 +585,6 @@ class _WindowedStatsPlot(
         return accessibility_summary(
             self.ts, merged, windows_from_size(self.ts, self.window_size)
         )
-
-    def _accessible_text(self) -> str:
-        """Say that the inaccessible part is left out, and how much it is."""
-        merged = self._merged_accessible()
-        if merged is None:
-            return ""
-        total = accessibility_summary(self.ts, merged).iloc[0]
-        text = (
-            "Only the accessible part of the sequence is used: sites and "
-            "trees in the rest are left out"
-        )
-        if self.statistic in PER_BASE_STATS:
-            text += (
-                ", and the values are per accessible base pair of each window"
-            )
-        text += (
-            f". {100 * total.accessible_fraction:.0f}% of the sequence "
-            f"({total.accessible_length:,.0f} of {total.length:,.0f} base "
-            "pairs) is accessible"
-        )
-        if total.sites > 0:
-            text += (
-                f", and {total.accessible_sites:,.0f} of {total.sites:,.0f} "
-                "sites"
-            )
-        return text + ". A window without accessible sequence has no value."
 
     def _caption(self, text: str) -> pn.pane.Markdown:
         """Return the caption, with the notes on the options that change it.

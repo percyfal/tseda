@@ -8,6 +8,7 @@ from tseda.compute import ONEWAY_STATS, window_densities
 from tseda.widgets import DensityGrid
 from tseda.widgets.boxplot import DEFAULT_COLORS
 
+from ._accessible import HasAccessible
 from ._base import RecolorsInPlace, SampleSetsPlot
 from ._exclude import ExcludesSampleSets
 
@@ -52,7 +53,9 @@ def window_size_label(size: float) -> str:
     return f"{size:,} bp"
 
 
-class DensityPlot(RecolorsInPlace, ExcludesSampleSets, SampleSetsPlot):
+class DensityPlot(
+    RecolorsInPlace, ExcludesSampleSets, HasAccessible, SampleSetsPlot
+):
     """Plot the density of a statistic's window values in a grid.
 
     One panel for each combination of mode (rows) and window size
@@ -63,6 +66,11 @@ class DensityPlot(RecolorsInPlace, ExcludesSampleSets, SampleSetsPlot):
     `sample_sets`, `names` or `colors`; changing one in place does not
     redraw. New colours alone are given to the existing grid and the
     densities are not computed again.
+
+    With `accessible`, the window values are those of the accessible part of
+    the genome, as for the statistics plots (see `OnewayStatsPlot`); a
+    window without accessible sequence is left out of the density. The
+    tree sequence is masked once for the same mask.
 
     Attributes:
         grid: The `DensityGrid` widget of the drawing, or None if nothing
@@ -127,6 +135,11 @@ class DensityPlot(RecolorsInPlace, ExcludesSampleSets, SampleSetsPlot):
             "positive size can be given in code; the widget offers some."
         ),
     )
+    _NO_VALUE_TEXT = (
+        "A window without accessible sequence has no value and is left out "
+        "of the density."
+    )
+
     z_transform = param.Boolean(
         label="Z-transform",
         default=False,
@@ -201,18 +214,22 @@ class DensityPlot(RecolorsInPlace, ExcludesSampleSets, SampleSetsPlot):
 
         Raises:
             ValueError: If there is no tree sequence, no sample set to
-                draw, or two sample sets have the same name.
+                draw, two sample sets have the same name, or `accessible`
+                is not valid for the sequence.
         """
         sets = self._shown_labelled()
         if self.ts is None or not sets:
             raise ValueError("A tree sequence and a sample set are needed")
+        merged = self._merged_accessible()
         return window_densities(
-            self.ts,
+            self._masked_ts(merged),
             sets,
             stat=self.statistic,
             modes=self._available_modes(),
             window_sizes=sorted(self.window_sizes),
             z_transform=self.z_transform,
+            accessible=merged,
+            masked=True,
         )
 
     def _recolor(self) -> bool:
@@ -272,7 +289,11 @@ class DensityPlot(RecolorsInPlace, ExcludesSampleSets, SampleSetsPlot):
             else self.statistic,
             colors=self._label_colors(),
         )
-        text = DENSITY_TEXT + (Z_TEXT if self.z_transform else "")
+        text = DENSITY_TEXT
+        if self.accessible is not None:
+            text += f" {self._accessible_text()}"
+        if self.z_transform:
+            text += Z_TEXT
         return [self.grid, pn.pane.Markdown(text)]
 
     def _why_nothing_is_drawn(self, sets: dict) -> str:

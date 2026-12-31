@@ -1,9 +1,13 @@
 """Tests for the density plot, which needs no datastore."""
 
+import importlib
+
 import pandas as pd
 import panel as pn
 import pytest
 
+import tseda.compute.stats as compute_stats
+import tseda.plots._accessible as accessible_module
 from tseda.compute import window_densities
 from tseda.plots import DensityPlot
 from tseda.plots import density as density_module
@@ -250,3 +254,128 @@ def test_new_colours_with_two_sets_of_one_name_are_refused(small_ts):
     # The old drawing is still there, but it is not given the colours.
     with pytest.raises(ValueError, match="Same"):
         plot.colors = NEW_COLORS
+
+
+# Only the accessible part of the genome.
+
+# The window of 50 to 60 has no accessible sequence.
+MASK = pd.DataFrame({"start": [0, 60], "end": [45, 100]})
+LABELLED = {"Beta": SETS["b"], "Alpha": SETS["a"]}
+
+
+@pytest.fixture
+def mask_calls(monkeypatch):
+    """Count the calls of `mask_inaccessible` of the plot and the compute."""
+    calls = []
+    original = accessible_module.mask_inaccessible
+    compute_density = importlib.import_module("tseda.compute.density")
+
+    def counting(ts, accessible):
+        calls.append(1)
+        return original(ts, accessible)
+
+    monkeypatch.setattr(accessible_module, "mask_inaccessible", counting)
+    monkeypatch.setattr(compute_density, "mask_inaccessible", counting)
+    monkeypatch.setattr(compute_stats, "mask_inaccessible", counting)
+    return calls
+
+
+def test_the_data_are_the_densities_of_the_accessible_windows(small_ts):
+    plot = make(small_ts, accessible=MASK)
+    expected = window_densities(
+        small_ts, LABELLED, window_sizes=[10, 20], accessible=MASK
+    )
+    pd.testing.assert_frame_equal(plot.data(), expected)
+    assert not plot.data().equals(make(small_ts).data())
+
+
+def test_a_new_mask_redraws_and_none_goes_back(small_ts):
+    plot = make(small_ts)
+    whole = plot.data()
+    builds = count_builds(plot)
+    plot.accessible = MASK
+    assert len(builds) == 1
+    assert not plot.data().equals(whole)
+    plot.accessible = None
+    assert len(builds) == 2
+    pd.testing.assert_frame_equal(plot.data(), whole)
+
+
+def test_the_mask_and_other_options_redraw_once(small_ts):
+    plot = make(small_ts)
+    builds = count_builds(plot)
+    plot.param.update(accessible=MASK, z_transform=True)
+    assert len(builds) == 1
+
+
+def test_the_tree_sequence_is_masked_once_for_the_same_mask(
+    small_ts, mask_calls
+):
+    plot = make(small_ts, accessible=MASK)
+    plot.statistic = "Tajimas_D"
+    plot.window_sizes = [10, 20, 50]
+    plot.z_transform = True
+    plot.colors = NEW_COLORS
+    assert len(mask_calls) == 1
+    plot.accessible = MASK.iloc[:1]
+    assert len(mask_calls) == 2
+
+
+def test_new_colours_with_a_mask_do_not_compute_again(small_ts, mask_calls):
+    plot = make(small_ts, accessible=MASK)
+    old_grid = plot.grid
+    builds = count_builds(plot)
+    plot.colors = NEW_COLORS
+    assert builds == []
+    assert len(mask_calls) == 1
+    assert plot.grid is old_grid
+    assert plot.grid.colors == NEW_COLORS
+
+
+@pytest.mark.parametrize(
+    ("table", "message"),
+    [
+        (pd.DataFrame({"start": [50], "end": [150]}), "outside the sequence"),
+        (pd.DataFrame({"start": [5], "end": [5]}), "end after"),
+        (pd.DataFrame({"start": [], "end": []}), "no accessible interval"),
+    ],
+)
+def test_intervals_that_cannot_be_used_are_refused(small_ts, table, message):
+    plot = make(small_ts)
+    with pytest.raises(ValueError, match=message):
+        plot.accessible = table
+    with pytest.raises(ValueError, match=message):
+        plot.data()
+
+
+def test_the_caption_says_what_is_left_out_and_how_much_is_left(small_ts):
+    text = texts_of(make(small_ts, accessible=MASK))[-1]
+    assert "Only the accessible part" in text
+    assert "per accessible base pair" in text
+    # 85 of 100 base pairs; the sites at 10, 30, 70 and 90 of the five.
+    assert "85% of the sequence (85 of 100 base pairs)" in text
+    assert "4 of 5 sites" in text
+    assert "is left out of the density" in text
+
+
+def test_a_ratio_is_not_said_to_be_per_base_pair(small_ts):
+    plot = make(small_ts, accessible=MASK, statistic="Tajimas_D")
+    text = texts_of(plot)[-1]
+    assert "Only the accessible part" in text
+    assert "per accessible base pair" not in text
+
+
+def test_there_is_no_note_without_a_mask(small_ts):
+    assert "accessible" not in texts_of(make(small_ts))[-1]
+
+
+def test_the_caption_keeps_the_note_on_z_scores(small_ts):
+    text = texts_of(make(small_ts, accessible=MASK, z_transform=True))[-1]
+    assert "Only the accessible part" in text
+    assert "Z scores" in text
+
+
+def test_too_few_accessible_windows_show_the_message_not_a_grid(small_ts):
+    plot = make(small_ts, accessible=pd.DataFrame({"start": [0], "end": [10]}))
+    assert plot.grid is None
+    assert "No density to show" in texts_of(plot)[0]
