@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import tskit
 
+from .accessibility import Intervals, check_accessible, mask_inaccessible
 from .stats import Mode, windowed_stat, windows_from_size, zscore
 
 CHUNK = 16
@@ -142,12 +143,19 @@ def window_densities(
     window_sizes: Sequence[int] = (10_000,),
     z_transform: bool = False,
     points: int = 200,
+    accessible: Intervals | None = None,
+    masked: bool = False,
 ) -> pd.DataFrame:
     """Estimate the density of a statistic's window values, per facet.
 
     For every combination of mode and window size the statistic is
     computed in windows of that size (see `windowed_stat`), and the density
     of the window values is estimated for each sample set.
+
+    With `accessible`, the window values are those of the accessible part of
+    the genome (see `windowed_stat`): a window without accessible sequence
+    has no value and is left out of the density. The tree sequence is
+    masked once, not once for each mode and window size.
 
     Args:
         ts: Tree sequence to analyse.
@@ -161,6 +169,10 @@ def window_densities(
         z_transform: Express the window values of each sample set as Z
             scores (see `zscore`) before the density is estimated.
         points: Number of points of each density curve.
+        accessible: Accessible intervals, as for `check_accessible`, or
+            `None` to use all of the sequence.
+        masked: Say that `ts` is already the result of `mask_inaccessible`
+            with `accessible`, so that it is not masked again.
 
     Returns:
         Table with one row per point of a density curve and the columns
@@ -172,7 +184,8 @@ def window_densities(
 
     Raises:
         ValueError: If `stat` is unsupported, there are no sample sets or
-            a set is empty, or a window size is not positive.
+            a set is empty, a window size is not positive, or the
+            accessible intervals are not valid for `ts`.
 
     Examples:
         The window values of a tree sequence with a single tree are all
@@ -189,6 +202,10 @@ def window_densities(
     """
     columns = ["mode", "window_size", "set", "x", "y"]
     parts = []
+    if accessible is not None:
+        accessible = check_accessible(ts, accessible)
+        if not masked:
+            ts = mask_inaccessible(ts, accessible)
     for mode in modes:
         for size in window_sizes:
             values = windowed_stat(
@@ -197,6 +214,8 @@ def window_densities(
                 stat=stat,
                 windows=windows_from_size(ts, size),
                 mode=mode,
+                accessible=accessible,
+                masked=True,
             )
             if z_transform:
                 values = zscore(values)

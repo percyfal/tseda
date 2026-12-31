@@ -1,11 +1,15 @@
 """Tests for the density estimates."""
 
+import importlib
+
 import numpy as np
 import pandas as pd
 import pytest
 
+import tseda.compute.stats as stats_module
 from tseda.compute import (
     density,
+    mask_inaccessible,
     silverman_bandwidth,
     violin_outlines,
     window_densities,
@@ -13,6 +17,9 @@ from tseda.compute import (
     windows_from_size,
     zscore,
 )
+
+# `tseda.compute.density` is also the name of a function there.
+density_module = importlib.import_module("tseda.compute.density")
 
 
 @pytest.fixture
@@ -200,3 +207,127 @@ def test_window_densities_leaves_out_a_set_without_a_density(small_ts):
 def test_window_densities_refuses_an_unknown_statistic(small_ts):
     with pytest.raises(ValueError, match="Unsupported statistic"):
         window_densities(small_ts, SETS, stat="Fst")
+
+
+# Only the accessible part of the genome.
+
+# The window of 50 to 60 has no accessible sequence.
+MASK = [(0, 45), (60, 100)]
+
+
+def masked_values(ts, **options):
+    return windowed_stat(
+        ts, SETS, windows=windows_from_size(ts, 10), accessible=MASK, **options
+    )
+
+
+def test_window_densities_uses_the_accessible_window_values(small_ts):
+    values = masked_values(small_ts)
+    assert values["a"].isna().sum() == 1  # the window without sequence
+    table = window_densities(
+        small_ts, SETS, window_sizes=[10], points=50, accessible=MASK
+    )
+    x, y = density(values["a"], points=50)
+    part = table[table["set"] == "a"]
+    assert part["x"].to_numpy() == pytest.approx(x)
+    assert part["y"].to_numpy() == pytest.approx(y)
+    whole = window_densities(small_ts, SETS, window_sizes=[10], points=50)
+    whole_a = whole[whole["set"] == "a"]["x"].to_numpy()
+    assert not np.allclose(part["x"].to_numpy(), whole_a)
+
+
+def test_window_densities_of_z_scores_counts_the_accessible_windows(small_ts):
+    table = window_densities(
+        small_ts,
+        SETS,
+        window_sizes=[10],
+        z_transform=True,
+        points=50,
+        accessible=MASK,
+    )
+    scores = zscore(masked_values(small_ts))
+    x, _ = density(scores["a"], points=50)
+    assert table[table["set"] == "a"]["x"].to_numpy() == pytest.approx(x)
+
+
+def test_all_of_the_sequence_accessible_changes_nothing(small_ts):
+    expected = window_densities(small_ts, SETS, window_sizes=[10, 20])
+    table = window_densities(
+        small_ts, SETS, window_sizes=[10, 20], accessible=[(0, 100)]
+    )
+    pd.testing.assert_frame_equal(table, expected)
+
+
+def test_too_few_accessible_windows_leave_no_density(small_ts):
+    # One window of 10 has accessible sequence: a single value.
+    table = window_densities(
+        small_ts, SETS, window_sizes=[10], accessible=[(0, 10)]
+    )
+    assert table.empty
+
+
+@pytest.fixture
+def mask_calls(monkeypatch):
+    """Count the calls of `mask_inaccessible` of the compute modules."""
+    calls = []
+    original = density_module.mask_inaccessible
+
+    def counting(ts, accessible):
+        calls.append(1)
+        return original(ts, accessible)
+
+    monkeypatch.setattr(density_module, "mask_inaccessible", counting)
+    monkeypatch.setattr(stats_module, "mask_inaccessible", counting)
+    return calls
+
+
+def test_the_tree_sequence_is_masked_once_for_all_the_panels(
+    varied_ts, mask_calls
+):
+    window_densities(
+        varied_ts,
+        PAIRS,
+        modes=["site", "branch"],
+        window_sizes=[50, 75],
+        accessible=[(0, 100)],
+    )
+    assert len(mask_calls) == 1
+
+
+def test_a_masked_tree_sequence_is_not_masked_again(small_ts, mask_calls):
+    masked = mask_inaccessible(small_ts, MASK)
+    del mask_calls[:]
+    table = window_densities(
+        masked, SETS, window_sizes=[10], accessible=MASK, masked=True
+    )
+    expected = window_densities(
+        small_ts, SETS, window_sizes=[10], accessible=MASK
+    )
+    assert len(mask_calls) == 1  # the call that made `expected`
+    pd.testing.assert_frame_equal(table, expected)
+
+
+@pytest.mark.parametrize(
+    ("intervals", "message"),
+    [
+        ([(50, 150)], "outside the sequence"),
+        ([], "no accessible interval"),
+        ([(5, 5)], "end after"),
+    ],
+)
+def test_accessible_intervals_that_cannot_be_used_are_refused(
+    small_ts, intervals, message
+):
+    with pytest.raises(ValueError, match=message):
+        window_densities(small_ts, SETS, accessible=intervals)
+
+
+def test_the_intervals_are_checked_even_if_nothing_is_computed(small_ts):
+    with pytest.raises(ValueError, match="outside the sequence"):
+        window_densities(
+            small_ts,
+            SETS,
+            modes=[],
+            accessible=[(50, 150)],
+            masked=True,
+        )
