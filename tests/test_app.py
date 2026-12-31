@@ -132,6 +132,7 @@ def test_the_accessible_regions_reach_the_statistics_plots(tsm):
     statistics = session.pages["Statistics"]
     assert statistics.oneway.plot.accessible is table
     assert statistics.multiway.plot.accessible is table
+    assert statistics.density.plot.accessible is table
     assert statistics.oneway.plot.accessibility().iloc[0]["length"] > 0
 
 
@@ -150,6 +151,7 @@ def test_all_of_the_sequence_is_used_by_default(tsm):
     statistics = session.pages["Statistics"]
     assert statistics.oneway.plot.accessible is None
     assert statistics.multiway.plot.accessible is None
+    assert statistics.density.plot.accessible is None
 
 
 def test_the_main_area_is_not_painted_as_a_grey_card(ds):

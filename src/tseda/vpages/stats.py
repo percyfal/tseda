@@ -216,7 +216,9 @@ class DensityStats(FollowsSelectionWithAlert, View):
 
     def __init__(self, **params):
         super().__init__(**params)
-        self.plot = DensityPlot(ts=self.datastore.tsm.ts)
+        self.plot = DensityPlot(
+            ts=self.datastore.tsm.ts, accessible=self.datastore.accessible
+        )
         self._follow_selection()
 
     def _update_plot(self) -> None:

@@ -7,7 +7,7 @@ import pytest
 import tskit
 
 import tseda.compute.stats as compute_stats
-import tseda.plots.stats as stats_module
+import tseda.plots._accessible as accessible_module
 from tseda.compute import (
     read_accessible,
     windowed_pairwise_stat,
@@ -131,14 +131,14 @@ def curve(plot, name):
 def mask_calls(monkeypatch):
     """Count the calls of `mask_inaccessible` made by the plots."""
     calls = []
-    original = stats_module.mask_inaccessible
+    original = accessible_module.mask_inaccessible
 
     def counting(ts, accessible):
         calls.append(1)
         return original(ts, accessible)
 
     # The plot and the compute step must not both mask.
-    monkeypatch.setattr(stats_module, "mask_inaccessible", counting)
+    monkeypatch.setattr(accessible_module, "mask_inaccessible", counting)
     monkeypatch.setattr(compute_stats, "mask_inaccessible", counting)
     return calls
 

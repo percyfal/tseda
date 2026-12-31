@@ -484,12 +484,29 @@ pd.DataFrame(
 ).head(10)
 ```
 
+`DensityPlot` uses the mask too: the window values of the densities are those
+of the accessible windows, and the windows without accessible sequence are
+left out of the densities.
+
+```{python }
+from tseda.plots import DensityPlot
+
+densities = DensityPlot(
+    ts=ts,
+    sample_sets=sample_sets,
+    names=names,
+    window_sizes=[10_000, 100_000],
+    accessible=accessible,
+)
+pn.Row(densities.controls, densities)
+```
+
 The mask is applied once for a tree sequence and a table, so changing
 the statistic, the window size or the colours does not apply it again; a new
 table does. `MultiwayStatsPlot` and `BalancePlot` take `accessible` in the
 same way, and the computation is also available without the plot, with the
-argument `accessible` of `windowed_stat` and `windowed_pairwise_stat` in
-`tseda.compute`.
+argument `accessible` of `windowed_stat`, `windowed_pairwise_stat` and
+`window_densities` in `tseda.compute`.
 
 ## Conclusion
 
