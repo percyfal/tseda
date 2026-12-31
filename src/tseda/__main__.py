@@ -1,4 +1,5 @@
 import pathlib
+import zlib
 from typing import Callable
 
 import click
@@ -146,7 +147,7 @@ def load_accessible(accessible, sequence):
         return None
     try:
         return read_accessible(accessible, sequence)
-    except (ValueError, OSError, EOFError) as error:
+    except (ValueError, OSError, EOFError, zlib.error) as error:
         raise click.UsageError(f"cannot read {accessible}: {error}") from error
 
 
@@ -155,7 +156,8 @@ def fit_accessible(table, length, sequence):
 
     A region that ends beyond the sequence is shortened and one that starts
     beyond it is dropped, with a warning (the sequence name is probably
-    wrong), because the plots refuse regions outside the sequence.
+    wrong), because the plots refuse regions outside the sequence. Regions
+    of length 0 hold no base pair and are dropped.
 
     Args:
         table: Regions with the columns `start` and `end`.
@@ -168,6 +170,7 @@ def fit_accessible(table, length, sequence):
     Raises:
         click.UsageError: If no region is inside the sequence.
     """
+    table = table[table["end"] > table["start"]]
     beyond = int((table["end"] > length).sum())
     if beyond > 0:
         click.echo(
@@ -213,7 +216,7 @@ def load_annotations(annotation, sequence, feature):
         return None
     try:
         table = read_annotations(annotation, sequence, feature=feature)
-    except (ValueError, OSError, EOFError) as error:
+    except (ValueError, OSError, EOFError, zlib.error) as error:
         raise click.UsageError(f"cannot read {annotation}: {error}") from error
     if table.empty:
         raise click.UsageError(

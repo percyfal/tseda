@@ -135,6 +135,15 @@ def test_the_accessible_regions_reach_the_statistics_plots(tsm):
     assert statistics.oneway.plot.accessibility().iloc[0]["length"] > 0
 
 
+def test_the_positional_arguments_of_create_app_keep_their_order(tsm):
+    # `accessible` was added last: the fourth and fifth positional
+    # arguments are still `show_map` and `configs`.
+    session = create_app(tsm, "Title", None, False, False)
+    assert session.show_map is False
+    assert session.config_card is None
+    assert session.datastore.accessible is None
+
+
 def test_all_of_the_sequence_is_used_by_default(tsm):
     session = create_app(tsm)
     assert session.datastore.accessible is None

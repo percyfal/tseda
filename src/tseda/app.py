@@ -234,9 +234,9 @@ def create_app(
     tsm: TSModel,
     title: str = "TSEda Datastore App",
     annotations: pd.DataFrame | None = None,
-    accessible: pd.DataFrame | None = None,
     show_map: bool = True,
     configs: bool = True,
+    accessible: pd.DataFrame | None = None,
 ) -> DataStoreApp:
     """Build the app of one browser session from a loaded model.
 
@@ -252,16 +252,16 @@ def create_app(
             statistics plots: a table with the columns `start` and `end`
             and optionally `name`, `strand` and `note`, for example from
             `tseda.compute.read_annotations`.
-        accessible: Optional accessible part of the genome, a table with
-            the columns `start` and `end`, for example from
-            `tseda.compute.read_accessible`. The statistics plots leave
-            out the rest.
         show_map: Show the map on the pages that have one (the
             Individuals & sets page and the iGNN page).
         configs: Offer to save and load configurations of the selection
             (a card on the Individuals & sets page), kept in a file next to
             the data file, and open the one used last. `False` starts with
             the sample sets of the data and shows no card.
+        accessible: Optional accessible part of the genome, a table with
+            the columns `start` and `end`, for example from
+            `tseda.compute.read_accessible`. The statistics plots leave
+            out the rest.
 
     Returns:
         A new app; call its `view` for the template to serve.

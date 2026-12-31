@@ -314,6 +314,38 @@ def test_accessible_regions_that_cannot_be_read_are_a_usage_error(
     assert created.started == []
 
 
+@pytest.mark.parametrize("option", ["--annotation", "--accessible"])
+def test_a_gzip_file_with_damaged_data_is_a_usage_error(
+    created, tmp_path, option
+):
+    # A valid header and damaged compressed data raise `zlib.error`.
+    data = bytearray(gzip.compress(b"chr1\t0\t10\n" * 50))
+    data[10] = 0x07
+    path = tmp_path / "callable.bed.gz"
+    path.write_bytes(bytes(data))
+    result = created(option, str(path), "--sequence", "chr1")
+    assert result.exit_code == 2
+    assert "cannot read" in result.output
+    assert created.started == []
+
+
+def test_regions_of_length_zero_are_left_out(created, tmp_path):
+    path = tmp_path / "callable.bed"
+    path.write_text("chr1\t10\t10\nchr1\t20\t30\n")
+    result = created("--accessible", str(path), "--sequence", "chr1")
+    assert result.exit_code == 0, result.output
+    assert created.made[0]["accessible"].values.tolist() == [[20, 30]]
+
+
+def test_only_regions_of_length_zero_is_refused(created, tmp_path):
+    path = tmp_path / "callable.bed"
+    path.write_text("chr1\t10\t10\n")
+    result = created("--accessible", str(path), "--sequence", "chr1")
+    assert result.exit_code == 2
+    assert "inside the tree sequence" in result.output
+    assert created.started == []
+
+
 def test_a_sequence_with_no_accessible_region_is_refused(created, mask):
     result = created("--accessible", mask, "--sequence", "nope")
     assert result.exit_code == 2
