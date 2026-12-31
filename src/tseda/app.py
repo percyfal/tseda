@@ -236,6 +236,7 @@ def create_app(
     annotations: pd.DataFrame | None = None,
     show_map: bool = True,
     configs: bool = True,
+    accessible: pd.DataFrame | None = None,
 ) -> DataStoreApp:
     """Build the app of one browser session from a loaded model.
 
@@ -257,6 +258,10 @@ def create_app(
             (a card on the Individuals & sets page), kept in a file next to
             the data file, and open the one used last. `False` starts with
             the sample sets of the data and shows no card.
+        accessible: Optional accessible part of the genome, a table with
+            the columns `start` and `end`, for example from
+            `tseda.compute.read_accessible`. The statistics plots leave
+            out the rest.
 
     Returns:
         A new app; call its `view` for the template to serve.
@@ -267,6 +272,7 @@ def create_app(
         sample_sets_table=sample_sets_table,
         individuals_table=individuals_table,
         annotations=annotations,
+        accessible=accessible,
     )
     card = None
     if configs:

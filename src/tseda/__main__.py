@@ -1,4 +1,5 @@
 import pathlib
+import zlib
 from typing import Callable
 
 import click
@@ -15,7 +16,7 @@ from . import (
     model,  # noqa
 )
 from . import preprocess as preprocess_  # noqa
-from .compute import read_annotations
+from .compute import check_intervals, read_accessible, read_annotations
 from .datastore import check_population_names
 from .model import TSModel  # noqa
 
@@ -104,33 +105,118 @@ def example(name, directory):
     click.echo(path)
 
 
+def check_sequence_given(annotation, accessible, sequence):
+    """Check that `--sequence` is given with the files that need it.
+
+    Args:
+        annotation: Path of the annotation file, or `None`.
+        accessible: Path of the BED file of accessible regions, or `None`.
+        sequence: Name of the sequence of the files, or `None`.
+
+    Raises:
+        click.UsageError: If a file is given without `sequence`, or
+            `sequence` without a file.
+    """
+    if (annotation is None and accessible is None) == (sequence is None):
+        return
+    raise click.UsageError(
+        "--annotation, --accessible and --sequence go together: the tree "
+        "sequence does not name its sequence, so say which one of the file "
+        "it is (--sequence needs --annotation or --accessible, and each of "
+        "them needs --sequence)"
+    )
+
+
+def load_accessible(accessible, sequence):
+    """Read the accessible regions given to `serve`, or return `None`.
+
+    Args:
+        accessible: Path of the BED file, or `None`.
+        sequence: Name of the sequence of the file that the tree sequence
+            covers.
+
+    Returns:
+        The table of `tseda.compute.read_accessible`, or `None`.
+
+    Raises:
+        click.UsageError: If the file cannot be read (it is not a BED
+            file, is missing, unreadable or a damaged gzip file), or has no
+            line on `sequence`.
+    """
+    if accessible is None:
+        return None
+    try:
+        return read_accessible(accessible, sequence)
+    except (ValueError, OSError, EOFError, zlib.error) as error:
+        raise click.UsageError(f"cannot read {accessible}: {error}") from error
+
+
+def fit_accessible(table, length, sequence):
+    """Cut the accessible regions to the tree sequence and report them.
+
+    A region that ends beyond the sequence is shortened and one that starts
+    beyond it is dropped, with a warning (the sequence name is probably
+    wrong), because the plots refuse regions outside the sequence. Regions
+    of length 0 hold no base pair and are dropped.
+
+    Args:
+        table: Regions with the columns `start` and `end`.
+        length: Length of the tree sequence in base pairs.
+        sequence: Name of the sequence, for the messages.
+
+    Returns:
+        The table of the regions inside the sequence.
+
+    Raises:
+        click.UsageError: If no region is inside the sequence.
+    """
+    table = table[table["end"] > table["start"]]
+    beyond = int((table["end"] > length).sum())
+    if beyond > 0:
+        click.echo(
+            f"Warning: {beyond} of {len(table)} accessible regions end "
+            f"beyond the length of the tree sequence ({length:g} bp); "
+            f"is {sequence!r} the right sequence?",
+            err=True,
+        )
+        table = table[table["start"] < length]
+        table = table.assign(end=table["end"].clip(upper=length))
+    if table.empty:
+        raise click.UsageError(
+            f"no accessible region of {sequence!r} is inside the tree "
+            f"sequence, which is {length:g} bp long"
+        )
+    merged = check_intervals(table, length)
+    share = (merged[:, 1] - merged[:, 0]).sum() / length
+    click.echo(
+        f"Accessible: {100 * share:.0f}% of the {length:,.0f} bp of the tree "
+        "sequence",
+        err=True,
+    )
+    return table
+
+
 def load_annotations(annotation, sequence, feature):
     """Read the annotations given to `serve`, or return `None` if none.
 
     Args:
         annotation: Path of the GFF3 or BED file, or `None`.
         sequence: Name of the sequence of the file that the tree sequence
-            covers, or `None`.
+            covers.
         feature: Feature type to show from a GFF3 file.
 
     Returns:
         The table of `tseda.compute.read_annotations`, or `None`.
 
     Raises:
-        click.UsageError: If only one of `annotation` and `sequence` is
-            given, the file cannot be read (it is missing, unreadable or a
-            damaged gzip file), or it has nothing to show.
+        click.UsageError: If the file cannot be read (it is missing,
+            unreadable or a damaged gzip file), or it has nothing to show.
     """
-    if annotation is None and sequence is None:
+    if annotation is None:
         return None
-    if annotation is None or sequence is None:
-        raise click.UsageError(
-            "--annotation and --sequence go together: the tree sequence "
-            "does not name its sequence, so say which one of the file it is"
-        )
     try:
         table = read_annotations(annotation, sequence, feature=feature)
-    except (ValueError, OSError, EOFError) as error:
+    except (ValueError, OSError, EOFError, zlib.error) as error:
         raise click.UsageError(f"cannot read {annotation}: {error}") from error
     if table.empty:
         raise click.UsageError(
@@ -182,11 +268,23 @@ def load_annotations(annotation, sequence, feature):
     ),
 )
 @click.option(
+    "--accessible",
+    type=click.Path(exists=True, dir_okay=False),
+    default=None,
+    help=(
+        "BED (.bed, .bed.gz) file of the accessible regions of the genome: "
+        "the statistics plots leave out sites and trees in the rest and "
+        "divide diversity and divergence by the accessible length of each "
+        "window; needs --sequence"
+    ),
+)
+@click.option(
     "--sequence",
     default=None,
     help=(
-        "Name of the sequence of the annotation file that the tree sequence "
-        "covers, for example LG4; needs --annotation"
+        "Name of the sequence of the annotation and accessible files that "
+        "the tree sequence covers, for example LG4; needs --annotation or "
+        "--accessible"
     ),
 )
 @click.option(
@@ -198,15 +296,27 @@ def load_annotations(annotation, sequence, feature):
 @log_filter_option()
 @log_level()
 def serve(
-    path, port, show, admin, show_map, configs, annotation, sequence, feature
+    path,
+    port,
+    show,
+    admin,
+    show_map,
+    configs,
+    annotation,
+    accessible,
+    sequence,
+    feature,
 ):
     """Run the tseda datastore server, version based on View base class.
 
     Genes or regions can be shown above the statistics plots:
-    `--annotation genes.gff --sequence LG4`. The map is left out with
-    `--no-map`.
+    `--annotation genes.gff --sequence LG4`. The statistics can leave out
+    the part of the genome that cannot be used: `--accessible mask.bed
+    --sequence LG4`. The map is left out with `--no-map`.
     """
+    check_sequence_given(annotation, accessible, sequence)
     annotations = load_annotations(annotation, sequence, feature)
+    regions = load_accessible(accessible, sequence)
     tsm = TSModel(path)
     try:
         check_population_names(tsm)
@@ -223,12 +333,16 @@ def serve(
                 err=True,
             )
 
+    if regions is not None:
+        regions = fit_accessible(regions, tsm.ts.sequence_length, sequence)
+
     def session():
         """Build the app of one browser session."""
         return app.create_app(
             tsm,
             title="TSEda Datastore App",
             annotations=annotations,
+            accessible=regions,
             show_map=show_map,
             configs=configs,
         ).view()

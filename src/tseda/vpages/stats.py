@@ -59,7 +59,9 @@ class OnewayStats(FollowsSelectionWithAlert, View):
     def __init__(self, **params):
         super().__init__(**params)
         self.plot = OnewayStatsPlot(
-            ts=self.datastore.tsm.ts, annotations=self.datastore.annotations
+            ts=self.datastore.tsm.ts,
+            annotations=self.datastore.annotations,
+            accessible=self.datastore.accessible,
         )
         self._follow_selection()
 
@@ -121,7 +123,9 @@ class MultiwayStats(FollowsSelectionWithAlert, View):
     def __init__(self, **params):
         super().__init__(**params)
         self.plot = MultiwayStatsPlot(
-            ts=self.datastore.tsm.ts, annotations=self.datastore.annotations
+            ts=self.datastore.tsm.ts,
+            annotations=self.datastore.annotations,
+            accessible=self.datastore.accessible,
         )
         self._follow_selection()
 

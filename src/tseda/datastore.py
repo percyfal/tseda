@@ -1113,6 +1113,10 @@ class DataStore(param.Parameterized):
             Genes or regions to show above the statistics plots (columns
             `start`, `end`, and optionally `name`, `strand`, `note`), or
             `None`.
+        accessible (pd.DataFrame | None):
+            The accessible part of the genome (columns `start` and `end`)
+            that the statistics plots are restricted to, or `None` for all
+            of it.
         selection (Selection):
             The model of the user's choices. Built from the two tables as
             they are when the store is made; the two tables show it and the
@@ -1128,11 +1132,13 @@ class DataStore(param.Parameterized):
         sample_sets_table: SampleSetsTable,
         individuals_table: IndividualsTable,
         annotations: pd.DataFrame | None = None,
+        accessible: pd.DataFrame | None = None,
         **params,
     ):
         super().__init__(**params)
         self.tsm = tsm
         self.annotations = annotations
+        self.accessible = accessible
         self.sample_sets_table = sample_sets_table
         self.individuals_table = individuals_table
         sample_sets = pd.DataFrame(sample_sets_table.table)

@@ -7,6 +7,7 @@ plotting, hold no state and know nothing about Panel or the datastore.
 from .accessibility import (
     accessible_lengths,
     check_accessible,
+    check_intervals,
     inaccessible_intervals,
     mask_inaccessible,
     read_accessible,
@@ -69,6 +70,7 @@ __all__ = [
     "assign_lanes",
     "balance_tables",
     "check_accessible",
+    "check_intervals",
     "cluster_matrix",
     "curve_labels",
     "defined_fractions",
