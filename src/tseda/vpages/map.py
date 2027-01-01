@@ -15,6 +15,10 @@ from tseda.selection import Highlight, link_highlight
 
 from .core import View
 
+MAP_SECTION_HEIGHT = 720
+"""Minimum height in pixels of the section that holds the map: the map
+(`MapPlot.height`, 600) with room for the caption below it."""
+
 
 class GeoMap(View):
     """Make the Geomap plot. This class creates a map that displays where

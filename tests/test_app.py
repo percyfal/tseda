@@ -9,6 +9,7 @@ import panel as pn
 from tseda import app
 from tseda.app import create_app
 from tseda.selection import Highlight, SelectionDescription
+from tseda.vpages.map import MAP_SECTION_HEIGHT
 
 
 def make_app(ds):
@@ -175,6 +176,30 @@ def test_the_map_is_shown_by_default(ds):
         page = component.pages[title]
         assert page.geomap is not None
         assert "Geomap" in names_of(page.__panel__())
+
+
+def map_section_of(page):
+    """Return the section of a page that holds the map, and the map's box."""
+    section = next(
+        section
+        for accordion in page.__panel__().select(pn.Accordion)
+        for section in accordion.objects
+        if section.name == "Geomap"
+    )
+    return section, section.objects[0]
+
+
+def test_the_map_section_has_room_for_the_whole_map(ds):
+    # The map is `MapPlot.height` pixels tall. A box that scales both ways
+    # (`scale_both`) squeezed it to less than half of that, and a section
+    # no taller than the map cut off its caption.
+    component = make_app(ds)
+    for title in ("Individuals & sets", "iGNN"):
+        page = component.pages[title]
+        section, box = map_section_of(page)
+        assert box.sizing_mode == "stretch_width"
+        assert section.min_height >= page.geomap.plot.height + 100
+        assert section.min_height == MAP_SECTION_HEIGHT
 
 
 def test_a_page_without_a_map_has_neither_map_nor_map_options(ds):
