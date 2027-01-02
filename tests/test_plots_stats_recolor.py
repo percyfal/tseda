@@ -103,14 +103,17 @@ def test_new_colours_restyle_the_curves_and_the_boxes(
 
 
 @PLOTS
-def test_new_colours_reach_the_pane_that_is_shown(kind, small_ts):
+def test_new_colours_reach_the_panes_that_are_shown(kind, small_ts):
     plot = make(kind, small_ts)
-    shown = plot.__panel__()[0][0]
+    curve_pane, box_pane = plot.__panel__()[0][0], plot.__panel__()[0][1]
     plot.colors = NEW_COLORS
-    style = hv.Store.lookup_options(
-        "bokeh", next(layer for layer in shown.object if layer.label), "style"
-    )
-    assert style.kwargs["color"] == "#00ff00"
+    shown = {}
+    for layer in curve_pane.object:
+        if layer.label:
+            style = hv.Store.lookup_options("bokeh", layer, "style")
+            shown[layer.label] = style.kwargs["color"]
+    assert shown == NEW_COLORS
+    assert box_pane.object.opts.get().kwargs["cmap"] == NEW_COLORS
 
 
 @PLOTS

@@ -176,7 +176,7 @@ def make_curves_and_boxplots(
     distribution_width=PANEL_WIDTH,
     legend_position="bottom",
     title="",
-) -> pn.viewable.Viewable:
+) -> tuple[pn.viewable.Viewable, WindowedCurves, WindowedBoxplots | None]:
     """Show windowed curves with a boxplot of their values beside them.
 
     The two plots share the y axis, so that zooming or panning one does the
