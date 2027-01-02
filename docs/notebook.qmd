@@ -154,6 +154,11 @@ plots).
 plot.colors = {names[0]: "#e41a1c"}
 ```
 
+A sample set without nodes (for example, a set whose individuals are not
+samples) cannot be analysed and is left out of the statistics plots; the
+plots draw the other sets, and the pairs of the set are not offered by
+`MultiwayStatsPlot`.
+
 `MultiwayStatsPlot` plots a statistic between pairs of sample sets. Its
 `controls` include the choice of pairs, which lists the pairs by the
 names of the sample sets (for example `CHB & YRI`); in code, set the

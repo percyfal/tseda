@@ -383,3 +383,23 @@ def test_the_colours_come_from_the_selected_set_ids(
     page = page_class(datastore=ds)
     page.__panel__()
     assert page.plot.colors == {table.loc[first, "name"]: "#111111"}
+
+
+def test_the_statistics_pages_leave_out_a_set_without_nodes(ds, monkeypatch):
+    sample_sets = ds.selection.sample_sets_of()
+    chosen = dict(list(sample_sets.items())[:2])
+    monkeypatch.setattr(
+        ds.selection,
+        "sample_sets_of",
+        lambda *a, **k: {**chosen, 99: []},
+    )
+    names = ds.selection.names()
+    want = {names[key] for key in chosen}
+    assert set(curve_names(OnewayStats(datastore=ds).__panel__())) == want
+    page = MultiwayStats(datastore=ds)
+    page.__panel__()
+    assert len(page.plot.comparisons.options) == 1
+    page.plot.comparisons.value = list(page.plot.comparisons.options.values())
+    assert set(curve_names(page.__panel__())) == {
+        "-".join(names[key] for key in chosen)
+    }
