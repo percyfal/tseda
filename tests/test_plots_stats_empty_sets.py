@@ -3,7 +3,12 @@
 import pytest
 
 import tseda.plots.balance as balance_module
-from tseda.plots import BalancePlot, MultiwayStatsPlot, OnewayStatsPlot
+from tseda.plots import (
+    BalancePlot,
+    DensityPlot,
+    MultiwayStatsPlot,
+    OnewayStatsPlot,
+)
 from tseda.widgets.boxplot import DEFAULT_COLORS
 
 A, B, C = [0, 1, 2, 3], [4, 5, 6, 7], [2, 3]
@@ -13,7 +18,11 @@ ONEWAY = pytest.mark.parametrize("kind", [OnewayStatsPlot, BalancePlot])
 
 
 def make(kind, ts, sample_sets, **options):
-    return kind(ts=ts, sample_sets=sample_sets, window_size=50, **options)
+    if kind is DensityPlot:
+        options["window_sizes"] = [50]
+    else:
+        options["window_size"] = 50
+    return kind(ts=ts, sample_sets=sample_sets, **options)
 
 
 def curve_names(plot):
@@ -72,6 +81,39 @@ def test_a_set_without_nodes_can_be_excluded_or_not(kind, small_ts):
     assert curve_names(plot) == ["a"]
     plot.excluded = ["a", "b"]
     assert "excluded" in plot.__panel__()[0].object
+
+
+EXCLUDING = pytest.mark.parametrize(
+    "kind", [OnewayStatsPlot, BalancePlot, DensityPlot]
+)
+
+
+@EXCLUDING
+def test_the_chooser_offers_only_sets_with_nodes(kind, small_ts):
+    plot = make(kind, small_ts, WITH_EMPTY)
+    assert dict(plot.exclude.options) == {"a": "a", "b": "b"}
+
+
+@EXCLUDING
+def test_a_set_can_be_excluded_when_an_empty_set_has_its_name(kind, small_ts):
+    plot = make(kind, small_ts, {"a": A, "b": []}, names={"a": "X", "b": "X"})
+    assert dict(plot.exclude.options) == {"X": "a"}
+    plot.exclude.value = ["a"]
+    assert plot.excluded == ["a"]
+
+
+@EXCLUDING
+def test_an_excluded_empty_set_stays_excluded(kind, small_ts):
+    plot = make(kind, small_ts, {"a": A, "b": B, "c": []}, excluded=["c"])
+    assert plot.exclude.value == []  # "c" is not offered
+    plot.exclude.value = ["a"]
+    assert sorted(plot.excluded) == ["a", "c"]
+    plot.exclude.value = []
+    assert plot.excluded == ["c"]
+    # The set gets nodes: it is offered, and it is still excluded.
+    plot.sample_sets = {"a": A, "b": B, "c": C}
+    assert plot.exclude.value == ["c"]
+    assert "c" not in plot.shown_sample_sets()
 
 
 def test_the_trees_are_computed_for_the_sets_with_nodes(small_ts, monkeypatch):

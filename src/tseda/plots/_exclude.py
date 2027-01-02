@@ -13,11 +13,15 @@ class ExcludesSampleSets(param.Parameterized):
     remembered: a set that goes away and comes back is still excluded, a new
     set is shown, and renaming a set does not matter.
 
+    Only the sample sets that have nodes are offered: a set without nodes
+    is not drawn, so there is nothing to leave out (and its name could
+    hide that of a set that is drawn). Its key stays excluded if it was.
+
     A plot that uses this class must have the parameters `sample_sets` and
-    `names` and the method `_name_of`, call `_setup_exclusion` in `_setup`
-    and `_refresh_exclusion` in `_before_build`, and draw
-    `shown_sample_sets()`. `excluded` is added to the parameters that the
-    plot watches.
+    `names` and the methods `_name_of` and `_populated`, call
+    `_setup_exclusion` in `_setup` and `_refresh_exclusion` in
+    `_before_build`, and draw `shown_sample_sets()`. `excluded` is added to
+    the parameters that the plot watches.
     """
 
     _watched = ("excluded",)
@@ -49,13 +53,15 @@ class ExcludesSampleSets(param.Parameterized):
         """
         if self._refreshing_exclusion:
             return
-        away = [key for key in self.excluded if key not in self.sample_sets]
+        offered = self._populated()
+        away = [key for key in self.excluded if key not in offered]
         self.excluded = [*event.new, *away]
 
     def _refresh_exclusion(self) -> None:
         """Offer the current sample sets, by name, in the widget."""
-        options = {self._name_of(key): key for key in self.sample_sets}
-        shown = [key for key in self.excluded if key in self.sample_sets]
+        populated = self._populated()
+        options = {self._name_of(key): key for key in populated}
+        shown = [key for key in self.excluded if key in populated]
         relabelled = bool(shown) and options != dict(self.exclude.options)
         self._refreshing_exclusion = True
         try:
