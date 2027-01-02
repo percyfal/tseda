@@ -31,7 +31,7 @@ from tseda.widgets.annotation_track import check_annotations
 from tseda.widgets.boxplot import DEFAULT_COLORS, PANEL_WIDTH
 
 from ._accessible import HasAccessible
-from ._base import SampleSetsPlot
+from ._base import RecolorsInPlace, SampleSetsPlot
 from ._checks import check_unique_names
 from ._exclude import ExcludesSampleSets
 
@@ -163,7 +163,7 @@ def track_above(annotations, x_range) -> AnnotationTrack:
     )
 
 
-def curves_and_boxplots(
+def make_curves_and_boxplots(
     data,
     colors,
     ylabel,
@@ -211,8 +211,11 @@ def curves_and_boxplots(
         title: Title of the curves; none by default.
 
     Returns:
-        Row with the curves, which take most of the width, and the boxplot;
-        with annotations a column with the track above that row.
+        The layout, the `WindowedCurves` and the `WindowedBoxplots` (None
+        without a panel beside the curves). The layout is a row with the
+        curves, which take most of the width, and the boxplot; with
+        annotations a column with the track above that row. The widgets
+        are returned so that they can be given new colours.
     """
     y_range = shared_y_range(data)
     curve_options = {
@@ -243,7 +246,7 @@ def curves_and_boxplots(
         curve_options["x_range"] = x_range
     curves = WindowedCurves(**curve_options)
     if distribution == "none":
-        return _curves_alone(curves, track)
+        return _curves_alone(curves, track), curves, None
     violins = None
     if distribution in ("violin", "both"):
         violins = violin_outlines(data)
@@ -258,18 +261,28 @@ def curves_and_boxplots(
     )
     row = pn.Row(curves, boxes, sizing_mode="stretch_width")
     if track is None:
-        return row
+        return row, curves, boxes
     # The curves and the boxplot are panes with Panel's default margin of
     # 10 pixels. The track gets the same space to its left and, to its
     # right, the width of the boxplot and the margins around it, so that it
     # is as wide as the curves.
     left = pn.Spacer(width=PANE_MARGIN, height=0)
     right = pn.Spacer(width=distribution_width + 3 * PANE_MARGIN, height=0)
-    return pn.Column(
+    layout = pn.Column(
         pn.Row(left, track, right, sizing_mode="stretch_width"),
         row,
         sizing_mode="stretch_width",
     )
+    return layout, curves, boxes
+
+
+def curves_and_boxplots(*args, **kwargs) -> pn.viewable.Viewable:
+    """Show windowed curves with a boxplot of their values beside them.
+
+    Takes the arguments of `make_curves_and_boxplots` and returns only its
+    layout.
+    """
+    return make_curves_and_boxplots(*args, **kwargs)[0]
 
 
 def _curves_alone(curves, track) -> pn.viewable.Viewable:
@@ -599,7 +612,7 @@ class _WindowedStatsPlot(
         return pn.pane.Markdown(text)
 
 
-class OnewayStatsPlot(ExcludesSampleSets, _WindowedStatsPlot):
+class OnewayStatsPlot(RecolorsInPlace, ExcludesSampleSets, _WindowedStatsPlot):
     """Plot a one-way statistic of sample sets along the genome.
 
     Shows one curve and one box per sample set, in the colour of the set.
@@ -607,7 +620,14 @@ class OnewayStatsPlot(ExcludesSampleSets, _WindowedStatsPlot):
     `param.update` for several at once) and it redraws, whether the
     parameter is changed in code or with the widgets of `controls`.
     Assign a new dict to `sample_sets`, `names` or `colors`; changing one
-    in place does not redraw.
+    in place does not redraw. New colours alone are given to the curves
+    and the boxes, and the statistic is not computed again.
+
+    Attributes:
+        curves: The `WindowedCurves` widget of the drawing, or None if
+            nothing is drawn.
+        boxes: The `WindowedBoxplots` widget of the drawing, or None if
+            nothing is drawn or there is no panel beside the curves.
 
     Examples:
         >>> import tskit
@@ -639,9 +659,23 @@ class OnewayStatsPlot(ExcludesSampleSets, _WindowedStatsPlot):
     def _setup(self) -> None:
         super()._setup()
         self._setup_exclusion()
+        self.curves: WindowedCurves | None = None
+        self.boxes: WindowedBoxplots | None = None
 
     def _before_build(self) -> None:
         self._refresh_exclusion()
+        # Nothing is drawn until `_build` makes the widgets.
+        self.curves = None
+        self.boxes = None
+
+    def _recolor(self) -> bool:
+        if self.curves is None:
+            return False
+        colors = self._label_colors()
+        self.curves.colors = colors
+        if self.boxes is not None:
+            self.boxes.colors = colors
+        return True
 
     @property
     def controls(self) -> pn.Column:
@@ -730,7 +764,7 @@ class OnewayStatsPlot(ExcludesSampleSets, _WindowedStatsPlot):
         raw = self._raw_data()
         data = self._transformed(raw)
         marked, notes = self._outliers(raw)
-        plots = curves_and_boxplots(
+        plots, self.curves, self.boxes = make_curves_and_boxplots(
             data,
             self._label_colors(),
             self._ylabel(),
