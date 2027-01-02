@@ -691,7 +691,6 @@ def test_a_new_window_size_alone_redraws_the_windows(make, small_ts):
         (OnewayStatsPlot, "mark_outliers", True),
         (OnewayStatsPlot, "outlier_tail", 5.0),
         (OnewayStatsPlot, "names", {"a": "A"}),
-        (OnewayStatsPlot, "colors", {"a": "red"}),
         (OnewayStatsPlot, "sample_sets", {"a": [0, 1], "b": [2, 3]}),
         (OnewayStatsPlot, "annotations", GENES),
         (OnewayStatsPlot, "distribution", "both"),

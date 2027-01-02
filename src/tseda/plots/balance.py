@@ -73,8 +73,9 @@ class BalancePlot(OnewayStatsPlot):
 
     The trees of each set are computed once and kept for the same tree
     sequence and sample sets, so that a change of the index, the window
-    size, the Z-transform or `accessible` only averages again. A change of
-    colours draws the plot again, as for `OnewayStatsPlot`.
+    size, the Z-transform or `accessible` only averages again. New colours
+    alone are given to the curves and the boxes, and nothing is computed
+    again.
 
     With `accessible`, only the accessible part of each tree counts in the
     mean. The index of a tree is that of the whole tree: the trees are not

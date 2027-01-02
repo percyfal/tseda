@@ -144,6 +144,16 @@ plot.data().head()
 To compare two settings, make a second plot; each plot has its own
 options.
 
+Colours are an option too: `colors` maps the name of a sample set to a
+colour. New colours alone restyle the curves and the boxes of the drawing;
+the statistic is not computed again, so the change is quick
+(`OnewayStatsPlot` and `BalancePlot`, as well as the density, PCA and GNN
+plots).
+
+```{python }
+plot.colors = {names[0]: "#e41a1c"}
+```
+
 `MultiwayStatsPlot` plots a statistic between pairs of sample sets. Its
 `controls` include the choice of pairs, which lists the pairs by the
 names of the sample sets (for example `CHB & YRI`); in code, set the
