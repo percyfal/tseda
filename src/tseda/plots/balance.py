@@ -129,7 +129,8 @@ class BalancePlot(OnewayStatsPlot):
     def _tables(self) -> dict[str, pd.DataFrame]:
         """Return the trees of each shown set, computed when they change."""
         shown = {
-            key: list(nodes) for key, nodes in self.shown_sample_sets().items()
+            key: list(nodes)
+            for key, nodes in self._drawn_sample_sets().items()
         }
         if self._tables_for is None or not self._is_current(shown):
             self._tables_cache = balance_tables(self.ts, shown)
@@ -143,9 +144,9 @@ class BalancePlot(OnewayStatsPlot):
     def _raw_data(self) -> pd.DataFrame:
         """Average the balance index in windows, before any Z-transform."""
         self._check_names()
-        if self.ts is None or len(self.sample_sets) == 0:
+        if self.ts is None or len(self._populated()) == 0:
             raise ValueError("A tree sequence and a sample set are needed")
-        if len(self.shown_sample_sets()) == 0:
+        if len(self._drawn_sample_sets()) == 0:
             raise ValueError("Every sample set is excluded")
         breakpoints = window_breakpoints(
             self.ts, windows_from_size(self.ts, self.window_size)
@@ -169,7 +170,7 @@ class BalancePlot(OnewayStatsPlot):
         """Make the contents, or say that the index is defined nowhere."""
         if (
             self.ts is not None
-            and len(self.shown_sample_sets()) > 0
+            and len(self._drawn_sample_sets()) > 0
             and (self._fractions() == 0).all()
         ):
             return [

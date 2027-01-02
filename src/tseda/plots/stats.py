@@ -528,10 +528,12 @@ class _WindowedStatsPlot(
     def _check_names(self) -> None:
         """Check the names of the sample sets, also if nothing is drawn.
 
+        A set without nodes is not drawn and does not count.
+
         Raises:
             ValueError: If two sample sets have the same name.
         """
-        keys = list(self.sample_sets)
+        keys = list(self._populated())
         check_unique_names(keys, [self._name_of(key) for key in keys])
 
     def _offer_modes(self) -> None:
@@ -621,7 +623,9 @@ class OnewayStatsPlot(RecolorsInPlace, ExcludesSampleSets, _WindowedStatsPlot):
     parameter is changed in code or with the widgets of `controls`.
     Assign a new dict to `sample_sets`, `names` or `colors`; changing one
     in place does not redraw. New colours alone are given to the curves
-    and the boxes, and the statistic is not computed again.
+    and the boxes, and the statistic is not computed again. A sample set
+    without nodes is left out of the drawing; if there is none left, the
+    plot asks for a sample set.
 
     Attributes:
         curves: The `WindowedCurves` widget of the drawing, or None if
@@ -706,18 +710,18 @@ class OnewayStatsPlot(RecolorsInPlace, ExcludesSampleSets, _WindowedStatsPlot):
             are Z scores (see `tseda.compute.zscore`).
 
         Raises:
-            ValueError: If there is no tree sequence, no sample set or
-                every sample set is excluded, or if two sample sets have
-                the same name.
+            ValueError: If there is no tree sequence, no sample set with
+                nodes or every sample set is excluded, or if two sample
+                sets with nodes have the same name.
         """
         return self._transformed(self._raw_data())
 
     def _raw_data(self) -> pd.DataFrame:
         """Compute the statistic, before any Z-transform."""
         self._check_names()
-        if self.ts is None or len(self.sample_sets) == 0:
+        if self.ts is None or len(self._populated()) == 0:
             raise ValueError("A tree sequence and a sample set are needed")
-        shown = self.shown_sample_sets()
+        shown = self._drawn_sample_sets()
         if len(shown) == 0:
             raise ValueError("Every sample set is excluded")
         merged = self._merged_accessible()
@@ -733,6 +737,14 @@ class OnewayStatsPlot(RecolorsInPlace, ExcludesSampleSets, _WindowedStatsPlot):
         data.columns = self._names_of(data.columns)
         return data
 
+    def _drawn_sample_sets(self) -> dict:
+        """Return the sample sets that are drawn: not excluded, with nodes."""
+        return {
+            key: nodes
+            for key, nodes in self.shown_sample_sets().items()
+            if nodes
+        }
+
     def _names_of(self, keys) -> list[str]:
         return [self._name_of(key) for key in keys]
 
@@ -741,11 +753,12 @@ class OnewayStatsPlot(RecolorsInPlace, ExcludesSampleSets, _WindowedStatsPlot):
 
         A set that `colors` has no colour for gets the default colour of its
         place among all the sample sets, so that taking a set away does not
-        change the colours of the others, and curves and boxes agree.
+        change the colours of the others, and curves and boxes agree. A set
+        without nodes is not drawn and has no colour here.
         """
         colors = {}
-        for place, key in enumerate(self.sample_sets):
-            if key in self.excluded:
+        for place, (key, nodes) in enumerate(self.sample_sets.items()):
+            if key in self.excluded or not nodes:
                 continue
             name = self._name_of(key)
             colors[name] = self.colors.get(
@@ -755,11 +768,11 @@ class OnewayStatsPlot(RecolorsInPlace, ExcludesSampleSets, _WindowedStatsPlot):
 
     def _build(self) -> list:
         """Make the contents of the plot from the current parameters."""
-        if self.ts is None or len(self.sample_sets) == 0:
+        if self.ts is None or len(self._populated()) == 0:
             return [
                 pn.pane.Markdown("**Give a sample set to see this plot.**")
             ]
-        if len(self.shown_sample_sets()) == 0:
+        if len(self._drawn_sample_sets()) == 0:
             return [pn.pane.Markdown("**Every sample set is excluded.**")]
         raw = self._raw_data()
         data = self._transformed(raw)
@@ -799,7 +812,8 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
 
     The plot remembers the chosen pairs. The widget shows the chosen pairs
     that are available, so a pair of a set that is taken away is not drawn
-    and not shown, and comes back when the set does. A pair is the same
+    and not shown, and comes back when the set does (a set without nodes is
+    treated as taken away). A pair is the same
     pair whichever set comes first; a pair set in code keeps its order.
 
     Attributes:
@@ -880,7 +894,7 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
         available. If a set was renamed, the chosen pairs stay chosen and
         the browser is told their new labels.
         """
-        names = {key: self._name_of(key) for key in self.sample_sets}
+        names = {key: self._name_of(key) for key in self._populated()}
         options = sample_set_pairs(names)
         relabelled = self._chosen_pairs_are_relabelled(options)
         by_pair = {frozenset(pair): pair for pair in options.values()}
@@ -953,11 +967,16 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
         )
 
     def pairs(self) -> list[tuple]:
-        """Return the chosen pairs whose sample sets are in `sample_sets`."""
+        """Return the chosen pairs whose sample sets have nodes.
+
+        A pair of a set that is not in `sample_sets`, or has no nodes, is
+        not drawn; it stays chosen and comes back with its set.
+        """
+        populated = self._populated()
         return [
             (first, second)
             for first, second in self._chosen
-            if first in self.sample_sets and second in self.sample_sets
+            if first in populated and second in populated
         ]
 
     def data(self) -> pd.DataFrame:
@@ -971,7 +990,8 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
 
         Raises:
             ValueError: If there is no tree sequence, or no pair of sample
-                sets is chosen, if two sample sets have the same name, or
+                sets with nodes is chosen, if two sample sets with nodes
+                have the same name, or
                 if two pairs get the same label (the names `a-b` and `c`
                 and the names `a` and `b-c` both give `a-b-c`).
         """
@@ -988,7 +1008,7 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
         merged = self._merged_accessible()
         data = windowed_pairwise_stat(
             self._masked_ts(merged),
-            self.sample_sets,
+            self._populated(),
             pairs,
             stat=self.statistic,
             windows=windows_from_size(self.ts, self.window_size),
@@ -1021,7 +1041,7 @@ class MultiwayStatsPlot(_WindowedStatsPlot):
 
     def _build(self) -> list:
         """Make the contents of the plot from the current parameters."""
-        if self.ts is None or len(self.sample_sets) < 2:
+        if self.ts is None or len(self._populated()) < 2:
             return [
                 pn.pane.Markdown(
                     "**Give at least two sample sets to see this plot.**"
